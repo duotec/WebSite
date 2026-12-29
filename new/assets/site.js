@@ -23,7 +23,7 @@ subs.forEach(s => s.addEventListener('mouseleave', () => s.classList.remove('noh
 $('.hdr').addEventListener('focusout', e => { if (e.relatedTarget && !e.relatedTarget.closest('.hdr')) { openNav(false); closeSubs(); } });
 
 /* поиск */
-const norm = s => s.toLowerCase().replace(/ё/g, 'е').replace(/[\s\u00a0-]+/g, '');
+const norm = s => s.toLowerCase().replace(/ё/g, 'е').replace(/[\s\u00a0\u2060-]+/g, '');
 const T = u('Терминалы'), idx = [
   ...D.models.map(m => ({ g: 'Терминалы', h: `${R}catalog/${m.id}/`, b: m.n, s: m.v[1] + (m.st === 'active' ? '' : ' · ' + m.v[0]), k: m.v.join(' ') + ' ' + (m.ru || ''), w: m.st === 'active' ? 0 : 1 })),
   ...D.modules.map(m => ({ g: 'Модули', h: `${R}catalog/${m.id}/`, b: m.n, s: m.d, k: m.k + (/dut/.test(m.id) ? ' топливо fuel' : ''), w: 0 })),
@@ -119,7 +119,7 @@ if (cmp) {
     L.forEach((r, i) => {
       const grp = L.filter(x => x.g === r.g && (!st.diff || x.d)); if (st.diff && !few && !r.d) return;
       if (r.g !== g) { g = r.g; h += `<tr class="g"><th colspan="${C.length + 1}" scope="colgroup"><button type="button" data-g="${esc(g)}" aria-expanded="${!st.shut.has(g)}">${DN}${g}</button></th></tr>`; }
-      if (!st.shut.has(g)) h += `<tr${r.d || few ? '' : ' class="same"'}><th scope="row">${r.n}</th>${r.c.map(c => `<td>${c.map(([v, n]) => `<p>${c.length > 1 ? `<small>${n.join(', ')}</small>` : ''}${i === 3 ? esc(v).replace(/\b(EMEA|LATAM|Global)\b/g, '<b class="bnd">$1</b>') : esc(v)}</p>`).join('')}</td>`).join('')}</tr>`;
+      if (!st.shut.has(g)) h += `<tr${r.d || few ? '' : ' class="same"'}><th scope="row">${r.n}</th>${r.c.map(c => `<td>${c.map(([v, n]) => `<p>${c.length > 1 ? `<small>${n.join(', ')}</small>` : ''}${i === 3 ? esc(v).replace(/\([^()]*\bLATAM[^()]*\)/, m => `<span class="nw">${m}</span>`).replace(/\b(EMEA|LATAM|Global)\b/g, '<b class="bnd">$1</b>') : esc(v)}</p>`).join('')}</td>`).join('')}</tr>`;
     });
     box.innerHTML = `<table class="ct"><thead><tr><th scope="col">${u('Параметр')}</th>${C.map(c => `<th scope="col">${c.g.length === 1 ? `<a href="${R}catalog/${c.g[0].id}/">${c.n}</a>` : c.n}${st.mode === 'custom' && C.length > 1 ? `<button class="rm" type="button" data-x="${c.g[0].id}" aria-label="${u('Убрать')} ${c.n}">${X}</button>` : ''}</th>`).join('')}</tr></thead><tbody>${h || `<tr><td colspan="${C.length + 1}">${u('Различий нет')}</td></tr>`}</tbody></table>${st.shut.size ? `<button type="button" class="btn sm more" data-all>${u('Показать все 30 параметров')}</button>` : ''}`;
     const mb = $('.more', box); if (mb) box.after(mb); $$('.more', cmp).forEach(x => x !== mb && x.remove());
@@ -138,7 +138,7 @@ if (cmp) {
   });
   $('#diff').addEventListener('change', e => { st.diff = e.target.checked; draw(); url(); });
   $('#csv').addEventListener('click', () => {
-    const { C, L } = model(), c = s => `"${String(s).replace(/"/g, '""')}"`;
+    const { C, L } = model(), c = s => `"${String(s).replace(/\u2060/g, '').replace(/\u00a0/g, ' ').replace(/"/g, '""')}"`;
     const s = [['', u('Параметр'), ...C.map(x => x.n)], ...L.filter(r => !st.diff || r.d).map(r => [r.g, r.n, ...r.c.map(txt)])].map(r => r.map(c).join(';')).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + s], { type: 'text/csv;charset=utf-8' })); a.download = 'duotec-compare.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   });
@@ -232,10 +232,12 @@ if (kb) {
     $('#kb-t').disabled = box;
     show('[data-d]', e => e.dataset.d === d); show('[data-k]', e => ts.includes(e.dataset.k));
     show('[data-none]', e => !ts.length && (e.dataset.none === 'box') === box); show('[data-w]', e => (e.dataset.w === '0') === own);
-    $('#kb-n').textContent = sys.dataset.n; $('#kb-m').hidden = box;
+    $('#kb-n').textContent = sys.dataset.n; $('#kb-m').style.visibility = box ? 'hidden' : '';
     const names = $$('[data-d],[data-k]', kb).filter(e => !e.hidden).map(e => e.dataset.n).concat(sys.dataset.n);
     $('#kb-go').href = `${kb.dataset.href}?m=${encodeURIComponent(names.join(', '))}#contacts`;
   };
-  kb.addEventListener('change', upd); upd();
+  // высота карточки постоянная: выбор датчиков не двигает страницу
+  const fix = () => { const r = $('.kb-r', kb), sh = $$('[data-k]', kb), h = sh.map(e => e.hidden); r.style.minHeight = ''; if (innerWidth > 900) { sh.forEach(e => { e.hidden = false; }); r.style.minHeight = r.offsetHeight + 'px'; sh.forEach((e, i) => { e.hidden = h[i]; }); } };
+  kb.addEventListener('change', upd); upd(); fix(); document.fonts?.ready.then(fix); let kw = innerWidth; addEventListener('resize', () => { if (innerWidth !== kw) { kw = innerWidth; fix(); } });
 }
 })();
