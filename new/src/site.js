@@ -23,11 +23,12 @@ subs.forEach(s => s.addEventListener('mouseleave', () => s.classList.remove('noh
 $('.hdr').addEventListener('focusout', e => { if (e.relatedTarget && !e.relatedTarget.closest('.hdr')) { openNav(false); closeSubs(); } });
 
 /* поиск */
-const norm = s => s.toLowerCase().replace(/ё/g, 'е').replace(/[\s\u00a0-]+/g, '');
+const norm = s => s.toLowerCase().replace(/ё/g, 'е').replace(/[\s\u00a0\u2060-]+/g, '');
 const T = u('Терминалы'), idx = [
   ...D.models.map(m => ({ g: 'Терминалы', h: `${R}catalog/${m.id}/`, b: m.n, s: m.v[1] + (m.st === 'active' ? '' : ' · ' + m.v[0]), k: m.v.join(' ') + ' ' + (m.ru || ''), w: m.st === 'active' ? 0 : 1 })),
   ...D.modules.map(m => ({ g: 'Модули', h: `${R}catalog/${m.id}/`, b: m.n, s: m.d, k: m.k + (/dut/.test(m.id) ? ' топливо fuel' : ''), w: 0 })),
   ...D.places.map(p => ({ g: 'Города', h: `${R}coverage/?city=${encodeURIComponent(p.k)}`, b: p.c, s: `${p.n} · ${p.d}`, k: p.k + (/Алматы/.test(p.k) ? ' алма-ата' : ''), w: 0 })),
+  ...D.docs.map(p => ({ g: 'Документация (Docs)', h: p[0], b: p[1], s: p[2], k: p[3], w: 0 })),
   ...D.pages.map(p => ({ g: 'Разделы', h: /^http/.test(p[0]) ? p[0] : R + p[0], b: p[1], s: '', k: p[2], w: 0 })),
 ].map(x => ({ ...x, t: norm(x.b), k: norm(x.b + ' ' + x.s + ' ' + x.k) }));
 // ДТМ Б2 -> DTM B2, раскладка, опечатка в одну букву
@@ -70,16 +71,15 @@ $$('[data-search]').forEach(b => b.addEventListener('click', () => openSearch())
 /* телеметрия */
 const lv = $('.live');
 if (lv) {
-  const N = 48, k = { speed: [], rpm: [], fuel: [], temp: [], lte: [], gnss: [] }, rng = { speed: [0, 100], rpm: [600, 2400], fuel: [60, 80], temp: [-20, -16], lte: [-95, -55], gnss: [6, 18] };
-  let n = 0, seen = true;
-  const step = () => {
-    n++; const s = Math.max(0, 62 + 24 * Math.sin(n / 9) + 9 * Math.sin(n / 3.1)), gear = s < 25 ? 62 : s < 48 ? 36 : s < 72 ? 24 : 19;
-    const a = { speed: s, rpm: 650 + s * gear * .72, fuel: 76.4 - (n % 900) * .012, temp: -18.2 + .5 * Math.sin(n / 14), lte: -71 + 5 * Math.sin(n / 5), gnss: 12 + Math.round(1.6 * Math.sin(n / 11)) };
-    for (const c in a) { k[c].push(a[c]); if (k[c].length > N) k[c].shift(); }
-  };
+  /*LIVE*/
+  const liveAt = m => { const n = m + 13, s = Math.max(0, 62 + 24 * Math.sin(n / 9) + 9 * Math.sin(n / 3.1)), gear = s < 25 ? 62 : s < 48 ? 36 : s < 72 ? 32 : 26.53; return { speed: s, rpm: 650 + s * gear * .72, fuel: 76.4 - m % 900 * .012, temp: -18.2 + .5 * Math.sin(m / 14), lte: -71 + 5 * Math.sin(m / 5), gnss: 12 + Math.round(1.6 * Math.sin(m / 11)) }; };
+  const livePath = (id, a) => { const [lo, hi] = { speed: [0, 100], rpm: [600, 2400], fuel: [60, 80], temp: [-20, -16], lte: [-95, -55], gnss: [6, 18] }[id], p = a.map((v, i) => `${(i * 200 / (a.length - 1)).toFixed(1)},${(42 - 40 * Math.min(1, Math.max(0, (v - lo) / (hi - lo)))).toFixed(1)}`).join('L'); return { ln: 'M' + p, ar: `M0,44L${p}L200,44Z` }; };
+  /*END*/
+  const N = 48, k = {}; let n = -N, seen = true;
+  const step = () => { n++; const a = liveAt(n); for (const c in a) { (k[c] ??= []).push(a[c]); if (k[c].length > N) k[c].shift(); } };
   const lang = document.documentElement.lang, f = (v, d = 0) => v.toLocaleString(lang, { minimumFractionDigits: d, maximumFractionDigits: d });
   const draw = () => {
-    $$('.ch', lv).forEach(c => { const id = c.dataset.ch, a = k[id], [lo, hi] = rng[id], p = a.map((v, i) => `${(i * 200 / (N - 1)).toFixed(1)},${(42 - 40 * Math.min(1, Math.max(0, (v - lo) / (hi - lo)))).toFixed(1)}`).join('L'); $('.ln', c).setAttribute('d', 'M' + p); $('.ar', c).setAttribute('d', `M0,44L${p}L200,44Z`); $('b', c).textContent = f(a.at(-1), id === 'fuel' || id === 'temp' ? 1 : 0).replace('-', '−'); });
+    $$('.ch', lv).forEach(c => { const id = c.dataset.ch, a = k[id], p = livePath(id, a); $('.ln', c).setAttribute('d', p.ln); $('.ar', c).setAttribute('d', p.ar); $('b', c).textContent = f(a.at(-1), id === 'fuel' || id === 'temp' ? 1 : 0).replace('-', '−'); });
     $('#pos').textContent = `${(55.75338 + Math.sin(n / 60) * .01).toFixed(5)}, ${(37.60445 + n % 900 * .00021).toFixed(5)}`;
   };
   for (let i = 0; i < N; i++) step(); draw();
@@ -115,11 +115,12 @@ if (cmp) {
     $$('[data-mode]', cmp).forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === st.mode)); sub();
     const { C, L } = model(), box = $('#cmp-t'), dn = L.filter(r => r.d).length, few = C.length < 2;
     $('#cmp-n').textContent = few ? u('Выберите от 2 до 6 моделей') : `${u('Строк с различиями')}: ${dn} ${u('из')} ${L.length}`;
+    const rq = $('#rfq'); rq.hidden = !C.length; rq.href = `${R}about/?m=${encodeURIComponent(C.map(c => c.n).join(', '))}#contacts`;
     let g = '', h = '';
     L.forEach((r, i) => {
       const grp = L.filter(x => x.g === r.g && (!st.diff || x.d)); if (st.diff && !few && !r.d) return;
       if (r.g !== g) { g = r.g; h += `<tr class="g"><th colspan="${C.length + 1}" scope="colgroup"><button type="button" data-g="${esc(g)}" aria-expanded="${!st.shut.has(g)}">${DN}${g}</button></th></tr>`; }
-      if (!st.shut.has(g)) h += `<tr${r.d || few ? '' : ' class="same"'}><th scope="row">${r.n}</th>${r.c.map(c => `<td>${c.map(([v, n]) => `<p>${c.length > 1 ? `<small>${n.join(', ')}</small>` : ''}${esc(v)}</p>`).join('')}</td>`).join('')}</tr>`;
+      if (!st.shut.has(g)) h += `<tr${r.d || few ? '' : ' class="same"'}><th scope="row">${r.n}</th>${r.c.map(c => `<td>${c.map(([v, n]) => `<p>${c.length > 1 ? `<small>${n.join(', ')}</small>` : ''}${i === 3 ? esc(v).replace(/\([^()]*\bLATAM[^()]*\)/, m => `<span class="nw">${m}</span>`).replace(/\b(EMEA|LATAM|Global)\b/g, '<b class="bnd">$1</b>') : esc(v)}</p>`).join('')}</td>`).join('')}</tr>`;
     });
     box.innerHTML = `<table class="ct"><thead><tr><th scope="col">${u('Параметр')}</th>${C.map(c => `<th scope="col">${c.g.length === 1 ? `<a href="${R}catalog/${c.g[0].id}/">${c.n}</a>` : c.n}${st.mode === 'custom' && C.length > 1 ? `<button class="rm" type="button" data-x="${c.g[0].id}" aria-label="${u('Убрать')} ${c.n}">${X}</button>` : ''}</th>`).join('')}</tr></thead><tbody>${h || `<tr><td colspan="${C.length + 1}">${u('Различий нет')}</td></tr>`}</tbody></table>${st.shut.size ? `<button type="button" class="btn sm more" data-all>${u('Показать все 30 параметров')}</button>` : ''}`;
     const mb = $('.more', box); if (mb) box.after(mb); $$('.more', cmp).forEach(x => x !== mb && x.remove());
@@ -138,7 +139,7 @@ if (cmp) {
   });
   $('#diff').addEventListener('change', e => { st.diff = e.target.checked; draw(); url(); });
   $('#csv').addEventListener('click', () => {
-    const { C, L } = model(), c = s => `"${String(s).replace(/"/g, '""')}"`;
+    const { C, L } = model(), c = s => `"${String(s).replace(/\u2060/g, '').replace(/\u00a0/g, ' ').replace(/"/g, '""')}"`;
     const s = [['', u('Параметр'), ...C.map(x => x.n)], ...L.filter(r => !st.diff || r.d).map(r => [r.g, r.n, ...r.c.map(txt)])].map(r => r.map(c).join(';')).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + s], { type: 'text/csv;charset=utf-8' })); a.download = 'duotec-compare.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   });
@@ -195,6 +196,13 @@ if (map) {
 }
 
 /* формы: на сервер, если он указан в data/config.json, иначе письмом */
+// заявка по спецпроекту: окно с выбранной темой, без скрипта ссылка ведёт к форме контактов
+const ask = $('#ask'); if (ask) {
+  const f = $('form', ask), base = f.dataset.subject;
+  $$('[data-ask]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); $('h2 span', ask).textContent = a.dataset.ask; f.dataset.subject = `${base}: ${a.dataset.ask}`; ask.showModal(); $('input', f).focus(); }));
+  $('.ib', ask).addEventListener('click', () => ask.close()); ask.addEventListener('click', e => { if (e.target === ask) ask.close(); });
+}
+$$('[data-topic]').forEach(a => a.addEventListener('click', () => { const m = $('#rd-m'); if (m && !m.value) m.value = `${a.dataset.topic}: `; }));
 const want = new URLSearchParams(location.search).get('m'); if (want && $('#cf-m')) $('#cf-m').value = `${u('Интересует')}: ${want}`;
 const ct = new URLSearchParams(location.search).get('city'); if (ct && $('#inf-g')) $('#inf-g').value = ct;
 $$('form.form').forEach(f => f.addEventListener('submit', async e => {
@@ -221,5 +229,23 @@ if (dayEl) {
   r.addEventListener('input', () => set(+r.value));
   $$('.day-e button', dayEl).forEach(b => b.addEventListener('click', () => { r.value = b.dataset.h; set(+b.dataset.h); }));
   set(+r.value);
+}
+/* подбор комплекта */
+const kb = $('#kb');
+if (kb) {
+  const show = (sel, f) => $$(sel, kb).forEach(e => { e.hidden = !f(e); });
+  const upd = () => {
+    const box = $('[name=kb-o]:checked', kb).value === 'box', ts = box ? [] : $$('#kb-t input:checked', kb).map(i => i.value), sys = $('[name=kb-s]:checked', kb), own = sys.value === '0';
+    const d = box ? 'dtm-x-line' : ts.some(x => x === 'can' || x === 'jam') ? 'dtm-sc' : 'dtm-sb';
+    $('#kb-t').disabled = box;
+    show('[data-d]', e => e.dataset.d === d); show('[data-k]', e => ts.includes(e.dataset.k));
+    show('[data-none]', e => !ts.length && (e.dataset.none === 'box') === box); show('[data-w]', e => (e.dataset.w === '0') === own);
+    $('#kb-n').textContent = sys.dataset.n; $('#kb-m').style.visibility = box ? 'hidden' : '';
+    const names = $$('[data-d],[data-k]', kb).filter(e => !e.hidden).map(e => e.dataset.n).concat(sys.dataset.n);
+    $('#kb-go').href = `${kb.dataset.href}?m=${encodeURIComponent(names.join(', '))}#contacts`;
+  };
+  // высота карточки постоянная: выбор датчиков не двигает страницу
+  const fix = () => { const r = $('.kb-r', kb), sh = $$('[data-k]', kb), h = sh.map(e => e.hidden); r.style.minHeight = ''; if (innerWidth > 900) { sh.forEach(e => { e.hidden = false; }); r.style.minHeight = r.offsetHeight + 'px'; sh.forEach((e, i) => { e.hidden = h[i]; }); } };
+  kb.addEventListener('change', upd); upd(); fix(); document.fonts?.ready.then(fix); let kw = innerWidth; addEventListener('resize', () => { if (innerWidth !== kw) { kw = innerWidth; fix(); } });
 }
 })();

@@ -10,13 +10,17 @@
  "address": "143080, Московская область, Одинцовский район, дп. Лесной Городок, ул. Грибовская, д. 8",
  "links": {
   "monitor": "https://monitor.duotec.ru/", "hub": "https://hub.duotec.ru/", "webconfigurator": "https://webconfigurator.ru/",
-  "docs": "https://docs.duotec.ru/", "telegram": "https://t.me/DuoTecbot", "max": "https://max.ru/id5032277491_bot"
+  "docs": "https://docs.duotec.ru/", "protocol": "https://monitor.duotec.ru/protocol/", "telegram": "https://t.me/DuoTecbot", "max": "https://max.ru/id5032277491_bot"
+ },
+ "promoBanner": {
+  "enabled": false, "place": "partners",
+  "title": "Тестовый комплект DuoTEC на 30 дней.", "text": "Для интеграторов: проверьте терминал и датчики на своём объекте."
  },
  "timeline": [
   ["2015", "Основание компании", "Первые навигационные терминалы собственной разработки."],
   ["2018", "Собственное производство", "Запуск линии полного цикла в Московской области."],
   ["2021", "Модули DTA", "Выпуск BLE-датчиков и CAN-считывателей."],
-  ["2023", "DuoTec HUB", "Удалённая настройка оборудования через облако."],
+  ["2023", "DuoTEC HUB", "Удалённая настройка оборудования через облако."],
   ["2026", "Линейки M и X", "Терминалы с 4G и CAN FD, автономные маяки."]
  ]
 }
