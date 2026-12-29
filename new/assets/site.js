@@ -28,6 +28,7 @@ const T = u('Терминалы'), idx = [
   ...D.models.map(m => ({ g: 'Терминалы', h: `${R}catalog/${m.id}/`, b: m.n, s: m.v[1] + (m.st === 'active' ? '' : ' · ' + m.v[0]), k: m.v.join(' ') + ' ' + (m.ru || ''), w: m.st === 'active' ? 0 : 1 })),
   ...D.modules.map(m => ({ g: 'Модули', h: `${R}catalog/${m.id}/`, b: m.n, s: m.d, k: m.k + (/dut/.test(m.id) ? ' топливо fuel' : ''), w: 0 })),
   ...D.places.map(p => ({ g: 'Города', h: `${R}coverage/?city=${encodeURIComponent(p.k)}`, b: p.c, s: `${p.n} · ${p.d}`, k: p.k + (/Алматы/.test(p.k) ? ' алма-ата' : ''), w: 0 })),
+  ...D.docs.map(p => ({ g: 'Документация (Docs)', h: p[0], b: p[1], s: p[2], k: p[3], w: 0 })),
   ...D.pages.map(p => ({ g: 'Разделы', h: /^http/.test(p[0]) ? p[0] : R + p[0], b: p[1], s: '', k: p[2], w: 0 })),
 ].map(x => ({ ...x, t: norm(x.b), k: norm(x.b + ' ' + x.s + ' ' + x.k) }));
 // ДТМ Б2 -> DTM B2, раскладка, опечатка в одну букву
@@ -195,6 +196,13 @@ if (map) {
 }
 
 /* формы: на сервер, если он указан в data/config.json, иначе письмом */
+// заявка по спецпроекту: окно с выбранной темой, без скрипта ссылка ведёт к форме контактов
+const ask = $('#ask'); if (ask) {
+  const f = $('form', ask), base = f.dataset.subject;
+  $$('[data-ask]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); $('h2 span', ask).textContent = a.dataset.ask; f.dataset.subject = `${base}: ${a.dataset.ask}`; ask.showModal(); $('input', f).focus(); }));
+  $('.ib', ask).addEventListener('click', () => ask.close()); ask.addEventListener('click', e => { if (e.target === ask) ask.close(); });
+}
+$$('[data-topic]').forEach(a => a.addEventListener('click', () => { const m = $('#rd-m'); if (m && !m.value) m.value = `${a.dataset.topic}: `; }));
 const want = new URLSearchParams(location.search).get('m'); if (want && $('#cf-m')) $('#cf-m').value = `${u('Интересует')}: ${want}`;
 const ct = new URLSearchParams(location.search).get('city'); if (ct && $('#inf-g')) $('#inf-g').value = ct;
 $$('form.form').forEach(f => f.addEventListener('submit', async e => {
