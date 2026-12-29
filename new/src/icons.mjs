@@ -19,6 +19,13 @@ const P = {
   pin: '<path d="M12 21c5-5.5 7-8.5 7-11a7 7 0 0 0-14 0c0 2.5 2 5.5 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   sensor: '<circle cx="12" cy="12" r="3"/><path d="M6.5 6.5a8 8 0 0 0 0 11m11 0a8 8 0 0 0 0-11"/>', chip: '<rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/>', chart: '<path d="M4 4v16h16M8 15l3-4 3 2 5-6"/>',
   check: '<path d="m5 12 5 5 9-10"/>',
+  usb: '<circle cx="12" cy="20" r="2"/><path d="M12 18V3m-3 3 3-3 3 3M12 15l-5-3V9m5 4 5-3V7"/><circle cx="7" cy="8" r="1"/><path d="M16 5h2v2h-2z"/>',
+  bt: '<path d="m7 7 10 10-5 4V3l5 4L7 17"/>', cloud: '<path d="M7 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 10a4 4 0 0 1-.5 8z"/>',
+  panel: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M9 20V9"/>', route: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3.5 3.5 0 0 0 0-7h-4a3 3 0 0 1 0-5h6"/>',
+  drop: '<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>', bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 1.500h-15zM10 21h4"/>',
+  wrench: '<path d="M14.500 6.500a4.500 4.500 0 0 1 5.500-1l-3 3 1 2 2 .5 1.500-2a4.500 4.500 0 0 1-6.500 4.500L8 20.500 4.500 17l7-7a4.500 4.500 0 0 1 3-3.500z"/>',
+  zone: '<circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="2"/>', signal: '<path d="M5 20v-4m5 4v-8m5 8V8m5 12V4"/>',
+  sliders: '<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', term: '<path d="m5 7 5 5-5 5M12 18h7"/>', log: '<path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h4"/>',
 };
 export const icon = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 

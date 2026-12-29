@@ -206,4 +206,20 @@ $$('form.form').forEach(f => f.addEventListener('submit', async e => {
   catch { m.classList.add('err'); m.textContent = `${u('Не удалось отправить. Напишите на')} ${D.mail}`; }
   b.disabled = false;
 }));
+/* один день машины */
+const dayEl = $('#day');
+if (dayEl) {
+  const P = JSON.parse(dayEl.dataset.prog), F = JSON.parse(dayEl.dataset.fuel), r = $('#day-r'), rt = $('.rt', dayEl), len = rt.getTotalLength(), V = k => $(`[data-v=${k}]`, dayEl);
+  const at = (a, x) => { let i = 1; while (i < a.length - 1 && a[i][0] < x) i++; const [x0, y0] = a[i - 1], [x1, y1] = a[i]; return y0 + (y1 - y0) * Math.min(1, Math.max(0, (x - x0) / (x1 - x0))); };
+  const hm = h => { const m = Math.round(h * 60); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  const set = h => {
+    const f = at(P, h), p = rt.getPointAtLength(len * f), go = at(P, Math.min(h + .05, 19)) > f && f < 1, sp = !go ? 0 : Math.abs(h - 9.5) < .15 ? 96 : Math.round(68 + 14 * Math.sin(h * 3));
+    $('.me', dayEl).setAttribute('cx', p.x); $('.me', dayEl).setAttribute('cy', p.y); $('.rt2', dayEl).style.strokeDasharray = `${f} 2`;
+    V('t').textContent = hm(h); V('s').textContent = sp; V('f').textContent = Math.round(at(F, h)); $('.day-g i', dayEl).style.left = (h - 7) / 12 * 100 + '%'; r.setAttribute('aria-valuetext', hm(h));
+    $$('.day-e button', dayEl).forEach(b => b.setAttribute('aria-pressed', Math.abs(b.dataset.h - h) < .03));
+  };
+  r.addEventListener('input', () => set(+r.value));
+  $$('.day-e button', dayEl).forEach(b => b.addEventListener('click', () => { r.value = b.dataset.h; set(+b.dataset.h); }));
+  set(+r.value);
+}
 })();
