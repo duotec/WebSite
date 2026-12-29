@@ -1,0 +1,9 @@
+# Reference & draft files not needed for deployment
+deepseek_html_*.html
+assets/reference/
+assets/ref_style.css
+assets/ref_script.js
+.wrangler/
+DTM_M_series_*
+.DS_Store
+Thumbs.db

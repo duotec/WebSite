@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DuoTEC — Спутниковый мониторинг транспорта | Терминалы DTM и датчики DTA</title>
+  <meta name="description" content="Российский разработчик и производитель навигационных терминалов DTM и датчиков DTA. Гарантия 1000 дней, индивидуальная разработка по ТЗ, карта покрытия.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+
+  <!-- TOP UTILITY BAR -->
+  <div class="top-bar">
+    <div class="top-bar__inner">
+      <div class="top-bar__contacts">
+        <a href="tel:+74957972138">+7 (495) 797 21 38</a>
+        <a href="mailto:info@duotec.ru">info@duotec.ru</a>
+        <a href="https://t.me/DuoTecbot" target="_blank" rel="noopener">Telegram @DuoTecbot</a>
+      </div>
+      <div class="top-bar__right">
+        <span class="top-bar__badge">Гарантия 1000 дней</span>
+        <a href="#contacts" class="top-bar__shop" onclick="app.navigate('contacts');return false;">Заказать / Прайс</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- STICKY HEADER WITH GLOBAL SEARCH -->
+  <header class="header">
+    <div class="header__inner">
+      <a href="#home" class="logo" onclick="app.navigate('home');return false;" aria-label="DuoTEC главная">
+        <svg class="logo__icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="logoGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#0ea5e9"></stop>
+              <stop offset="60%" stop-color="#14b8d4"></stop>
+              <stop offset="100%" stop-color="#22d3a6"></stop>
+            </linearGradient>
+          </defs>
+          <g class="logo__orbit-group">
+            <ellipse cx="50" cy="50" rx="44" ry="17" stroke="url(#logoGrad)" stroke-width="2.8" fill="none"></ellipse>
+            <ellipse cx="50" cy="50" rx="44" ry="17" transform="rotate(60 50 50)" stroke="url(#logoGrad)" stroke-width="2.8" fill="none"></ellipse>
+            <ellipse cx="50" cy="50" rx="44" ry="17" transform="rotate(-60 50 50)" stroke="url(#logoGrad)" stroke-width="2.8" fill="none"></ellipse>
+          </g>
+          <circle cx="50" cy="50" r="14" stroke="url(#logoGrad)" stroke-width="2.2" fill="none" opacity=".8"></circle>
+          <circle cx="50" cy="50" r="4" fill="url(#logoGrad)"></circle>
+          <circle cx="50" cy="36" r="1.8" fill="#22d3a6"></circle>
+          <circle cx="64" cy="50" r="1.8" fill="#14b8d4"></circle>
+          <circle cx="50" cy="64" r="1.8" fill="#0ea5e9"></circle>
+          <circle cx="36" cy="50" r="1.8" fill="#22d3a6"></circle>
+        </svg>
+        <span class="logo__text">DuoTec</span>
+      </a>
+
+      <nav class="nav" aria-label="Основная навигация">
+        <div class="nav-item">
+          <a href="#catalog" class="nav-link" data-nav="equipment" onclick="app.navigate('equipment');return false;">
+            Каталог
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+          </a>
+          <div class="dropdown-menu">
+            <a href="#catalog/dtm-m" onclick="app.openSeries('dtm-m');return false;">DTM M Series <span class="dropdown-tag">2026 · 4G</span></a>
+            <a href="#catalog/dtm-c4" onclick="app.openSeries('dtm-c4');return false;">DTM C4 Series <span class="dropdown-tag">4G</span></a>
+            <a href="#catalog/dtm-c" onclick="app.openSeries('dtm-c');return false;">DTM C Series <span class="dropdown-tag">Pro</span></a>
+            <a href="#catalog/dtm-b" onclick="app.openSeries('dtm-b');return false;">DTM B Series <span class="dropdown-tag">CAN</span></a>
+            <a href="#catalog/dtm-a" onclick="app.openSeries('dtm-a');return false;">DTM A Series <span class="dropdown-tag">Базовая</span></a>
+            <a href="#catalog/dtm-l" onclick="app.openSeries('dtm-l');return false;">DTM L Series <span class="dropdown-tag">Компакт</span></a>
+            <a href="#catalog/dtm-x" onclick="app.openSeries('dtm-x');return false;">DTM X Series <span class="dropdown-tag">Маяки</span></a>
+            <a href="#catalog/dta" onclick="app.navigate('dta');return false;">Датчики DTA <span class="dropdown-tag">BLE / CAN</span></a>
+            <a href="#catalog/custom" onclick="app.navigateSection('equipment','custom-order');return false;">Разработка по ТЗ <span class="dropdown-tag">R&amp;D</span></a>
+          </div>
+        </div>
+
+        <div class="nav-item">
+          <a href="#compare" class="nav-link" data-nav="compare" onclick="app.navigate('compare');return false;">Сравнение</a>
+        </div>
+
+        <div class="nav-item">
+          <a href="#coverage" class="nav-link" data-nav="coverage" onclick="app.navigate('coverage');return false;">
+            Покрытие
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+          </a>
+          <div class="dropdown-menu">
+            <a href="#coverage" onclick="app.navigate('coverage');return false;">Карта покрытия</a>
+            <a href="#partners" onclick="app.navigate('partners');return false;">Монтаж и партнёры</a>
+          </div>
+        </div>
+
+        <div class="nav-item">
+          <a href="#ecosystem" class="nav-link" onclick="app.navigateSection('home','ecosystem');return false;">
+            Экосистема
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+          </a>
+          <div class="dropdown-menu">
+            <a href="https://monitor.duotec.ru/" target="_blank" rel="noopener">monitor.duotec.ru <span class="dropdown-tag">Мониторинг</span></a>
+            <a href="https://hub.duotec.ru/" target="_blank" rel="noopener">hub.duotec.ru <span class="dropdown-tag">Настройка</span></a>
+            <a href="https://rs.duotec.ru/" target="_blank" rel="noopener">rs.duotec.ru <span class="dropdown-tag">Web-конф.</span></a>
+            <a href="https://docs.duotec.ru/" target="_blank" rel="noopener">docs.duotec.ru <span class="dropdown-tag">Документы</span></a>
+            <a href="https://t.me/DuoTecbot" target="_blank" rel="noopener">Telegram @DuoTecbot <span class="dropdown-tag">Поддержка</span></a>
+          </div>
+        </div>
+
+        <div class="nav-item">
+          <a href="#about" class="nav-link" data-nav="about" onclick="app.navigate('about');return false;">
+            Компания
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+          </a>
+          <div class="dropdown-menu">
+            <a href="#about" onclick="app.navigate('about');return false;">О компании</a>
+            <a href="#news" onclick="app.navigate('news');return false;">Новости и кейсы</a>
+            <a href="#contacts" onclick="app.navigate('contacts');return false;">Контакты</a>
+          </div>
+        </div>
+      </nav>
+
+      <!-- GLOBAL SEARCH TRIGGER -->
+      <button type="button" class="header-search" onclick="app.openSearch()" aria-label="Открыть общий поиск по сайту">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+        </svg>
+        <span class="header-search__text">Поиск по сайту…</span>
+        <kbd>Ctrl+K</kbd>
+      </button>
+
+      <button type="button" class="mobile-menu-btn" onclick="app.toggleMobileMenu(true)" aria-label="Открыть меню">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M4 7h16M4 12h16M4 17h16"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- MOBILE DRAWER -->
+  <div class="mobile-nav" id="mobileNav" onclick="if(event.target===this)app.toggleMobileMenu(false)">
+    <div class="mobile-nav__panel">
+      <div class="mobile-nav__head">
+        <strong>Навигация DuoTEC</strong>
+        <button type="button" onclick="app.toggleMobileMenu(false)" style="font-size:20px;padding:4px 8px">✕</button>
+      </div>
+      <div class="mobile-nav__group">
+        <div class="mobile-nav__title">Разделы</div>
+        <a href="#home" onclick="app.navigate('home');app.toggleMobileMenu(false);return false;">Главная</a>
+        <a href="#equipment" onclick="app.navigate('equipment');app.toggleMobileMenu(false);return false;">Оборудование DTM</a>
+        <a href="#compare" onclick="app.navigate('compare');app.toggleMobileMenu(false);return false;">Сравнение трекеров</a>
+        <a href="#dta" onclick="app.navigate('dta');app.toggleMobileMenu(false);return false;">Датчики DTA</a>
+        <a href="#coverage" onclick="app.navigate('coverage');app.toggleMobileMenu(false);return false;">Карта покрытия</a>
+        <a href="#news" onclick="app.navigate('news');app.toggleMobileMenu(false);return false;">Новости</a>
+        <a href="#partners" onclick="app.navigate('partners');app.toggleMobileMenu(false);return false;">Партнёры и монтаж</a>
+        <a href="#about" onclick="app.navigate('about');app.toggleMobileMenu(false);return false;">О компании</a>
+        <a href="#contacts" onclick="app.navigate('contacts');app.toggleMobileMenu(false);return false;">Контакты</a>
+      </div>
+      <div class="mobile-nav__group">
+        <div class="mobile-nav__title">Быстрые действия</div>
+        <a href="#custom-order" onclick="app.navigateSection('equipment','custom-order');app.toggleMobileMenu(false);return false;">Разработка по ТЗ</a>
+        <a href="#" onclick="app.toggleMobileMenu(false);app.openSearch();return false;">Общий поиск</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MAIN CONTENT ================= -->
+  <main>
+    <div class="container">
+
+      <!-- ==================== HOME PAGE ==================== -->
+      <section id="home" class="page-section active">
+
+        <!-- HERO -->
+        <div class="hero">
+          <canvas id="heroCanvas" aria-hidden="true"></canvas>
+          <div class="hero__glow" aria-hidden="true"></div>
+          <div class="hero__grid">
+            <div>
+              <div class="hero__badge"><span class="hero__badge-dot"></span>Российский разработчик и производитель</div>
+              <h1>Спутниковый мониторинг <span class="grad">нового поколения</span></h1>
+              <p class="hero__lead">Навигационные терминалы DTM и экосистема датчиков DTA для транспорта, спецтехники, контроля топлива и стационарных объектов. Собственное производство полного цикла в Московской области.</p>
+              <div class="hero__cta">
+                <button type="button" class="btn btn--primary" onclick="app.navigate('equipment')">Смотреть оборудование</button>
+                <button type="button" class="btn btn--ghost-dark" onclick="app.navigate('compare')">Сравнить трекеры</button>
+                <button type="button" class="btn btn--ghost-dark" onclick="app.navigateSection('equipment','custom-order')">Разработка по ТЗ</button>
+              </div>
+              <div class="hero__metrics">
+                <div>
+                  <div class="hero-metric__val">1000 дней</div>
+                  <div class="hero-metric__lbl">официальной гарантии</div>
+                </div>
+                <div>
+                  <div class="hero-metric__val">7 серий</div>
+                  <div class="hero-metric__lbl">терминалов DTM</div>
+                </div>
+                <div>
+                  <div class="hero-metric__val">20 моделей</div>
+                  <div class="hero-metric__lbl">+ 8 датчиков DTA</div>
+                </div>
+                <div>
+                  <div class="hero-metric__val">с 2015</div>
+                  <div class="hero-metric__lbl">опыт разработки</div>
+                </div>
+              </div>
+
+              <!-- Live Telemetry Cockpit Micro-Panel -->
+              <div class="cockpit" aria-label="Живая телеметрия DTM MF">
+                <div class="cockpit__status">
+                  <span class="cockpit__live"><i></i>LTE Cat.1</span>
+                  <span style="color:#94a3b8">CAN FD · LIVE</span>
+                </div>
+                <svg class="cockpit__spark" viewBox="0 0 220 36" aria-hidden="true">
+                  <path d="M0,26 L22,22 L40,28 L64,12 L84,18 L108,8 L130,22 L152,14 L176,20 L198,10 L220,16"/>
+                </svg>
+                <div class="cockpit__metrics">
+                  <div class="cockpit__m">
+                    <small>GNSS</small>
+                    <strong><span id="liveSats">12</span> <span class="cockpit__bars"><i></i><i></i><i></i><i></i></span></strong>
+                  </div>
+                  <div class="cockpit__m">
+                    <small>Пакеты</small>
+                    <strong id="livePackets">1 428</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Real Studio Device Stack (DTM M Series) -->
+            <div class="hero-device-stage" aria-label="Флагманский терминал DTM MF">
+              <div class="hero-orbits" aria-hidden="true">
+                <span class="hero-orbit hero-orbit--1"></span>
+                <span class="hero-orbit hero-orbit--2"></span>
+                <span class="hero-glow-ring"></span>
+              </div>
+              <div class="device-stack">
+                <img src="assets/device-1.png" alt="DTM MF, вид 3/4" class="device-img device-img--back" loading="eager">
+                <img src="assets/device-3.png" alt="DTM MF, лоток nano-SIM" class="device-img device-img--side" loading="eager">
+                <img src="assets/device-2.png" alt="Терминал DTM M series" class="device-img device-img--front" loading="eager">
+              </div>
+              <div class="hero-chip hero-chip--1"><i></i>LTE Cat.1 · 4G</div>
+              <div class="hero-chip hero-chip--2"><i></i>3× CAN FD</div>
+              <div class="hero-chip hero-chip--3"><i></i>Защита 200 В</div>
+              <div class="hero-chip hero-chip--4"><i></i>IP54 · USB-C</div>
+              <button type="button" class="hero-chip hero-chip--action" onclick="app.openProduct('dtm-mf')">Открыть паспорт DTM MF →</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ADVANTAGES (5 cards — NO 1800 days, Гарантия 1000 дней) -->
+        <div class="section-head">
+          <span class="kicker">Преимущества</span>
+          <h2>Инженерный подход в каждой детали</h2>
+        </div>
+        <div class="advantages">
+          <div class="adv-card">
+            <div class="adv-card__icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/><path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01"/></svg>
+            </div>
+            <h3>Своё производство</h3>
+            <p>Полный цикл разработки и сборки на собственной линии в России.</p>
+          </div>
+          <div class="adv-card adv-card--highlight">
+            <div class="adv-card__icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            </div>
+            <h3>Гарантия 1000 дней</h3>
+            <p>Расширенная заводская гарантия и прямая техподдержка производителя.</p>
+          </div>
+          <div class="adv-card">
+            <div class="adv-card__icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+            </div>
+            <h3>Открытый протокол</h3>
+            <p>DTM, EXTERNAL, USER_AG, EGTS — быстрая интеграция в любые системы.</p>
+          </div>
+          <div class="adv-card">
+            <div class="adv-card__icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+            </div>
+            <h3>Совместимость</h3>
+            <p>Работает с ведущими платформами мониторинга: Wialon, ГЛОНАССSoft, СКАУТ, 1С.</p>
+          </div>
+          <div class="adv-card">
+            <div class="adv-card__icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></svg>
+            </div>
+            <h3>Единая экосистема</h3>
+            <p>Терминалы DTM, датчики DTA и облачный конфигуратор DuoTec HUB.</p>
+          </div>
+        </div>
+
+        <!-- HARDWARE BENTO -->
+        <div class="bento-2">
+          <div class="bento-card">
+            <div>
+              <span class="kicker">Линейка DTM</span>
+              <h2>Навигационные терминалы DTM</h2>
+              <p>Полный спектр решений: от компактных трекеров L и базовой серии A до 4G-флагманов C4 и платформы M Series 2026 с CAN FD.</p>
+              <div class="bento-tags">
+                <span class="tag tag--accent">GPS / ГЛОНАСС / BeiDou</span>
+                <span class="tag">4G / 2G</span>
+                <span class="tag">CAN FD</span>
+                <span class="tag">RS-485 / 232</span>
+                <span class="tag">BLE 5.0</span>
+              </div>
+            </div>
+            <div class="bento-visual">
+              <div class="bento-visual__grid"></div>
+              <img src="assets/device-1.png" alt="Терминал DuoTEC DTM MF" class="bento-device-img" loading="lazy">
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <button type="button" class="btn btn--dark" onclick="app.navigate('equipment')">Перейти к терминалам</button>
+              <button type="button" class="btn btn--ghost" onclick="app.navigate('compare')">Сравнить модели</button>
+            </div>
+          </div>
+
+          <div class="bento-card">
+            <div>
+              <span class="kicker">Экосистема DTA</span>
+              <h2>Датчики и периферия DTA</h2>
+              <p>Профессиональные считыватели CAN-шины, беспроводные BLE-датчики температуры, наклона, модули защиты от глушения и ДУТ.</p>
+              <div class="bento-tags">
+                <span class="tag tag--accent">BLE</span>
+                <span class="tag">CAN 2.0A/B</span>
+                <span class="tag">IP67</span>
+                <span class="tag">±0.3 °C</span>
+                <span class="tag">RS-485 + BLE</span>
+              </div>
+            </div>
+            <div class="bento-visual">
+              <div class="bento-visual__grid"></div>
+              <svg class="hardware-svg" viewBox="0 0 360 150" aria-label="Экосистема датчиков DTA">
+                <defs>
+                  <linearGradient id="dtaBody" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#1e293b"/>
+                    <stop offset="100%" stop-color="#0f172a"/>
+                  </linearGradient>
+                </defs>
+                <!-- Link lines -->
+                <path d="M108,82 C136,82 140,62 162,62" fill="none" stroke="#22d3a6" stroke-width="1.3" stroke-dasharray="4 4" stroke-opacity="0.6"/>
+                <path d="M226,62 C248,62 252,82 272,82" fill="none" stroke="#0ea5e9" stroke-width="1.3" stroke-dasharray="4 4" stroke-opacity="0.6"/>
+                <!-- CAN Reader Module (left) -->
+                <rect x="42" y="54" width="66" height="54" rx="10" fill="url(#dtaBody)" stroke="rgba(14,165,233,0.65)" stroke-width="1.5"/>
+                <text x="75" y="79" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">BCS</text>
+                <text x="75" y="93" text-anchor="middle" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="7">CAN 2.0</text>
+                <!-- Temperature Sensor BTS v6 (center) -->
+                <circle cx="194" cy="64" r="30" fill="url(#dtaBody)" stroke="rgba(34,211,166,0.7)" stroke-width="1.6"/>
+                <circle cx="194" cy="64" r="22" fill="none" stroke="rgba(34,211,166,0.22)" stroke-width="1"/>
+                <text x="194" y="62" text-anchor="middle" fill="#fff" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">BTS v6</text>
+                <text x="194" y="75" text-anchor="middle" fill="#22d3a6" font-family="JetBrains Mono, monospace" font-size="7">±0.3 °C</text>
+                <!-- Fuel Level Probe HLS (right) -->
+                <rect x="272" y="42" width="46" height="24" rx="7" fill="url(#dtaBody)" stroke="rgba(14,165,233,0.7)" stroke-width="1.5"/>
+                <text x="295" y="57" text-anchor="middle" fill="#fff" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700">HLS</text>
+                <rect x="291" y="66" width="8" height="58" rx="3" fill="#334155" stroke="#64748b" stroke-width="1"/>
+                <rect x="293" y="88" width="4" height="34" rx="1.5" fill="#22d3a6"/>
+                <text x="295" y="136" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="7">RS-485 + BLE</text>
+              </svg>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <button type="button" class="btn btn--dark" onclick="app.navigate('dta')">Каталог DTA</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- COMPARE TEASER -->
+        <div class="compare-teaser spotlight reveal">
+          <div>
+            <span class="kicker">03 / Подбор оборудования</span>
+            <h2 style="font-size:26px;letter-spacing:-.025em;margin-bottom:6px">Сравнение трекеров в 3 режимах</h2>
+            <p style="color:var(--text-muted);font-size:14.5px;margin:0">Сопоставьте серии, модели внутри линейки или соберите собственную таблицу с фильтром различий.</p>
+            <div class="compare-teaser__modes">
+              <span class="tag tag--accent">По сериям</span>
+              <span class="tag tag--accent">По моделям</span>
+              <span class="tag tag--accent">Свой выбор</span>
+              <span class="tag">Только различия</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button type="button" class="btn btn--primary" onclick="app.navigate('compare')">Открыть сравнение →</button>
+          </div>
+        </div>
+
+        <!-- CUSTOM DEVELOPMENT BY TZ (ON HOME PAGE — requirement #6) -->
+        <section class="custom-dev-band spotlight reveal" id="home-custom-dev">
+          <div class="custom-dev__grid">
+            <div>
+              <span class="kicker kicker--mint">R&amp;D · Контрактная разработка</span>
+              <h2>Индивидуальная разработка <span class="grad">по вашему ТЗ</span></h2>
+              <p class="lead">Не нашли подходящее серийное решение? Спроектируем терминал, датчик или прошивку под специфику вашего проекта — от прототипа и испытаний до серийного выпуска на нашем заводе.</p>
+              <div class="dev-caps">
+                <span class="dev-cap">Корпус IP67</span>
+                <span class="dev-cap">Взрывозащита (Ex)</span>
+                <span class="dev-cap">−50…+85 °C</span>
+                <span class="dev-cap">Нестандартные протоколы</span>
+                <span class="dev-cap">CAN FD / RS-485 / Modbus</span>
+                <span class="dev-cap">Партии от 50 до 10 000+ шт.</span>
+              </div>
+              <div style="display:flex;gap:12px;flex-wrap:wrap">
+                <button type="button" class="btn btn--primary" onclick="app.navigateSection('equipment','custom-order')">Отправить ТЗ на расчёт →</button>
+                <button type="button" class="btn btn--ghost-dark" onclick="app.navigate('contacts')">Связаться с инженером</button>
+              </div>
+            </div>
+            <div class="dev-steps">
+              <div class="dev-step">
+                <div class="dev-step__num">01 / АНАЛИЗ</div>
+                <h4>Разбор ТЗ</h4>
+                <p>Изучаем объект, интерфейсы, условия эксплуатации и согласуем архитектуру решения.</p>
+              </div>
+              <div class="dev-step">
+                <div class="dev-step__num">02 / ПРОТОТИП</div>
+                <h4>Схемотехника и ПО</h4>
+                <p>Разрабатываем плату, корпус и кастомную прошивку под ваш протокол передачи данных.</p>
+              </div>
+              <div class="dev-step">
+                <div class="dev-step__num">03 / ТЕСТЫ</div>
+                <h4>Пилотная партия</h4>
+                <p>Проводим климатические и полевые испытания на реальных объектах заказчика.</p>
+              </div>
+              <div class="dev-step">
+                <div class="dev-step__num">04 / СЕРИЯ</div>
+                <h4>Серийный выпуск</h4>
+                <p>Запускаем производство на линии полного цикла с контролем качества и гарантией 1000 дней.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- INTERACTIVE COVERAGE MAP (ON HOME — requirement #4) -->
+        <div id="home-coverage-mount"></div>
+
+        <!-- DUOTEC END-TO-END ECOSYSTEM (DTA → DTM → HUB → MONITOR) -->
+        <section class="ecosystem-band" id="ecosystem">
+          <div class="section-head" style="margin-bottom:0">
+            <span class="kicker">Единая экосистема DuoTEC</span>
+            <h2>От датчика до аналитики — всё своё</h2>
+            <p>Полная технологическая цепочка собственного производства: периферия, трекеры, облачная настройка и система спутникового мониторинга в одном контуре.</p>
+          </div>
+          <div class="ecosystem-flow">
+            <a class="eco-node spotlight" href="#catalog/dta" onclick="app.navigate('dta');return false;">
+              <div class="eco-node__step"><span>01 · СБОР ДАННЫХ</span><span class="badge-live">8 мод.</span></div>
+              <div class="eco-node__icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/></svg></div>
+              <h3>Модули DTA</h3>
+              <span class="eco-node__domain">Периферия и датчики</span>
+              <p>Считывают топливо, температуру, угол наклона и данные штатной CAN-шины.</p>
+              <ul class="eco-node__list">
+                <li>ДУТ HLS / BLS (RS-485 и BLE)</li>
+                <li>Термодатчики BTS v5 / v6</li>
+                <li>CAN-считыватель BCS и JSD</li>
+              </ul>
+              <span class="eco-node__cta">Каталог DTA →</span>
+            </a>
+
+            <a class="eco-node spotlight" href="#catalog" onclick="app.navigate('equipment');return false;">
+              <div class="eco-node__step"><span>02 · ПЕРЕДАЧА</span><span class="badge-live">7 серий</span></div>
+              <div class="eco-node__icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="6" width="16" height="12" rx="2"/><circle cx="9" cy="12" r="1.5"/><path d="M13 10h4M13 14h3"/></svg></div>
+              <h3>Трекеры DTM</h3>
+              <span class="eco-node__domain">Навигационные терминалы</span>
+              <p>Обрабатывают телеметрию и надёжно передают её по LTE Cat.1 / 2G / Wi-Fi.</p>
+              <ul class="eco-node__list">
+                <li>ГЛОНАСС / GPS / BeiDou</li>
+                <li>До 3 линий CAN FD (M Series)</li>
+                <li>Гарантия 1000 дней</li>
+              </ul>
+              <span class="eco-node__cta">Каталог DTM →</span>
+            </a>
+
+            <a class="eco-node spotlight" href="https://hub.duotec.ru/" target="_blank" rel="noopener">
+              <div class="eco-node__step"><span>03 · УПРАВЛЕНИЕ</span><span class="badge-live">ONLINE</span></div>
+              <div class="eco-node__icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg></div>
+              <h3>DuoTec HUB</h3>
+              <span class="eco-node__domain">hub.duotec.ru</span>
+              <p>Единый инструмент настройки, диагностики, массовых прошивок и удалённого доступа.</p>
+              <ul class="eco-node__list">
+                <li>Web- и ПК-конфигуратор</li>
+                <li>Настройка со смартфона (BLE)</li>
+                <li>Телеметрия и логи по IMEI</li>
+              </ul>
+              <span class="eco-node__cta">Открыть HUB →</span>
+            </a>
+
+            <a class="eco-node spotlight" href="https://monitor.duotec.ru/" target="_blank" rel="noopener">
+              <div class="eco-node__step"><span>04 · АНАЛИТИКА</span><span class="badge-live">SAAS</span></div>
+              <div class="eco-node__icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 3 5-6"/></svg></div>
+              <h3>DuoTec Monitor</h3>
+              <span class="eco-node__domain">monitor.duotec.ru</span>
+              <p>Собственная система спутникового мониторинга транспорта, маршрутов и KPI парка.</p>
+              <ul class="eco-node__list">
+                <li>Онлайн-карта и треки</li>
+                <li>Контроль топлива и моточасов</li>
+                <li>Отчёты, геозоны и уведомления</li>
+              </ul>
+              <span class="eco-node__cta">Войти в Monitor →</span>
+            </a>
+          </div>
+        </section>
+
+        <!-- NEWS PREVIEW -->
+        <div class="section-head">
+          <span class="kicker">Журнал</span>
+          <h2>Новости и кейсы</h2>
+        </div>
+        <div class="news-grid" id="homeNewsGrid"></div>
+
+        <!-- SOLUTIONS -->
+        <div class="section-head">
+          <span class="kicker">Отрасли</span>
+          <h2>Решения для вашего бизнеса</h2>
+        </div>
+        <div class="solutions-grid">
+          <div class="solution-card"><div class="solution-card__num">01</div><h3>Логистика и грузоперевозки</h3><p>Контроль маршрутов, стиля вождения, температуры в рефрижераторах и расхода топлива.</p></div>
+          <div class="solution-card"><div class="solution-card__num">02</div><h3>Каршеринг и аренда</h3><p>Оперативные координаты, телеметрия CAN-шины и контроль состояния автомобиля.</p></div>
+          <div class="solution-card"><div class="solution-card__num">03</div><h3>Спецтехника</h3><p>Учёт моточасов, наработки, угла наклона рабочих органов и контроль топлива.</p></div>
+          <div class="solution-card"><div class="solution-card__num">04</div><h3>Стационарные объекты</h3><p>Удалённый контроль доступа, параметров датчиков и автономная защита активов.</p></div>
+        </div>
+      </section>
+
+      <!-- ==================== EQUIPMENT PAGE ==================== -->
+      <section id="equipment" class="page-section">
+        <div class="page-hero">
+          <span class="kicker">Каталог оборудования</span>
+          <h1>Два направления <span class="grad">DuoTEC</span></h1>
+          <p><strong>DTM</strong> — навигационные трекеры и маяки (7 серий, 20 моделей). <strong>DTA</strong> — модули расширения, считыватели CAN и беспроводные датчики (8 устройств).</p>
+          <div class="page-hero__actions">
+            <button type="button" class="btn btn--primary" onclick="app.navigate('compare')">Сравнить трекеры DTM</button>
+            <button type="button" class="btn btn--ghost" onclick="app.navigateSection('equipment','catalog-dta-block')">К модулям DTA ↓</button>
+            <button type="button" class="btn btn--ghost" onclick="app.navigateSection('equipment','custom-order')">Разработка по ТЗ</button>
+          </div>
+        </div>
+
+        <div class="catalog-pillar" id="catalog-dtm-block">
+          <div class="catalog-pillar__head">
+            <div>
+              <span class="kicker">01 · DTM</span>
+              <h2>Навигационные трекеры</h2>
+              <p>От базовых и компактных 2G решений до флагманской 4G платформы M Series с CAN FD и автономных маяков X Series.</p>
+            </div>
+            <button type="button" class="btn btn--ghost btn--sm" onclick="app.navigate('compare')">Сравнить серии →</button>
+          </div>
+          <div class="series-grid" id="equipmentSeriesGrid"></div>
+        </div>
+
+        <div class="catalog-pillar" id="catalog-dta-block">
+          <div class="catalog-pillar__head">
+            <div>
+              <span class="kicker">02 · DTA</span>
+              <h2>Модули расширения и датчики</h2>
+              <p>Бесшовная работа с терминалами DTM по проводным интерфейсам (CAN, RS-485, RS-232) и беспроводному каналу BLE.</p>
+            </div>
+            <button type="button" class="btn btn--ghost btn--sm" onclick="app.navigate('dta')">Открыть раздел DTA →</button>
+          </div>
+          <div class="product-grid" id="catalogDtaGrid"></div>
+        </div>
+
+        <!-- CUSTOM ORDER FORM -->
+        <div class="form-wrapper" id="custom-order">
+          <span class="kicker">R&amp;D · Индивидуальный заказ</span>
+          <h2>Индивидуальная разработка по ТЗ</h2>
+          <p style="color:var(--text-muted)">Опишите задачу — инженеры DuoTEC подготовят техническое предложение, сроки прототипирования и стоимость серийной партии.</p>
+          <form onsubmit="app.handleFormSubmit(event,'Заявка на индивидуальную разработку принята! Инженер свяжется с вами в рабочее время.')">
+            <div class="form-section-title">1. Информация о заказчике</div>
+            <div class="form-row">
+              <div class="form-group"><label>Компания <span class="req">*</span></label><input type="text" required placeholder="ООО «Пример»"></div>
+              <div class="form-group"><label>ФИО, должность <span class="req">*</span></label><input type="text" required placeholder="Иванов Иван"></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label>Телефон <span class="req">*</span></label><input type="tel" required placeholder="+7 (___) ___-__-__"></div>
+              <div class="form-group"><label>Email <span class="req">*</span></label><input type="email" required placeholder="mail@company.ru"></div>
+            </div>
+            <div class="form-section-title">2. Параметры проекта</div>
+            <div class="form-row">
+              <div class="form-group"><label>Название проекта <span class="req">*</span></label><input type="text" required placeholder="Например: Мониторинг карьерных самосвалов"></div>
+              <div class="form-group"><label>Объём партии <span class="req">*</span></label>
+                <select required><option value="">— Выберите —</option><option>Прототип (до 50 шт.)</option><option>Мелкосерийное (50–500 шт.)</option><option>Серийное (500+ шт.)</option></select>
+              </div>
+            </div>
+            <div class="form-group"><label>Объект мониторинга</label>
+              <div class="check-grid">
+                <label class="chk"><input type="checkbox"><span>Транспорт / Спецтехника</span></label>
+                <label class="chk"><input type="checkbox"><span>Стационарный объект</span></label>
+                <label class="chk"><input type="checkbox"><span>Контейнеры / грузы</span></label>
+              </div>
+            </div>
+            <div class="form-section-title">3. Технические требования</div>
+            <div class="form-group"><label>Условия эксплуатации</label>
+              <div class="check-grid">
+                <label class="chk"><input type="checkbox"><span>Стандартный корпус</span></label>
+                <label class="chk"><input type="checkbox"><span>IP67 / влагозащита</span></label>
+                <label class="chk"><input type="checkbox"><span>Взрывозащита (Ex)</span></label>
+                <label class="chk"><input type="checkbox"><span>Расширенный −50…+85 °C</span></label>
+              </div>
+            </div>
+            <div class="form-group"><label>Интерфейсы, датчики и описание задачи</label><textarea placeholder="Опишите контролируемые параметры, требуемые интерфейсы (CAN FD, RS-485, 1-WIRE, BLE), частоту передачи данных."></textarea></div>
+            <div class="form-group"><label>Файл технического задания</label>
+              <label class="file-upload"><input type="file" onchange="app.updateFileName(this)"><span>Перетащите файл ТЗ или <strong>выберите с устройства</strong></span><div class="file-name"></div></label>
+            </div>
+            <label class="consent"><input type="checkbox" required><span>Согласен на обработку персональных данных <span class="req">*</span></span></label>
+            <div class="form-submit"><button type="submit" class="btn btn--primary">Отправить ТЗ на расчёт</button></div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ==================== DYNAMIC SERIES PAGE ==================== -->
+      <section id="series-detail" class="page-section"></section>
+
+      <!-- ==================== COMPARISON STUDIO (3 MODES — requirement #5) ==================== -->
+      <section id="compare" class="page-section">
+        <div class="page-hero">
+          <span class="kicker">Сравнение характеристик</span>
+          <h1>Матрица выбора <span class="grad">трекеров DTM</span></h1>
+          <p>Сравнивайте оборудование в трёх режимах: обзорно по сериям, подробно по моделям внутри линейки или соберите собственную таблицу из любых моделей.</p>
+        </div>
+
+        <div class="compare-toolbar">
+          <div class="compare-mode-row">
+            <div class="segmented" role="tablist" aria-label="Режим сравнения">
+              <button type="button" class="seg-btn active" data-mode="series" onclick="app.setCompareMode('series')">По сериям</button>
+              <button type="button" class="seg-btn" data-mode="models" onclick="app.setCompareMode('models')">По моделям</button>
+              <button type="button" class="seg-btn" data-mode="custom" onclick="app.setCompareMode('custom')">Свой выбор</button>
+            </div>
+            <div class="compare-options">
+              <label class="toggle-diff">
+                <input type="checkbox" id="diffOnlyToggle" onchange="app.toggleDiffOnly(this.checked)">
+                <span>Только различия</span>
+              </label>
+              <button type="button" class="btn btn--ghost btn--sm" onclick="app.resetCompare()">Сбросить</button>
+            </div>
+          </div>
+          <div class="compare-subcontrols" id="compareSubcontrols"></div>
+        </div>
+
+        <div class="compare-table-wrap" id="compareTableWrap"></div>
+      </section>
+
+      <!-- ==================== DTA PAGE ==================== -->
+      <section id="dta" class="page-section">
+        <div class="page-hero">
+          <span class="kicker">Экосистема DTA</span>
+          <h1>Дополнительное оборудование <span class="grad">DTA</span></h1>
+          <p>Считыватели данных с CAN-шины, модули защиты от глушения GPS/ГЛОНАСС, беспроводные BLE-датчики температуры, угла наклона и датчики уровня топлива.</p>
+        </div>
+        <div class="product-grid" id="dtaGrid"></div>
+      </section>
+
+      <!-- ==================== COVERAGE MAP PAGE ==================== -->
+      <section id="coverage" class="page-section">
+        <div class="page-hero">
+          <span class="kicker">География присутствия</span>
+          <h1>Карта покрытия <span class="grad">DuoTEC</span></h1>
+          <p>Выберите город на карте или в списке, чтобы посмотреть информацию о представительстве и доступности монтажа. Список городов легко расширяется по вашему перечню.</p>
+        </div>
+        <div id="page-coverage-mount"></div>
+      </section>
+
+      <!-- ==================== NEWS PAGE ==================== -->
+      <section id="news" class="page-section">
+        <div class="page-hero">
+          <span class="kicker">Блог</span>
+          <h1>Новости, обновления и кейсы</h1>
+          <p>Релизы прошивок для терминалов DTM, обновления платформы DuoTec HUB и практические кейсы внедрения.</p>
+        </div>
+        <div class="sub-pills" style="margin-bottom:20px" id="newsFilters">
+          <button type="button" class="pill-btn active" onclick="app.filterNews('all',this)">Все</button>
+          <button type="button" class="pill-btn" onclick="app.filterNews('news',this)">Новости</button>
+          <button type="button" class="pill-btn" onclick="app.filterNews('article',this)">Статьи и кейсы</button>
+          <button type="button" class="pill-btn" onclick="app.filterNews('update',this)">Обновления</button>
+        </div>
+        <div class="news-grid" id="newsGrid"></div>
+      </section>
+
+      <!-- ==================== PARTNERS PAGE (NO regional exclusivity!) ==================== -->
+      <section id="partners" class="page-section">
+        <div class="page-hero">
+          <span class="kicker">Сотрудничество</span>
+          <h1>Партнёры и монтаж <span class="grad">DuoTEC</span></h1>
+          <p>Найдите сертифицированную монтажную организацию в вашем городе, отправьте заявку на установку или станьте официальным партнёром.</p>
+        </div>
+
+        <div class="form-wrapper" id="installers">
+          <h2>Профессиональный монтаж в вашем городе</h2>
+          <p style="color:var(--text-muted);margin-bottom:14px">Выберите город, чтобы посмотреть контакты исполнителей.</p>
+          <select id="regionSelect" onchange="app.showInstallers()" style="max-width:360px;padding:12px 14px;border-radius:10px;border:1px solid var(--line-strong);font-size:14px;width:100%">
+            <option value="">— Выберите город —</option>
+            <option value="moscow">Москва и МО</option>
+            <option value="spb">Санкт-Петербург</option>
+            <option value="ekb">Екатеринбург</option>
+            <option value="novosibirsk">Новосибирск</option>
+            <option value="kazan">Казань</option>
+            <option value="krasnodar">Краснодар</option>
+          </select>
+          <div class="installer-list" id="installerList">
+            <p style="color:var(--text-dim);font-size:13px">Выберите город из списка выше.</p>
+          </div>
+        </div>
+
+        <div class="form-wrapper" id="montage-form">
+          <h2>Заявка на монтаж</h2>
+          <p style="color:var(--text-muted)">Заполните параметры техники — подберём исполнителя и рассчитаем стоимость работ.</p>
+          <form onsubmit="app.handleFormSubmit(event,'Заявка на монтаж отправлена!')">
+            <div class="form-section-title">1. Контактная информация</div>
+            <div class="form-row">
+              <div class="form-group"><label>Имя <span class="req">*</span></label><input type="text" required placeholder="Как к вам обращаться"></div>
+              <div class="form-group"><label>Организация <span class="req">*</span></label><input type="text" required placeholder="ООО «Пример» / Частное лицо"></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label>Телефон <span class="req">*</span></label><input type="tel" required placeholder="+7 (___) ___-__-__"></div>
+              <div class="form-group"><label>Email <span class="req">*</span></label><input type="email" required placeholder="mail@company.ru"></div>
+            </div>
+            <div class="form-group"><label>Город и адрес работ <span class="req">*</span></label><input type="text" required placeholder="Город, улица, дом"></div>
+            <div class="form-section-title">2. Техника и оборудование</div>
+            <div class="form-row">
+              <div class="form-group"><label>Марка и модель</label><input type="text" placeholder="Например: Камаз 5490 NEO"></div>
+              <div class="form-group"><label>Количество единиц <span class="req">*</span></label><input type="number" min="1" required placeholder="15"></div>
+            </div>
+            <div class="check-grid">
+              <label class="chk"><input type="checkbox"><span>Терминалы DTM Series</span></label>
+              <label class="chk"><input type="checkbox"><span>Датчики уровня топлива DTA</span></label>
+              <label class="chk"><input type="checkbox"><span>Беспроводные датчики BLE</span></label>
+              <label class="chk"><input type="checkbox"><span>Только монтаж</span></label>
+            </div>
+            <div class="form-group" style="margin-top:14px"><label>Комментарий</label><textarea placeholder="Пожелания по срокам и графику работ"></textarea></div>
+            <label class="consent"><input type="checkbox" required><span>Согласен на обработку персональных данных <span class="req">*</span></span></label>
+            <div class="form-submit"><button type="submit" class="btn btn--primary">Отправить заявку</button></div>
+          </form>
+        </div>
+
+        <div class="form-wrapper" id="partner-form">
+          <h2>Получить статус партнёра</h2>
+          <p style="color:var(--text-muted);margin-bottom:18px">Приглашаем к сотрудничеству интеграторов, монтажные организации и дилеров на прозрачных и выгодных условиях.</p>
+          <div class="partner-benefits">
+            <div class="benefit-mini"><h4>Специальные цены</h4><p>Партнёрские и проектные скидки напрямую от производителя.</p></div>
+            <div class="benefit-mini"><h4>Защита сделок</h4><p>Индивидуальные условия под крупные проекты и тендеры.</p></div>
+            <div class="benefit-mini"><h4>Инженерная поддержка</h4><p>Прямой контакт с разработчиками и приоритет по прошивкам.</p></div>
+            <div class="benefit-mini"><h4>Гарантия 1000 дней</h4><p>Надёжное оборудование и оперативный сервис.</p></div>
+          </div>
+          <form onsubmit="app.handleFormSubmit(event,'Заявка на партнёрство отправлена!')">
+            <div class="form-section-title">1. Контактные данные</div>
+            <div class="form-row">
+              <div class="form-group"><label>Компания / ИП <span class="req">*</span></label><input type="text" required placeholder="ООО «Интегратор»"></div>
+              <div class="form-group"><label>Контактное лицо <span class="req">*</span></label><input type="text" required placeholder="ФИО"></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label>Телефон <span class="req">*</span></label><input type="tel" required placeholder="+7 (___) ___-__-__"></div>
+              <div class="form-group"><label>Email <span class="req">*</span></label><input type="email" required placeholder="mail@company.ru"></div>
+            </div>
+            <div class="form-group"><label>Город работы <span class="req">*</span></label><input type="text" required placeholder="Город"></div>
+            <div class="form-section-title">2. Опыт и задачи</div>
+            <div class="form-row">
+              <div class="form-group"><label>Сайт компании</label><input type="url" placeholder="https://integrator.ru"></div>
+              <div class="form-group"><label>Объём в месяц</label>
+                <select><option>До 20 объектов</option><option>20–50 объектов</option><option>Более 50 объектов</option></select>
+              </div>
+            </div>
+            <div class="form-group"><label>Комментарий</label><textarea placeholder="Какое ПО мониторинга используете и какие проекты ведёте"></textarea></div>
+            <label class="consent"><input type="checkbox" required><span>Согласен на обработку персональных данных <span class="req">*</span></span></label>
+            <div class="form-submit"><button type="submit" class="btn btn--primary">Стать партнёром</button></div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ==================== ABOUT PAGE ==================== -->
+      <section id="about" class="page-section">
+        <div class="page-hero">
+          <span class="kicker">О компании</span>
+          <h1>ООО «ДУОТЭК» — <span class="grad">сделано в России</span></h1>
+          <p>Полный цикл создания систем спутникового мониторинга: от схемотехники и прошивок до серийного производства, испытаний и технической поддержки.</p>
+        </div>
+
+        <div class="about-card" id="about-who">
+          <h2>Кто мы</h2>
+          <p>Компания «ДУОТЭК» — российский разработчик и производитель передовых систем мониторинга транспорта и стационарных объектов. Мы выпускаем навигационные терминалы DTM и экосистему датчиков DTA с расширенной гарантией <strong>1000 дней</strong>.</p>
+          <p>Собственная производственная линия в Московской области позволяет гибко адаптировать устройства под требования заказчиков и выполнять индивидуальную разработку по ТЗ.</p>
+        </div>
+
+        <div class="about-card" id="about-history">
+          <h2>История развития</h2>
+          <div class="timeline">
+            <div class="tl-item"><div class="tl-year">2015</div><h4>Основание компании</h4><p>Начало разработки первых навигационных терминалов и встроенного ПО.</p></div>
+            <div class="tl-item"><div class="tl-year">2018</div><h4>Собственное производство</h4><p>Запуск производственной линии полного цикла в Московской области.</p></div>
+            <div class="tl-item"><div class="tl-year">2021</div><h4>Экосистема DTA</h4><p>Выпуск беспроводных BLE-датчиков, ДУТ и считывателей CAN.</p></div>
+            <div class="tl-item"><div class="tl-year">2023</div><h4>Платформа DuoTec HUB</h4><p>Облачный конфигуратор и удалённая диагностика устройств по IMEI.</p></div>
+            <div class="tl-item"><div class="tl-year">2026</div><h4>Платформа M и X Series</h4><p>Флагманские терминалы с 4G, CAN FD до 3 линий и автономные маяки.</p></div>
+          </div>
+        </div>
+
+        <div class="about-card" id="about-projects">
+          <h2>Реализованные проекты</h2>
+          <div class="project-list">
+            <div class="project"><h4>Мониторинг рефрижераторов</h4><p>DTM C4 и DTA BTS v6 для контроля температуры на 500+ единицах транспорта.</p></div>
+            <div class="project"><h4>Контроль топлива на спецтехнике</h4><p>Гибридные ДУТ HLS и CAN-считыватели BCS на карьерной технике.</p></div>
+            <div class="project"><h4>Мониторинг каршеринга</h4><p>Терминалы DTM A3 с внешней антенной для оперативного отслеживания.</p></div>
+            <div class="project"><h4>Стационарные объекты</h4><p>Автономные маяки DTM X3 с датчиками наклона для защиты грузов.</p></div>
+          </div>
+        </div>
+
+        <div class="about-card" id="about-buy">
+          <h2>Купить оборудование</h2>
+          <p>Продукцию DuoTEC можно приобрести напрямую у производителя или через официальных партнёров. Доступна оплата по счёту для юридических лиц и доставка по всей России и СНГ.</p>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:16px">
+            <button type="button" class="btn btn--primary" onclick="app.navigate('contacts')">Запросить счёт / прайс</button>
+            <button type="button" class="btn btn--ghost" onclick="app.navigate('coverage')">Карта покрытия</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== CONTACTS PAGE ==================== -->
+      <section id="contacts" class="page-section">
+        <div class="page-hero">
+          <span class="kicker">Контакты</span>
+          <h1>Свяжитесь с <span class="grad">DuoTEC</span></h1>
+          <p>Прямой доступ к отделу продаж, инженерам технической поддержки и бухгалтерии.</p>
+        </div>
+
+        <div class="contacts-grid">
+          <div class="contact-card">
+            <h3>Отдел продаж</h3>
+            <p><strong>Телефон</strong><a class="link" href="tel:+74957972138">+7 (495) 797 21 38</a>, доб. 1</p>
+            <p><strong>Email</strong><a class="link" href="mailto:sales@duotec.ru">sales@duotec.ru</a></p>
+            <div class="work-hours">Подбор оборудования, коммерческие предложения и поставки по РФ и СНГ</div>
+            <div class="contact-card__foot">
+              <a href="mailto:sales@duotec.ru" class="btn btn--primary btn--sm" style="width:100%">Написать в продажи</a>
+            </div>
+          </div>
+          <div class="contact-card">
+            <h3>Техническая поддержка</h3>
+            <p><strong>Телефон</strong><a class="link" href="tel:+74957972138">+7 (495) 797 21 38</a>, доб. 2</p>
+            <p><strong>Email</strong><a class="link" href="mailto:support@duotec.ru">support@duotec.ru</a></p>
+            <div class="work-hours">Пн–Пт: 9:00 – 18:00 (МСК)<br>Сб–Вс: выходной · <a href="https://t.me/DuoTecbot" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600">@DuoTecbot</a></div>
+            <div class="contact-card__foot">
+              <a href="mailto:support@duotec.ru" class="btn btn--primary btn--sm" style="width:100%">Обратиться в поддержку</a>
+            </div>
+          </div>
+          <div class="contact-card">
+            <h3>Бухгалтерия и адрес</h3>
+            <p><strong>Телефон</strong><a class="link" href="tel:+74957972138">+7 (495) 797 21 38</a>, доб. 3</p>
+            <p><strong>Email</strong><a class="link" href="mailto:buh@duotec.ru">buh@duotec.ru</a></p>
+            <div class="work-hours">143080, МО, Одинцовский р-н, дп. Лесной Городок, ул. Грибовская, д. 8</div>
+            <div class="contact-card__foot">
+              <a href="mailto:buh@duotec.ru" class="btn btn--primary btn--sm" style="width:100%">Написать в бухгалтерию</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer__grid">
+        <div>
+          <div class="footer__brand">
+            <svg class="footer__icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <defs>
+                <linearGradient id="footerGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="#0ea5e9"></stop>
+                  <stop offset="100%" stop-color="#22d3a6"></stop>
+                </linearGradient>
+              </defs>
+              <g class="logo__orbit-group">
+                <ellipse cx="50" cy="50" rx="44" ry="17" stroke="url(#footerGrad)" stroke-width="2.8" fill="none"></ellipse>
+                <ellipse cx="50" cy="50" rx="44" ry="17" transform="rotate(60 50 50)" stroke="url(#footerGrad)" stroke-width="2.8" fill="none"></ellipse>
+                <ellipse cx="50" cy="50" rx="44" ry="17" transform="rotate(-60 50 50)" stroke="url(#footerGrad)" stroke-width="2.8" fill="none"></ellipse>
+              </g>
+              <circle cx="50" cy="50" r="4" fill="url(#footerGrad)"></circle>
+            </svg>
+            <strong style="color:var(--text);font-size:20px">Duo<span style="color:#0284c7">Tec</span></strong>
+          </div>
+          <p>Российская разработка и производство оборудования для спутникового мониторинга и телеметрии.</p>
+          <p style="color:#22d3a6;font-family:'JetBrains Mono',monospace;font-size:12px">Гарантия 1000 дней</p>
+        </div>
+        <div>
+          <h4>Продукция</h4>
+          <a href="#equipment" onclick="app.navigate('equipment');return false;">Терминалы DTM</a>
+          <a href="#compare" onclick="app.navigate('compare');return false;">Сравнение трекеров</a>
+          <a href="#dta" onclick="app.navigate('dta');return false;">Датчики DTA</a>
+          <a href="#custom-order" onclick="app.navigateSection('equipment','custom-order');return false;">Разработка по ТЗ</a>
+        </div>
+        <div>
+          <h4>Компания</h4>
+          <a href="#about" onclick="app.navigate('about');return false;">О компании</a>
+          <a href="#coverage" onclick="app.navigate('coverage');return false;">Карта покрытия</a>
+          <a href="#partners" onclick="app.navigate('partners');return false;">Партнёрам и монтаж</a>
+          <a href="#news" onclick="app.navigate('news');return false;">Новости</a>
+        </div>
+        <div>
+          <h4>Контакты</h4>
+          <a href="tel:+74957972138">+7 (495) 797 21 38</a>
+          <a href="mailto:sales@duotec.ru">sales@duotec.ru</a>
+          <a href="mailto:support@duotec.ru">support@duotec.ru</a>
+          <p>МО, дп. Лесной Городок, ул. Грибовская, 8</p>
+        </div>
+      </div>
+      <div class="footer__bottom">
+        <span>© 2026 ООО «ДУОТЭК» (duotec.ru)</span>
+        <span>DTM Series · DTA Ecosystem · DuoTec HUB</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- GLOBAL SEARCH MODAL -->
+  <div class="search-overlay" id="searchOverlay" onclick="if(event.target===this)app.closeSearch()" role="dialog" aria-modal="true" aria-label="Общий поиск по сайту">
+    <div class="search-box">
+      <div class="search-box__bar">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+        </svg>
+        <input type="text" class="search-box__input" id="globalSearchInput" placeholder="Поиск: DTM, CAN FD, 4G, RS-485, города…" autocomplete="off">
+        <button type="button" class="search-box__esc" onclick="app.closeSearch()">ESC</button>
+      </div>
+      <div class="search-box__chips">
+        <span style="color:var(--text-dim);font-family:'JetBrains Mono',monospace;font-size:10px">ЧАСТО ИЩУТ:</span>
+        <button type="button" class="search-chip" onclick="app.quickSearch('CAN FD')">CAN FD</button>
+        <button type="button" class="search-chip" onclick="app.quickSearch('4G')">4G</button>
+        <button type="button" class="search-chip" onclick="app.quickSearch('RS485')">RS-485</button>
+        <button type="button" class="search-chip" onclick="app.quickSearch('WiFi')">Wi-Fi</button>
+        <button type="button" class="search-chip" onclick="app.quickSearch('Type-C')">Type-C</button>
+        <button type="button" class="search-chip" onclick="app.quickSearch('ДУТ')">ДУТ</button>
+        <button type="button" class="search-chip" onclick="app.quickSearch('Екатеринбург')">Екатеринбург</button>
+      </div>
+      <div class="search-results" id="globalSearchResults"></div>
+      <div class="search-box__foot">
+        <span>↑ ↓ выбор · Enter перейти</span>
+        <span>DuoTEC Instant Search</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRODUCT PASSPORT MODAL -->
+  <div class="modal-overlay" id="productModal" onclick="if(event.target===this)app.closeProduct()" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-header__badge" id="modalCategory">Категория</div>
+        <h2 id="modalTitle">Название</h2>
+        <div class="modal-header__sub" id="modalSub"></div>
+        <button type="button" class="modal-close" onclick="app.closeProduct()" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="passport">
+        <div class="passport__grid">
+          <div class="passport__field"><span class="passport__label">MAC</span><span class="passport__value" id="pMac">—</span></div>
+          <div class="passport__field"><span class="passport__label">IMEI</span><span class="passport__value" id="pImei">—</span></div>
+          <div class="passport__field"><span class="passport__label">ID</span><span class="passport__value" id="pId">—</span></div>
+          <div class="passport__field"><span class="passport__label">TOS</span><span class="passport__value" id="pTos">—</span></div>
+          <div class="passport__field"><span class="passport__label">STS</span><span class="passport__value" id="pSts">—</span></div>
+        </div>
+      </div>
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab active" data-tab="specs" onclick="app.switchModalTab('specs',this)">Характеристики</button>
+        <button type="button" class="modal-tab" data-tab="settings" onclick="app.switchModalTab('settings',this)">Настройки</button>
+        <button type="button" class="modal-tab" data-tab="scheme" onclick="app.switchModalTab('scheme',this)">Схема</button>
+        <button type="button" class="modal-tab" data-tab="docs" onclick="app.switchModalTab('docs',this)">Документы</button>
+      </div>
+      <div class="modal-body">
+        <div class="tab-pane active" id="tab-specs"></div>
+        <div class="tab-pane" id="tab-settings"></div>
+        <div class="tab-pane" id="tab-scheme"></div>
+        <div class="tab-pane" id="tab-docs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
