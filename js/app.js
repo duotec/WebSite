@@ -1042,6 +1042,138 @@
     document.body.style.overflow = 'hidden';
   }
 
+  // ================= SMART AUTO-HIDING HEADER =================
+  function initSmartHeader() {
+    const header = $('.header');
+    if (!header) return;
+    let lastY = window.scrollY;
+    let ticking = false;
+    window.addEventListener('scroll', () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        const y = window.scrollY;
+        header.classList.toggle('is-scrolled', y > 16);
+        if (y > 140 && y > lastY + 4) {
+          header.classList.add('is-hidden');
+        } else if (y < lastY - 4 || y <= 80) {
+          header.classList.remove('is-hidden');
+        }
+        lastY = y;
+        ticking = false;
+      });
+    }, { passive: true });
+  }
+
+  // ================= LIGHT / DARK THEME =================
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    try { localStorage.setItem('duotec-theme', theme); } catch (e) {}
+  }
+
+  function toggleTheme() {
+    const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    applyTheme(current === 'dark' ? 'light' : 'dark');
+  }
+
+  // ================= MULTI-LANGUAGE (RU / EN / ES / KZ) =================
+  const I18N = {
+    ru: {
+      warranty: 'Гарантия 1000 дней',
+      orderPrice: 'Заказать / Прайс',
+      searchPlaceholder: 'Поиск по сайту…',
+      heroBadge: 'Российский разработчик и производитель',
+      heroTitle: 'Спутниковый мониторинг <span class="grad">нового поколения</span>',
+      heroLead: 'Навигационные терминалы DTM и экосистема датчиков DTA для транспорта, спецтехники, контроля топлива и стационарных объектов. Собственное производство полного цикла в Московской области.',
+      ctaCatalog: 'Смотреть оборудование',
+      ctaCompare: 'Сравнить трекеры',
+      ctaCustom: 'Разработка по ТЗ',
+      navCatalog: 'Каталог',
+      navCompare: 'Сравнение',
+      navCoverage: 'Покрытие',
+      navEco: 'Экосистема',
+      navCompany: 'Компания'
+    },
+    en: {
+      warranty: '1000-day Warranty',
+      orderPrice: 'Order / Price List',
+      searchPlaceholder: 'Search site…',
+      heroBadge: 'Russian Developer & Manufacturer',
+      heroTitle: 'Next-Generation <span class="grad">Satellite Monitoring</span>',
+      heroLead: 'DTM navigation terminals and DTA expansion sensor ecosystem for fleets, heavy machinery, fuel monitoring, and stationary assets. Full-cycle in-house manufacturing.',
+      ctaCatalog: 'Explore Equipment',
+      ctaCompare: 'Compare Trackers',
+      ctaCustom: 'Custom R&D',
+      navCatalog: 'Catalog',
+      navCompare: 'Compare',
+      navCoverage: 'Coverage',
+      navEco: 'Ecosystem',
+      navCompany: 'Company'
+    },
+    es: {
+      warranty: 'Garantía de 1000 días',
+      orderPrice: 'Solicitar / Precios',
+      searchPlaceholder: 'Buscar en el sitio…',
+      heroBadge: 'Desarrollador y fabricante ruso',
+      heroTitle: 'Monitoreo satelital <span class="grad">de nueva generación</span>',
+      heroLead: 'Terminales de navegación DTM y ecosistema de sensores DTA para flotas, maquinaria pesada, control de combustible y objetos fijos. Producción propia de ciclo completo.',
+      ctaCatalog: 'Ver equipos',
+      ctaCompare: 'Comparar modelos',
+      ctaCustom: 'Desarrollo a medida',
+      navCatalog: 'Catálogo',
+      navCompare: 'Comparar',
+      navCoverage: 'Cobertura',
+      navEco: 'Ecosistema',
+      navCompany: 'Empresa'
+    },
+    kz: {
+      warranty: '1000 күн кепілдік',
+      orderPrice: 'Тапсырыс / Баға',
+      searchPlaceholder: 'Сайт бойынша іздеу…',
+      heroBadge: 'Ресейлік әзірлеуші және өндіруші',
+      heroTitle: 'Жаңа буын <span class="grad">спутниктік мониторинг</span>',
+      heroLead: 'Көлік, арнайы техника, отын бақылауы және стационарлық нысандарға арналған DTM навигациялық терминалдары мен DTA кеңейту модульдері. Толық циклді өз өндірісі.',
+      ctaCatalog: 'Жабдықты көру',
+      ctaCompare: 'Трекерлерді салыстыру',
+      ctaCustom: 'ТТ бойынша әзірлеу',
+      navCatalog: 'Каталог',
+      navCompare: 'Салыстыру',
+      navCoverage: 'Қамту',
+      navEco: 'Экожүйе',
+      navCompany: 'Компания'
+    }
+  };
+
+  function setLang(lang) {
+    const dict = I18N[lang] || I18N.ru;
+    document.documentElement.lang = lang === 'kz' ? 'kk' : lang;
+    try { localStorage.setItem('duotec-lang', lang); } catch (e) {}
+    const sel = $('#langSelect');
+    if (sel) sel.value = lang;
+    $$('[data-i18n]').forEach(el => {
+      const k = el.dataset.i18n;
+      if (dict[k]) el.innerHTML = dict[k];
+    });
+    // Also update top-level nav labels cleanly
+    const navMap = {
+      equipment: dict.navCatalog,
+      compare: dict.navCompare,
+      coverage: dict.navCoverage,
+      about: dict.navCompany
+    };
+    $$('.nav-link[data-nav]').forEach(link => {
+      const label = navMap[link.dataset.nav];
+      if (!label) return;
+      const svg = link.querySelector('svg');
+      link.innerHTML = svg ? `${label} ${svg.outerHTML}` : label;
+    });
+    const ecoLink = $('.nav-link[href="#ecosystem"]');
+    if (ecoLink) {
+      const svg = ecoLink.querySelector('svg');
+      ecoLink.innerHTML = svg ? `${dict.navEco} ${svg.outerHTML}` : dict.navEco;
+    }
+  }
+
   // ================= PUBLIC API =================
   window.app = {
     navigate,
@@ -1072,6 +1204,8 @@
     showInstallers,
     updateFileName,
     handleFormSubmit,
+    toggleTheme,
+    setLang,
     toast
   };
 
@@ -1181,6 +1315,13 @@
 
   // ================= INIT =================
   document.addEventListener('DOMContentLoaded', () => {
+    try {
+      const savedTheme = localStorage.getItem('duotec-theme');
+      if (savedTheme) applyTheme(savedTheme);
+      const savedLang = localStorage.getItem('duotec-lang');
+      if (savedLang) setLang(savedLang);
+    } catch (e) {}
+    initSmartHeader();
     buildSearchIndex();
     initSearchListeners();
     initHeroCanvas();

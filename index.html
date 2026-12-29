@@ -20,10 +20,11 @@
         <a href="tel:+74957972138">+7 (495) 797 21 38</a>
         <a href="mailto:info@duotec.ru">info@duotec.ru</a>
         <a href="https://t.me/DuoTecbot" target="_blank" rel="noopener">Telegram @DuoTecbot</a>
+        <a href="https://max.ru/" target="_blank" rel="noopener">MAX</a>
       </div>
       <div class="top-bar__right">
-        <span class="top-bar__badge">Гарантия 1000 дней</span>
-        <a href="#contacts" class="top-bar__shop" onclick="app.navigate('contacts');return false;">Заказать / Прайс</a>
+        <span class="top-bar__badge" data-i18n="warranty">Гарантия 1000 дней</span>
+        <a href="#contacts" class="top-bar__shop" onclick="app.navigate('contacts');return false;" data-i18n="orderPrice">Заказать / Прайс</a>
       </div>
     </div>
   </div>
@@ -121,9 +122,23 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
         </svg>
-        <span class="header-search__text">Поиск по сайту…</span>
+        <span class="header-search__text" data-i18n="searchPlaceholder">Поиск по сайту…</span>
         <kbd>Ctrl+K</kbd>
       </button>
+
+      <!-- THEME & LANGUAGE CONTROLS -->
+      <div class="header-controls">
+        <select class="lang-select" id="langSelect" aria-label="Language" onchange="app.setLang(this.value)">
+          <option value="ru">RU</option>
+          <option value="en">EN</option>
+          <option value="es">ES</option>
+          <option value="kz">KZ</option>
+        </select>
+        <button type="button" class="theme-btn" id="themeToggle" onclick="app.toggleTheme()" aria-label="Переключить тему" title="Светлая / Тёмная тема">
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
 
       <button type="button" class="mobile-menu-btn" onclick="app.toggleMobileMenu(true)" aria-label="Открыть меню">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
@@ -173,13 +188,13 @@
           <div class="hero__glow" aria-hidden="true"></div>
           <div class="hero__grid">
             <div>
-              <div class="hero__badge"><span class="hero__badge-dot"></span>Российский разработчик и производитель</div>
-              <h1>Спутниковый мониторинг <span class="grad">нового поколения</span></h1>
-              <p class="hero__lead">Навигационные терминалы DTM и экосистема датчиков DTA для транспорта, спецтехники, контроля топлива и стационарных объектов. Собственное производство полного цикла в Московской области.</p>
+              <div class="hero__badge"><span class="hero__badge-dot"></span><span data-i18n="heroBadge">Российский разработчик и производитель</span></div>
+              <h1 data-i18n="heroTitle">Спутниковый мониторинг <span class="grad">нового поколения</span></h1>
+              <p class="hero__lead" data-i18n="heroLead">Навигационные терминалы DTM и экосистема датчиков DTA для транспорта, спецтехники, контроля топлива и стационарных объектов. Собственное производство полного цикла в Московской области.</p>
               <div class="hero__cta">
-                <button type="button" class="btn btn--primary" onclick="app.navigate('equipment')">Смотреть оборудование</button>
-                <button type="button" class="btn btn--ghost-dark" onclick="app.navigate('compare')">Сравнить трекеры</button>
-                <button type="button" class="btn btn--ghost-dark" onclick="app.navigate('custom')">Разработка по ТЗ</button>
+                <button type="button" class="btn btn--primary" onclick="app.navigate('equipment')" data-i18n="ctaCatalog">Смотреть оборудование</button>
+                <button type="button" class="btn btn--ghost-dark" onclick="app.navigate('compare')" data-i18n="ctaCompare">Сравнить трекеры</button>
+                <button type="button" class="btn btn--ghost-dark" onclick="app.navigate('custom')" data-i18n="ctaCustom">Разработка по ТЗ</button>
               </div>
               <div class="hero__metrics">
                 <div>
