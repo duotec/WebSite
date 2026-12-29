@@ -433,15 +433,30 @@
     const pinsSvg = filtered.map(c => {
       const isAct = c.id === activeCity.id;
       const isHq = c.status === 'hq';
-      const labelOffsetY = c.id === 'kazan' ? 20 : -12;
+      const offsets = {
+        spb: [0, -12],
+        moscow: [-28, -11],
+        kazan: [24, -10],
+        krasnodar: [-28, 16],
+        ekb: [0, -12],
+        novosibirsk: [0, -12],
+        kz: [18, 18],
+        uz: [16, 18],
+        am: [-22, 16],
+        sa: [26, 4],
+        dj: [24, 14],
+        br: [0, -12],
+        ar: [0, 18]
+      };
+      const [ox, oy] = offsets[c.id] || [0, -12];
       return `
         <g class="map-pin ${isHq ? 'map-pin--hq' : ''} ${isAct ? 'active' : ''}"
            transform="translate(${c.x},${c.y})"
            onclick="app.selectCity('${c.id}','${mountId}')"
            role="button" tabindex="0" aria-label="${escapeHtml(c.name)}">
-          <circle class="pulse" r="${isHq ? 11 : 8}"/>
-          <circle class="core" r="${isHq ? 7 : 5.5}"/>
-          <text y="${labelOffsetY}" text-anchor="middle">${escapeHtml(c.name.replace(' и МО',''))}</text>
+          <circle class="pulse" r="${isHq ? 10 : 7}"/>
+          <circle class="core" r="${isHq ? 6 : 4.8}"/>
+          <text x="${ox}" y="${oy}" text-anchor="middle">${escapeHtml(c.name.replace(' и МО',''))}</text>
         </g>
       `;
     }).join('');
@@ -451,14 +466,14 @@
         <div class="coverage-head">
           <div>
             <span class="kicker kicker--mint">География DuoTEC</span>
-            <h2>Карта покрытия и присутствия</h2>
-            <p>Оборудование DuoTEC работает по всей России и СНГ. Нажмите на город, чтобы посмотреть статус и контакты монтажного хаба.</p>
+            <h2>Международная карта покрытия и партнёров</h2>
+            <p>Оборудование DuoTEC работает в России, странах СНГ, на Ближнем Востоке, в Африке и Латинской Америке. Нажмите на точку, чтобы увидеть информацию о хабе.</p>
           </div>
           <div class="coverage-filters">
             ${districts.map(d => `
               <button type="button" class="map-filter-btn ${state.mapDistrict === d ? 'active' : ''}"
                       onclick="app.setMapDistrict('${d}','${mountId}')">
-                ${d === 'all' ? 'Все округа' : escapeHtml(d)}
+                ${d === 'all' ? 'Все регионы' : escapeHtml(d)}
               </button>
             `).join('')}
           </div>
@@ -466,23 +481,33 @@
 
         <div class="coverage-layout">
           <div class="coverage-map-wrap">
-            <svg class="coverage-svg" viewBox="0 0 1000 500" aria-label="Карта покрытия DuoTEC по России">
+            <svg class="coverage-svg" viewBox="0 0 1000 500" aria-label="Международная карта покрытия DuoTEC">
               <!-- Subtle latitude/longitude grid -->
               ${[100,200,300,400].map(y => `<line class="map-grid-line" x1="0" y1="${y}" x2="1000" y2="${y}"/>`).join('')}
               ${[160,320,480,640,800].map(x => `<line class="map-grid-line" x1="${x}" y1="0" x2="${x}" y2="500"/>`).join('')}
 
-              <!-- Stylized modern Russia contour -->
-              <path class="map-land" d="
-                M82,190 L118,165 L146,142 L182,126 L218,105 L268,94 L322,92 L370,108 L412,92 L478,76
-                L542,74 L596,62 L658,68 L718,88 L774,80 L832,96 L888,120 L934,142 L948,176 L912,196
-                L876,220 L862,258 L830,276 L798,308 L778,356 L748,376 L712,348 L674,342 L636,368
-                L596,356 L556,374 L518,358 L468,366 L422,346 L372,348 L322,366 L278,354 L236,378
-                L196,412 L152,418 L122,388 L98,342 L74,292 L64,238 Z
-              "/>
-              <!-- Kaliningrad stylized dot -->
-              <path class="map-land" d="M58,214 L76,208 L80,224 L60,228 Z"/>
-              <!-- Sakhalin stylized -->
-              <path class="map-land" d="M846,274 L860,282 L858,334 L844,328 Z"/>
+              <!-- Stylized crisp world continents -->
+              <!-- North America -->
+              <path class="map-land" d="M72,96 L158,64 L256,74 L302,118 L272,172 L222,208 L208,242 L182,232 L152,196 L112,176 L86,136 Z"/>
+              <!-- Greenland -->
+              <path class="map-land" d="M312,48 L368,38 L392,72 L352,96 L316,78 Z"/>
+              <!-- South America -->
+              <path class="map-land" d="M238,266 L296,256 L342,286 L372,324 L354,376 L320,428 L292,462 L276,442 L268,392 L248,342 L232,298 Z"/>
+              <!-- Europe -->
+              <path class="map-land" d="M462,102 L528,88 L568,108 L558,152 L526,174 L488,182 L456,162 L448,128 Z"/>
+              <!-- UK -->
+              <path class="map-land" d="M454,116 L468,112 L472,134 L456,136 Z"/>
+              <!-- Africa -->
+              <path class="map-land" d="M468,202 L542,198 L592,228 L612,272 L588,332 L552,402 L520,418 L496,386 L486,318 L454,274 L448,232 Z"/>
+              <!-- Madagascar -->
+              <path class="map-land" d="M602,356 L614,352 L618,392 L604,394 Z"/>
+              <!-- Eurasia / Russia / Middle East / Asia -->
+              <path class="map-land" d="M562,92 L646,72 L748,74 L848,96 L918,126 L888,158 L848,196 L816,246 L768,274 L732,248 L698,276 L674,242 L636,246 L618,266 L584,248 L572,212 L592,186 L562,158 Z"/>
+              <!-- Japan / SE Asia islands -->
+              <path class="map-land" d="M846,184 L864,180 L870,212 L852,216 Z"/>
+              <path class="map-land" d="M776,292 L826,288 L832,306 L780,310 Z"/>
+              <!-- Australia -->
+              <path class="map-land" d="M792,352 L872,344 L908,386 L886,434 L824,432 L788,398 Z"/>
 
               ${linksSvg}
               ${pinsSvg}
@@ -514,7 +539,7 @@
         </div>
 
         <div class="coverage-note">
-          Поставляем оборудование и организуем монтаж по всей России и СНГ.
+          Поставляем оборудование и развиваем партнёрскую сеть в России, СНГ, на Ближнем Востоке, в Африке и Латинской Америке.
         </div>
       </div>
     `;
