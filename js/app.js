@@ -73,6 +73,7 @@
     home: 'home',
     equipment: 'catalog',
     dta: 'catalog/dta',
+    custom: 'custom',
     compare: 'compare',
     coverage: 'coverage',
     partners: 'partners',
@@ -116,7 +117,7 @@
     if (!raw || raw === 'home') return navigate('home', false);
     if (raw === 'catalog' || raw === 'equipment') return navigate('equipment', false);
     if (raw === 'catalog/dta' || raw === 'dta') return navigate('dta', false);
-    if (raw === 'catalog/custom' || raw === 'custom-order') return navigateSection('equipment', 'custom-order');
+    if (raw === 'catalog/custom' || raw === 'custom-order' || raw === 'custom') return navigate('custom', false);
     if (raw.startsWith('catalog/')) {
       const sid = raw.replace('catalog/', '');
       const s = DATA.series.find(x => x.id === sid);
@@ -858,10 +859,12 @@
       if (rs && rs.toLowerCase() !== 'нет' && rs !== '—') chips.push(`<span class="spec-chip">RS-485</span>`);
       if (wifi && wifi.toLowerCase() !== 'нет' && wifi !== '—') chips.push(`<span class="spec-chip">Wi-Fi</span>`);
     } else if (p.type === 'dta') {
-      const t = getSpecValue(p, 'Тип');
-      const ip = getSpecValue(p, 'Защита');
-      if (t && t !== '—') chips.push(`<span class="spec-chip spec-chip--cyan">${escapeHtml(t)}</span>`);
-      if (ip && ip !== '—') chips.push(`<span class="spec-chip spec-chip--mint">${escapeHtml(ip)}</span>`);
+      const iface = getSpecValue(p, 'Интерфейс') !== '—' ? getSpecValue(p, 'Интерфейс') : (getSpecValue(p, 'Интерфейсы') !== '—' ? getSpecValue(p, 'Интерфейсы') : getSpecValue(p, 'Тип связи'));
+      const ip = getSpecValue(p, 'Защита корпуса');
+      const acc = getSpecValue(p, 'Точность измерения') !== '—' ? getSpecValue(p, 'Точность измерения') : getSpecValue(p, 'Погрешность');
+      if (iface && iface !== '—') chips.push(`<span class="spec-chip spec-chip--cyan">${escapeHtml(iface.split('(')[0].trim())}</span>`);
+      if (acc && acc !== '—') chips.push(`<span class="spec-chip">${escapeHtml(acc)}</span>`);
+      if (ip && ip !== '—') chips.push(`<span class="spec-chip spec-chip--mint">${escapeHtml(ip.split('(')[0].trim())}</span>`);
     }
     return `
       <article class="product-card" onclick="app.openProduct('${key}')">
@@ -942,15 +945,18 @@
     `).join('');
   }
 
-  function renderDta() {
+  function renderDta(group = 'all') {
     const keys = Object.entries(DATA.products)
-      .filter(([, p]) => p.type === 'dta')
+      .filter(([, p]) => p.type === 'dta' && (group === 'all' || p.group === group))
       .map(([k]) => k);
-    const html = keys.map(renderProductCard).join('');
     const grid = $('#dtaGrid');
-    if (grid) grid.innerHTML = html;
-    const catGrid = $('#catalogDtaGrid');
-    if (catGrid) catGrid.innerHTML = html;
+    if (grid) grid.innerHTML = keys.map(renderProductCard).join('');
+  }
+
+  function filterDta(group, btn) {
+    $$('#dtaFilters .pill-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderDta(group);
   }
 
   function renderNews(items, targetId) {
@@ -1061,6 +1067,7 @@
     closeProduct,
     switchModalTab,
     filterNews,
+    filterDta,
     openNewsArticle,
     showInstallers,
     updateFileName,

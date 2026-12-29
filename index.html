@@ -69,8 +69,8 @@
             <a href="#catalog/dtm-a" onclick="app.openSeries('dtm-a');return false;">DTM A Series <span class="dropdown-tag">Базовая</span></a>
             <a href="#catalog/dtm-l" onclick="app.openSeries('dtm-l');return false;">DTM L Series <span class="dropdown-tag">Компакт</span></a>
             <a href="#catalog/dtm-x" onclick="app.openSeries('dtm-x');return false;">DTM X Series <span class="dropdown-tag">Маяки</span></a>
-            <a href="#catalog/dta" onclick="app.navigate('dta');return false;">Датчики DTA <span class="dropdown-tag">BLE / CAN</span></a>
-            <a href="#catalog/custom" onclick="app.navigateSection('equipment','custom-order');return false;">Разработка по ТЗ <span class="dropdown-tag">R&amp;D</span></a>
+            <a href="#catalog/dta" onclick="app.navigate('dta');return false;">Модули расширения DTA <span class="dropdown-tag">8 устр.</span></a>
+            <a href="#custom" onclick="app.navigate('custom');return false;">Разработка по ТЗ <span class="dropdown-tag">R&amp;D</span></a>
           </div>
         </div>
 
@@ -97,7 +97,7 @@
           <div class="dropdown-menu">
             <a href="https://monitor.duotec.ru/" target="_blank" rel="noopener">monitor.duotec.ru <span class="dropdown-tag">Мониторинг</span></a>
             <a href="https://hub.duotec.ru/" target="_blank" rel="noopener">hub.duotec.ru <span class="dropdown-tag">Настройка</span></a>
-            <a href="https://rs.duotec.ru/" target="_blank" rel="noopener">rs.duotec.ru <span class="dropdown-tag">Web-конф.</span></a>
+            <a href="https://webconfigurator.ru/" target="_blank" rel="noopener">webconfigurator.ru <span class="dropdown-tag">Web-конф.</span></a>
             <a href="https://docs.duotec.ru/" target="_blank" rel="noopener">docs.duotec.ru <span class="dropdown-tag">Документы</span></a>
             <a href="https://t.me/DuoTecbot" target="_blank" rel="noopener">Telegram @DuoTecbot <span class="dropdown-tag">Поддержка</span></a>
           </div>
@@ -154,7 +154,7 @@
       </div>
       <div class="mobile-nav__group">
         <div class="mobile-nav__title">Быстрые действия</div>
-        <a href="#custom-order" onclick="app.navigateSection('equipment','custom-order');app.toggleMobileMenu(false);return false;">Разработка по ТЗ</a>
+        <a href="#custom" onclick="app.navigate('custom');app.toggleMobileMenu(false);return false;">Разработка по ТЗ</a>
         <a href="#" onclick="app.toggleMobileMenu(false);app.openSearch();return false;">Общий поиск</a>
       </div>
     </div>
@@ -179,7 +179,7 @@
               <div class="hero__cta">
                 <button type="button" class="btn btn--primary" onclick="app.navigate('equipment')">Смотреть оборудование</button>
                 <button type="button" class="btn btn--ghost-dark" onclick="app.navigate('compare')">Сравнить трекеры</button>
-                <button type="button" class="btn btn--ghost-dark" onclick="app.navigateSection('equipment','custom-order')">Разработка по ТЗ</button>
+                <button type="button" class="btn btn--ghost-dark" onclick="app.navigate('custom')">Разработка по ТЗ</button>
               </div>
               <div class="hero__metrics">
                 <div>
@@ -393,7 +393,7 @@
                 <span class="dev-cap">Партии от 50 до 10 000+ шт.</span>
               </div>
               <div style="display:flex;gap:12px;flex-wrap:wrap">
-                <button type="button" class="btn btn--primary" onclick="app.navigateSection('equipment','custom-order')">Отправить ТЗ на расчёт →</button>
+                <button type="button" class="btn btn--primary" onclick="app.navigate('custom')">Отправить ТЗ на расчёт →</button>
                 <button type="button" class="btn btn--ghost-dark" onclick="app.navigate('contacts')">Связаться с инженером</button>
               </div>
             </div>
@@ -511,48 +511,34 @@
         </div>
       </section>
 
-      <!-- ==================== EQUIPMENT PAGE ==================== -->
+      <!-- ==================== EQUIPMENT PAGE (DTM ONLY + clean switch to DTA) ==================== -->
       <section id="equipment" class="page-section">
         <div class="page-hero">
-          <span class="kicker">Каталог оборудования</span>
-          <h1>Два направления <span class="grad">DuoTEC</span></h1>
-          <p><strong>DTM</strong> — навигационные трекеры и маяки (7 серий, 20 моделей). <strong>DTA</strong> — модули расширения, считыватели CAN и беспроводные датчики (8 устройств).</p>
+          <span class="kicker">Каталог оборудования · DTM</span>
+          <h1>Навигационные трекеры <span class="grad">DTM</span></h1>
+          <p>7 серий и 20 моделей GPS/ГЛОНАСС/BeiDou терминалов — от базовых 2G решений до флагманской 4G платформы M Series 2026 года с CAN FD и автономных маяков X Series.</p>
           <div class="page-hero__actions">
-            <button type="button" class="btn btn--primary" onclick="app.navigate('compare')">Сравнить трекеры DTM</button>
-            <button type="button" class="btn btn--ghost" onclick="app.navigateSection('equipment','catalog-dta-block')">К модулям DTA ↓</button>
-            <button type="button" class="btn btn--ghost" onclick="app.navigateSection('equipment','custom-order')">Разработка по ТЗ</button>
+            <div class="segmented" role="tablist" aria-label="Раздел каталога">
+              <button type="button" class="seg-btn active" onclick="app.navigate('equipment')">DTM — Трекеры (7 серий)</button>
+              <button type="button" class="seg-btn" onclick="app.navigate('dta')">DTA — Модули расширения (8)</button>
+            </div>
+            <button type="button" class="btn btn--primary btn--sm" onclick="app.navigate('compare')">Сравнить характеристики →</button>
           </div>
         </div>
 
-        <div class="catalog-pillar" id="catalog-dtm-block">
-          <div class="catalog-pillar__head">
-            <div>
-              <span class="kicker">01 · DTM</span>
-              <h2>Навигационные трекеры</h2>
-              <p>От базовых и компактных 2G решений до флагманской 4G платформы M Series с CAN FD и автономных маяков X Series.</p>
-            </div>
-            <button type="button" class="btn btn--ghost btn--sm" onclick="app.navigate('compare')">Сравнить серии →</button>
-          </div>
-          <div class="series-grid" id="equipmentSeriesGrid"></div>
-        </div>
+        <div class="series-grid" id="equipmentSeriesGrid"></div>
+      </section>
 
-        <div class="catalog-pillar" id="catalog-dta-block">
-          <div class="catalog-pillar__head">
-            <div>
-              <span class="kicker">02 · DTA</span>
-              <h2>Модули расширения и датчики</h2>
-              <p>Бесшовная работа с терминалами DTM по проводным интерфейсам (CAN, RS-485, RS-232) и беспроводному каналу BLE.</p>
-            </div>
-            <button type="button" class="btn btn--ghost btn--sm" onclick="app.navigate('dta')">Открыть раздел DTA →</button>
-          </div>
-          <div class="product-grid" id="catalogDtaGrid"></div>
+      <!-- ==================== CUSTOM R&D PAGE (SEPARATE FROM CATALOG) ==================== -->
+      <section id="custom" class="page-section">
+        <div class="page-hero">
+          <span class="kicker">R&amp;D · Контрактная разработка</span>
+          <h1>Индивидуальная разработка <span class="grad">по вашему ТЗ</span></h1>
+          <p>Опишите задачу — инженеры DuoTEC подготовят техническое предложение, сроки прототипирования и стоимость серийной партии на собственном заводе.</p>
         </div>
 
         <!-- CUSTOM ORDER FORM -->
         <div class="form-wrapper" id="custom-order">
-          <span class="kicker">R&amp;D · Индивидуальный заказ</span>
-          <h2>Индивидуальная разработка по ТЗ</h2>
-          <p style="color:var(--text-muted)">Опишите задачу — инженеры DuoTEC подготовят техническое предложение, сроки прототипирования и стоимость серийной партии.</p>
           <form onsubmit="app.handleFormSubmit(event,'Заявка на индивидуальную разработку принята! Инженер свяжется с вами в рабочее время.')">
             <div class="form-section-title">1. Информация о заказчике</div>
             <div class="form-row">
@@ -628,12 +614,25 @@
         <div class="compare-table-wrap" id="compareTableWrap"></div>
       </section>
 
-      <!-- ==================== DTA PAGE ==================== -->
+      <!-- ==================== DTA PAGE (FIRST-CLASS EXPANSION MODULES CATALOG) ==================== -->
       <section id="dta" class="page-section">
         <div class="page-hero">
-          <span class="kicker">Экосистема DTA</span>
-          <h1>Дополнительное оборудование <span class="grad">DTA</span></h1>
-          <p>Считыватели данных с CAN-шины, модули защиты от глушения GPS/ГЛОНАСС, беспроводные BLE-датчики температуры, угла наклона и датчики уровня топлива.</p>
+          <span class="kicker">Каталог оборудования · DTA</span>
+          <h1>Модули расширения и датчики <span class="grad">DTA</span></h1>
+          <p>Профессиональная периферия собственного производства: считыватели CAN-шины, модули защиты от глушения, беспроводные BLE-датчики температуры, наклона и датчики уровня топлива.</p>
+          <div class="page-hero__actions">
+            <div class="segmented" role="tablist" aria-label="Раздел каталога">
+              <button type="button" class="seg-btn" onclick="app.navigate('equipment')">DTM — Трекеры (7 серий)</button>
+              <button type="button" class="seg-btn active" onclick="app.navigate('dta')">DTA — Модули расширения (8)</button>
+            </div>
+          </div>
+        </div>
+        <div class="sub-pills" style="margin-bottom:20px" id="dtaFilters">
+          <button type="button" class="pill-btn active" onclick="app.filterDta('all',this)">Все модули (8)</button>
+          <button type="button" class="pill-btn" onclick="app.filterDta('can',this)">CAN и контроль (3)</button>
+          <button type="button" class="pill-btn" onclick="app.filterDta('temp',this)">Температура (2)</button>
+          <button type="button" class="pill-btn" onclick="app.filterDta('fuel',this)">Уровень топлива / ДУТ (2)</button>
+          <button type="button" class="pill-btn" onclick="app.filterDta('angle',this)">Угол наклона (1)</button>
         </div>
         <div class="product-grid" id="dtaGrid"></div>
       </section>
@@ -871,7 +870,7 @@
           <a href="#equipment" onclick="app.navigate('equipment');return false;">Терминалы DTM</a>
           <a href="#compare" onclick="app.navigate('compare');return false;">Сравнение трекеров</a>
           <a href="#dta" onclick="app.navigate('dta');return false;">Датчики DTA</a>
-          <a href="#custom-order" onclick="app.navigateSection('equipment','custom-order');return false;">Разработка по ТЗ</a>
+          <a href="#custom" onclick="app.navigate('custom');return false;">Разработка по ТЗ</a>
         </div>
         <div>
           <h4>Компания</h4>
