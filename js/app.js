@@ -1042,24 +1042,17 @@
     document.body.style.overflow = 'hidden';
   }
 
-  // ================= SMART AUTO-HIDING HEADER =================
+  // ================= ALWAYS-VISIBLE STICKY HEADER =================
   function initSmartHeader() {
     const header = $('.header');
     if (!header) return;
-    let lastY = window.scrollY;
     let ticking = false;
     window.addEventListener('scroll', () => {
       if (ticking) return;
       ticking = true;
       requestAnimationFrame(() => {
-        const y = window.scrollY;
-        header.classList.toggle('is-scrolled', y > 16);
-        if (y > 140 && y > lastY + 4) {
-          header.classList.add('is-hidden');
-        } else if (y < lastY - 4 || y <= 80) {
-          header.classList.remove('is-hidden');
-        }
-        lastY = y;
+        header.classList.remove('is-hidden');
+        header.classList.toggle('is-scrolled', window.scrollY > 10);
         ticking = false;
       });
     }, { passive: true });
@@ -1079,68 +1072,72 @@
   // ================= MULTI-LANGUAGE (RU / EN / ES / KZ) =================
   const I18N = {
     ru: {
-      warranty: 'Гарантия 1000 дней',
-      orderPrice: 'Заказать / Прайс',
-      searchPlaceholder: 'Поиск по сайту…',
+      warranty: 'Гарантия 1000 дней', orderPrice: 'Заказать / Прайс', searchPlaceholder: 'Поиск по сайту…',
       heroBadge: 'Российский разработчик и производитель',
       heroTitle: 'Спутниковый мониторинг <span class="grad">нового поколения</span>',
       heroLead: 'Навигационные терминалы DTM и экосистема датчиков DTA для транспорта, спецтехники, контроля топлива и стационарных объектов. Собственное производство полного цикла в Московской области.',
-      ctaCatalog: 'Смотреть оборудование',
-      ctaCompare: 'Сравнить трекеры',
-      ctaCustom: 'Разработка по ТЗ',
-      navCatalog: 'Каталог',
-      navCompare: 'Сравнение',
-      navCoverage: 'Покрытие',
-      navEco: 'Экосистема',
-      navCompany: 'Компания'
+      ctaCatalog: 'Смотреть оборудование', ctaCompare: 'Сравнить трекеры', ctaCustom: 'Разработка по ТЗ',
+      navCatalog: 'Каталог', navCompare: 'Сравнение', navCoverage: 'Покрытие', navEco: 'Экосистема', navCompany: 'Компания',
+      megaDtm: 'DTM · Навигационные трекеры', megaDta: 'DTA · Модули расширения',
+      megaCompare: 'Сравнение 3 в 1 →', megaCustom: 'Разработка по ТЗ →',
+      advKicker: 'Преимущества', advTitle: 'Инженерный подход в каждой детали',
+      ecoKicker: 'Единая экосистема DuoTEC', ecoTitle: 'От датчика до аналитики — всё своё',
+      ecoLead: 'Полная технологическая цепочка собственного производства: периферия, трекеры, облачная настройка и система спутникового мониторинга в одном контуре.',
+      cmpKicker: '03 / Подбор оборудования', cmpTitle: 'Сравнение трекеров в 3 режимах',
+      cmpLead: 'Сопоставьте серии, модели внутри линейки или соберите собственную таблицу с фильтром различий.',
+      rdKicker: 'R&D · Контрактная разработка', rdTitle: 'Индивидуальная разработка <span class="grad">по вашему ТЗ</span>',
+      rdLead: 'Не нашли подходящее серийное решение? Спроектируем терминал, датчик или прошивку под специфику вашего проекта — от прототипа и испытаний до серийного выпуска на нашем заводе.'
     },
     en: {
-      warranty: '1000-day Warranty',
-      orderPrice: 'Order / Price List',
-      searchPlaceholder: 'Search site…',
+      warranty: '1000-day Warranty', orderPrice: 'Order / Price List', searchPlaceholder: 'Search site…',
       heroBadge: 'Russian Developer & Manufacturer',
       heroTitle: 'Next-Generation <span class="grad">Satellite Monitoring</span>',
       heroLead: 'DTM navigation terminals and DTA expansion sensor ecosystem for fleets, heavy machinery, fuel monitoring, and stationary assets. Full-cycle in-house manufacturing.',
-      ctaCatalog: 'Explore Equipment',
-      ctaCompare: 'Compare Trackers',
-      ctaCustom: 'Custom R&D',
-      navCatalog: 'Catalog',
-      navCompare: 'Compare',
-      navCoverage: 'Coverage',
-      navEco: 'Ecosystem',
-      navCompany: 'Company'
+      ctaCatalog: 'Explore Equipment', ctaCompare: 'Compare Trackers', ctaCustom: 'Custom R&D',
+      navCatalog: 'Catalog', navCompare: 'Compare', navCoverage: 'Coverage', navEco: 'Ecosystem', navCompany: 'Company',
+      megaDtm: 'DTM · Navigation Trackers', megaDta: 'DTA · Expansion Modules',
+      megaCompare: '3-Mode Compare →', megaCustom: 'Custom R&D →',
+      advKicker: 'Advantages', advTitle: 'Precision engineering in every detail',
+      ecoKicker: 'Unified DuoTEC Ecosystem', ecoTitle: 'From sensor to analytics — all in-house',
+      ecoLead: 'A complete vertically integrated stack: sensors, trackers, cloud configuration, and satellite monitoring platform in one unified contour.',
+      cmpKicker: '03 / Selection Tool', cmpTitle: 'Compare trackers in 3 modes',
+      cmpLead: 'Compare entire series, models within a line, or build a custom matrix with a differences-only filter.',
+      rdKicker: 'R&D · Contract Engineering', rdTitle: 'Custom hardware <span class="grad">to your spec</span>',
+      rdLead: 'Need a tailored device? We design custom terminals, sensors, and firmware — from prototype and testing to mass production at our facility.'
     },
     es: {
-      warranty: 'Garantía de 1000 días',
-      orderPrice: 'Solicitar / Precios',
-      searchPlaceholder: 'Buscar en el sitio…',
+      warranty: 'Garantía de 1000 días', orderPrice: 'Solicitar / Precios', searchPlaceholder: 'Buscar en el sitio…',
       heroBadge: 'Desarrollador y fabricante ruso',
       heroTitle: 'Monitoreo satelital <span class="grad">de nueva generación</span>',
       heroLead: 'Terminales de navegación DTM y ecosistema de sensores DTA para flotas, maquinaria pesada, control de combustible y objetos fijos. Producción propia de ciclo completo.',
-      ctaCatalog: 'Ver equipos',
-      ctaCompare: 'Comparar modelos',
-      ctaCustom: 'Desarrollo a medida',
-      navCatalog: 'Catálogo',
-      navCompare: 'Comparar',
-      navCoverage: 'Cobertura',
-      navEco: 'Ecosistema',
-      navCompany: 'Empresa'
+      ctaCatalog: 'Ver equipos', ctaCompare: 'Comparar modelos', ctaCustom: 'Desarrollo a medida',
+      navCatalog: 'Catálogo', navCompare: 'Comparar', navCoverage: 'Cobertura', navEco: 'Ecosistema', navCompany: 'Empresa',
+      megaDtm: 'DTM · Terminales de navegación', megaDta: 'DTA · Módulos de expansión',
+      megaCompare: 'Comparación 3 en 1 →', megaCustom: 'Desarrollo a medida →',
+      advKicker: 'Ventajas', advTitle: 'Ingeniería de precisión en cada detalle',
+      ecoKicker: 'Ecosistema unificado DuoTEC', ecoTitle: 'Del sensor a la analítica — todo propio',
+      ecoLead: 'Cadena tecnológica completa de fabricación propia: periféricos, terminales, configuración en la nube y plataforma de monitoreo satelital.',
+      cmpKicker: '03 / Selección', cmpTitle: 'Comparación en 3 modos',
+      cmpLead: 'Compare series completas, modelos dentro de una línea o cree su propia tabla con filtro de diferencias.',
+      rdKicker: 'I+D · Ingeniería a medida', rdTitle: 'Desarrollo personalizado <span class="grad">según sus requisitos</span>',
+      rdLead: 'Diseñamos terminales, sensores y firmware específicos para su proyecto: desde el prototipo hasta la producción en serie.'
     },
     kz: {
-      warranty: '1000 күн кепілдік',
-      orderPrice: 'Тапсырыс / Баға',
-      searchPlaceholder: 'Сайт бойынша іздеу…',
+      warranty: '1000 күн кепілдік', orderPrice: 'Тапсырыс / Баға', searchPlaceholder: 'Сайт бойынша іздеу…',
       heroBadge: 'Ресейлік әзірлеуші және өндіруші',
       heroTitle: 'Жаңа буын <span class="grad">спутниктік мониторинг</span>',
       heroLead: 'Көлік, арнайы техника, отын бақылауы және стационарлық нысандарға арналған DTM навигациялық терминалдары мен DTA кеңейту модульдері. Толық циклді өз өндірісі.',
-      ctaCatalog: 'Жабдықты көру',
-      ctaCompare: 'Трекерлерді салыстыру',
-      ctaCustom: 'ТТ бойынша әзірлеу',
-      navCatalog: 'Каталог',
-      navCompare: 'Салыстыру',
-      navCoverage: 'Қамту',
-      navEco: 'Экожүйе',
-      navCompany: 'Компания'
+      ctaCatalog: 'Жабдықты көру', ctaCompare: 'Трекерлерді салыстыру', ctaCustom: 'ТТ бойынша әзірлеу',
+      navCatalog: 'Каталог', navCompare: 'Салыстыру', navCoverage: 'Қамту', navEco: 'Экожүйе', navCompany: 'Компания',
+      megaDtm: 'DTM · Навигациялық трекерлер', megaDta: 'DTA · Кеңейту модульдері',
+      megaCompare: '3 режимде салыстыру →', megaCustom: 'ТТ бойынша әзірлеу →',
+      advKicker: 'Артықшылықтар', advTitle: 'Әр бөлшекте инженерлік дәлдік',
+      ecoKicker: 'Бірыңғай DuoTEC экожүйесі', ecoTitle: 'Датчиктен аналитикаға дейін — бәрі өзіміздікі',
+      ecoLead: 'Өз өндірісіміздің толық технологиялық тізбегі: периферия, трекерлер, бұлтты баптау және спутниктік мониторинг жүйесі.',
+      cmpKicker: '03 / Таңдау', cmpTitle: 'Трекерлерді 3 режимде салыстыру',
+      cmpLead: 'Серияларды, модельдерді салыстырыңыз немесе айырмашылықтар сүзгісі бар өз кестеңізді жинаңыз.',
+      rdKicker: 'R&D · Келісімшарттық әзірлеу', rdTitle: 'Сіздің ТТ бойынша <span class="grad">жеке әзірлеу</span>',
+      rdLead: 'Дайын сериялық шешім табылмады ма? Прототиптен сериялық өндіріске дейін арнайы терминал, датчик немесе бағдарламалық жасақтама жасаймыз.'
     }
   };
 
