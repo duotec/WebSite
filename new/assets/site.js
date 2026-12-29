@@ -1,0 +1,209 @@
+(() => {
+const D = window.DT, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const u = s => D.ui[s] || s, R = document.body.dataset.root, A = document.body.dataset.assets;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const X = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>', DN = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>';
+const press = (list, on) => list.forEach(b => b.setAttribute('aria-pressed', b === on));
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+
+/* меню */
+const subs = $$('.sub'), closeSubs = x => subs.forEach(s => { if (s !== x) { s.classList.remove('open'); $('button', s).setAttribute('aria-expanded', false); } });
+subs.forEach(s => $('button', s).addEventListener('click', () => { closeSubs(s); $('button', s).setAttribute('aria-expanded', s.classList.toggle('open')); }));
+const nav = $('#nav'), bg = $('.burger'), openNav = o => { nav.classList.toggle('open', o); bg.setAttribute('aria-expanded', o); };
+bg.addEventListener('click', () => openNav(!nav.classList.contains('open')));
+document.addEventListener('click', e => { if (!e.target.closest('.sub')) closeSubs(); if (!e.target.closest('.hdr') || e.target.closest('#nav a')) openNav(false); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { const o = $('.sub.open>button'); closeSubs(); subs.forEach(s => s.classList.add('noh')); if (o) o.focus(); else if (nav.classList.contains('open')) { openNav(false); bg.focus(); } }
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); openSearch(); }
+});
+$('[data-theme-btn]').addEventListener('click', () => { const h = document.documentElement, d = h.dataset.theme === 'dark' ? 'light' : 'dark'; h.dataset.theme = d; try { localStorage.setItem('dt-theme', d); } catch {} });
+$$('[data-lang]').forEach(a => a.addEventListener('click', () => { a.href = a.href.split(/[?#]/)[0] + location.search + location.hash; }));
+
+subs.forEach(s => s.addEventListener('mouseleave', () => s.classList.remove('noh')));
+$('.hdr').addEventListener('focusout', e => { if (e.relatedTarget && !e.relatedTarget.closest('.hdr')) { openNav(false); closeSubs(); } });
+
+/* поиск */
+const norm = s => s.toLowerCase().replace(/ё/g, 'е').replace(/[\s\u00a0-]+/g, '');
+const T = u('Терминалы'), idx = [
+  ...D.models.map(m => ({ g: 'Терминалы', h: `${R}catalog/${m.id}/`, b: m.n, s: m.v[1] + (m.st === 'active' ? '' : ' · ' + m.v[0]), k: m.v.join(' ') + ' ' + (m.ru || ''), w: m.st === 'active' ? 0 : 1 })),
+  ...D.modules.map(m => ({ g: 'Модули', h: `${R}catalog/${m.id}/`, b: m.n, s: m.d, k: m.k + (/dut/.test(m.id) ? ' топливо fuel' : ''), w: 0 })),
+  ...D.places.map(p => ({ g: 'Города', h: `${R}coverage/?city=${encodeURIComponent(p.k)}`, b: p.c, s: `${p.n} · ${p.d}`, k: p.k + (/Алматы/.test(p.k) ? ' алма-ата' : ''), w: 0 })),
+  ...D.pages.map(p => ({ g: 'Разделы', h: /^http/.test(p[0]) ? p[0] : R + p[0], b: p[1], s: '', k: p[2], w: 0 })),
+].map(x => ({ ...x, t: norm(x.b), k: norm(x.b + ' ' + x.s + ' ' + x.k) }));
+// ДТМ Б2 -> DTM B2, раскладка, опечатка в одну букву
+const cyr = { 'д': 'd', 'т': 't', 'м': 'm', 'б': 'b', 'в': 'b', 'с': 'c', 'ф': 'f', 'а': 'a', 'л': 'l', 'х': 'x', 'п': 'p', 'р': 'p', 'е': 'e', 'о': 'o', 'к': 'k', 'н': 'h' };
+const model = s => s.replace(/мс(?=$)/, 'mc').replace(/[а-я]/g, c => cyr[c] || c), QW = "qwertyuiop[]asdfghjkl;'zxcvbnm,.", RU = 'йцукенгшщзхъфывапролджэячсмитьбю';
+const swap = s => [...s.toLowerCase()].map(c => { const a = QW.indexOf(c), b = RU.indexOf(c); return a > -1 ? RU[a] : b > -1 ? QW[b] : c; }).join('');
+const near = (a, b) => { if (Math.abs(a.length - b.length) > 1) return false; let i = 0; while (i < a.length && a[i] === b[i]) i++; const x = a.slice(i), y = b.slice(i); return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2)); };
+let dlg, sel = -1;
+function openSearch(q = '') {
+  if (!dlg) {
+    dlg = document.createElement('dialog'); dlg.className = 'sd'; dlg.setAttribute('aria-label', u('Поиск'));
+    dlg.innerHTML = `<div class="sd-q"><input type="search" id="sq" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="sd-r" aria-autocomplete="list" placeholder="${u('Модель, интерфейс, город')}" aria-label="${u('Поиск')}"><button class="ib" type="button" aria-label="${u('Закрыть')}">${X}</button></div><p class="vh" role="status"></p><div class="sd-r" id="sd-r"></div>`;
+    document.body.append(dlg);
+    $('.ib', dlg).onclick = () => dlg.close();
+    dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); const c = e.target.closest('[data-q]'); if (c) { $('#sq').value = c.dataset.q; find(); $('#sq').focus(); } else if (e.target.closest('a')) dlg.close(); });
+    $('#sq').addEventListener('input', find);
+    $('#sq').addEventListener('keydown', e => {
+      const l = $$('.sd-r [role=option]', dlg); if (!l.length) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); l[sel]?.classList.remove('on'); l[sel]?.setAttribute('aria-selected', false); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length; l[sel].classList.add('on'); l[sel].setAttribute('aria-selected', true); $('#sq').setAttribute('aria-activedescendant', l[sel].id); l[sel].scrollIntoView({ block: 'nearest' }); }
+      if (e.key === 'Enter') { e.preventDefault(); l[Math.max(sel, 0)].click(); }
+    });
+  }
+  if (!dlg.open) dlg.showModal(); $('#sq').value = q; find(); $('#sq').focus();
+}
+function find() {
+  sel = -1; const raw = $('#sq').value.trim(), box = $('.sd-r', dlg), say = $('[role=status]', dlg); $('#sq').removeAttribute('aria-activedescendant');
+  const pop = `<h3>${u('Ищут чаще')}</h3><div class="chips">${['DTM MF', 'CAN FD', 'RS-485', 'BLE 5.0', '200 В', 'IP67', 'Wi-Fi', D.places[0].c].map(q => `<button type="button" data-q="${q}">${q}</button>`).join('')}</div>`;
+  if (!raw) { box.removeAttribute('role'); say.textContent = ''; box.innerHTML = pop; return; }
+  const look = q => { const full = norm(q), w = q.split(/\s+/).map(norm).filter(Boolean); let h = idx.filter(x => x.k.includes(full)); if (!h.length && w.length > 1) h = idx.filter(x => w.every(y => x.k.includes(y))); return h.sort((a, b) => (b.t.startsWith(full) - a.t.startsWith(full)) || (b.t.includes(full) - a.t.includes(full)) || a.w - b.w); };
+  const nm = model(norm(raw)); let guess = false, hit = look(raw);
+  if (nm !== norm(raw)) { const m = idx.filter(x => /catalog\//.test(x.h) && x.t.includes(nm) && nm.length > 1); hit = [...m, ...hit.filter(x => !m.includes(x))]; }
+  if (!hit.length) { hit = look(swap(raw)); guess = !!hit.length; }
+  if (!hit.length && norm(raw).length > 2) { const q = norm(raw), qs = [q, model(q)]; hit = idx.filter(x => [x.t, x.t.replace('dtm', '')].some(t => qs.some(y => near(y, t)))); if (!hit.length) for (const y of ['CAN FD', 'RS-485', 'RS-232', 'Wi-Fi']) if (near(q, norm(y))) hit = look(y); guess = !!hit.length; }
+  const by = {}; hit.forEach(x => (by[x.g] ??= []).push(x)); let n = 0; say.textContent = `${u('Найдено')}: ${hit.length}`;
+  if (hit.length) { box.setAttribute('role', 'listbox'); box.innerHTML = (guess ? `<p class="empty">${u('Возможно, вы искали')}:</p>` : '') + Object.entries(by).map(([g, l]) => `<h3 role="presentation">${u(g)}</h3>${l.slice(0, 10).map(x => `<a role="option" aria-selected="false" id="so-${n++}" href="${x.h}"${/^http/.test(x.h) ? ' target="_blank" rel="noopener"' : ''}><b>${esc(x.b)}</b>${x.s ? `<span>${esc(x.s)}</span>` : ''}</a>`).join('')}`).join(''); }
+  else { box.removeAttribute('role'); box.innerHTML = `<p class="empty">${u('Ничего не найдено. Проверьте написание или спросите инженера:')} <a href="tel:${D.tel.replace(/[^+\d]/g, '')}">${D.tel}</a>, <a href="mailto:${D.mail}">${D.mail}</a></p>${pop}`; }
+}
+$$('[data-search]').forEach(b => b.addEventListener('click', () => openSearch()));
+
+/* телеметрия */
+const lv = $('.live');
+if (lv) {
+  const N = 48, k = { speed: [], rpm: [], fuel: [], temp: [], lte: [], gnss: [] }, rng = { speed: [0, 100], rpm: [600, 2400], fuel: [60, 80], temp: [-20, -16], lte: [-95, -55], gnss: [6, 18] };
+  let n = 0, seen = true;
+  const step = () => {
+    n++; const s = Math.max(0, 62 + 24 * Math.sin(n / 9) + 9 * Math.sin(n / 3.1)), gear = s < 25 ? 62 : s < 48 ? 36 : s < 72 ? 24 : 19;
+    const a = { speed: s, rpm: 650 + s * gear * .72, fuel: 76.4 - (n % 900) * .012, temp: -18.2 + .5 * Math.sin(n / 14), lte: -71 + 5 * Math.sin(n / 5), gnss: 12 + Math.round(1.6 * Math.sin(n / 11)) };
+    for (const c in a) { k[c].push(a[c]); if (k[c].length > N) k[c].shift(); }
+  };
+  const lang = document.documentElement.lang, f = (v, d = 0) => v.toLocaleString(lang, { minimumFractionDigits: d, maximumFractionDigits: d });
+  const draw = () => {
+    $$('.ch', lv).forEach(c => { const id = c.dataset.ch, a = k[id], [lo, hi] = rng[id], p = a.map((v, i) => `${(i * 200 / (N - 1)).toFixed(1)},${(42 - 40 * Math.min(1, Math.max(0, (v - lo) / (hi - lo)))).toFixed(1)}`).join('L'); $('.ln', c).setAttribute('d', 'M' + p); $('.ar', c).setAttribute('d', `M0,44L${p}L200,44Z`); $('b', c).textContent = f(a.at(-1), id === 'fuel' || id === 'temp' ? 1 : 0).replace('-', '−'); });
+    $('#pos').textContent = `${(55.75338 + Math.sin(n / 60) * .01).toFixed(5)}, ${(37.60445 + n % 900 * .00021).toFixed(5)}`;
+  };
+  for (let i = 0; i < N; i++) step(); draw();
+  const lb = $('#live-btn'), set = p => { lv.classList.toggle('paused', p); lb.setAttribute('aria-label', p ? lb.dataset.r : lb.dataset.p); };
+  set(calm.matches); lb.addEventListener('click', () => set(!lv.classList.contains('paused')));
+  const liveIo = new IntersectionObserver(e => { seen = e[0].isIntersecting; }); liveIo.observe(lv);
+  setInterval(() => { if (seen && !document.hidden && !lv.classList.contains('paused')) { step(); draw(); } }, 1000);
+}
+
+/* сравнение */
+const cmp = $('#cmp');
+if (cmp) {
+  const q = new URLSearchParams(location.search).get('m'), M = D.models, by = Object.fromEntries(M.map(m => [m.id, m]));
+  const st = { mode: 'series', ser: 'M', pick: ['dtm-mb', 'dtm-mc', 'dtm-sc'], diff: new URLSearchParams(location.search).has('diff'), shut: new Set() };
+  if ('short' in cmp.dataset) [...new Set(D.rows.map(r => r[0]))].slice(2).forEach(g => st.shut.add(g));
+  $('#diff').checked = st.diff;
+  if (q) { const p = q.split(',').filter(x => by[x]).slice(0, 6); if (p.length) { st.pick = p; st.mode = 'custom'; } }
+  const names = { M: 'M Series', S: 'S Series', X: 'X-Line' };
+  const cols = () => st.mode === 'series' ? ['M', 'S', 'X'].map(s => ({ n: 'DTM ' + names[s], g: M.filter(m => m.s === s && m.st === 'active') })) : (st.mode === 'models' ? M.filter(m => m.s === st.ser && m.st === 'active') : st.pick.map(i => by[i])).map(m => ({ n: m.n, g: [m] }));
+  const cell = (c, i) => { const o = new Map(); c.g.forEach(m => o.set(m.v[i], [...(o.get(m.v[i]) || []), m.n.replace('DTM ', '')])); return [...o]; };
+  const txt = c => c.map(([v, n]) => c.length > 1 ? `${v} (${n.join(', ')})` : v).join('; ');
+  const model = () => { const C = cols(); return { C, L: D.rows.map(([g, n], i) => { const c = C.map(x => cell(x, i)); return { g, n, c, d: new Set(c.map(txt)).size > 1 }; }) }; };
+  function sub() {
+    const b = $('#cmp-sub');
+    if (st.mode === 'series') b.innerHTML = '';
+    else if (st.mode === 'models') { b.innerHTML = `<div class="chips">${['M', 'S'].map(s => `<button type="button" data-s="${s}" aria-pressed="${s === st.ser}">DTM ${names[s]}</button>`).join('')}</div>`; }
+    else {
+      const wasOpen = $('.pick', b)?.open ?? !q;
+      b.innerHTML = `<details class="pick"${wasOpen ? ' open' : ''}><summary>${u('Выбрано моделей')}: ${st.pick.length} ${u('из')} 6. ${u('Изменить')}</summary>${[['active', 'Актуальные линейки'], ['support', 'На поддержке'], ['archive', 'Сняты с производства']].map(([k, n]) => `<h4>${u(n)}</h4><div class="chips">${M.filter(m => m.st === k).map(m => { const on = st.pick.includes(m.id); return `<button type="button" data-p="${m.id}" aria-pressed="${on}"${!on && st.pick.length > 5 ? ' disabled' : ''}>${m.n}</button>`; }).join('')}</div>`).join('')}</details>`;
+    }
+  }
+  function draw() {
+    $$('[data-mode]', cmp).forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === st.mode)); sub();
+    const { C, L } = model(), box = $('#cmp-t'), dn = L.filter(r => r.d).length, few = C.length < 2;
+    $('#cmp-n').textContent = few ? u('Выберите от 2 до 6 моделей') : `${u('Строк с различиями')}: ${dn} ${u('из')} ${L.length}`;
+    let g = '', h = '';
+    L.forEach((r, i) => {
+      const grp = L.filter(x => x.g === r.g && (!st.diff || x.d)); if (st.diff && !few && !r.d) return;
+      if (r.g !== g) { g = r.g; h += `<tr class="g"><th colspan="${C.length + 1}" scope="colgroup"><button type="button" data-g="${esc(g)}" aria-expanded="${!st.shut.has(g)}">${DN}${g}</button></th></tr>`; }
+      if (!st.shut.has(g)) h += `<tr${r.d || few ? '' : ' class="same"'}><th scope="row">${r.n}</th>${r.c.map(c => `<td>${c.map(([v, n]) => `<p>${c.length > 1 ? `<small>${n.join(', ')}</small>` : ''}${esc(v)}</p>`).join('')}</td>`).join('')}</tr>`;
+    });
+    box.innerHTML = `<table class="ct"><thead><tr><th scope="col">${u('Параметр')}</th>${C.map(c => `<th scope="col">${c.g.length === 1 ? `<a href="${R}catalog/${c.g[0].id}/">${c.n}</a>` : c.n}${st.mode === 'custom' && C.length > 1 ? `<button class="rm" type="button" data-x="${c.g[0].id}" aria-label="${u('Убрать')} ${c.n}">${X}</button>` : ''}</th>`).join('')}</tr></thead><tbody>${h || `<tr><td colspan="${C.length + 1}">${u('Различий нет')}</td></tr>`}</tbody></table>${st.shut.size ? `<button type="button" class="btn sm more" data-all>${u('Показать все 30 параметров')}</button>` : ''}`;
+    const mb = $('.more', box); if (mb) box.after(mb); $$('.more', cmp).forEach(x => x !== mb && x.remove());
+  }
+  const url = () => { if (/compare/.test(location.pathname)) { const p = [st.mode === 'custom' && 'm=' + st.pick.join(','), st.diff && 'diff=1'].filter(Boolean); history.replaceState(null, '', p.length ? '?' + p.join('&') : location.pathname); } };
+  cmp.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset; let key;
+    if (d.mode) st.mode = d.mode, key = `[data-mode=${d.mode}]`;
+    else if (d.s) st.ser = d.s, key = `[data-s=${d.s}]`;
+    else if (d.p) { st.pick = st.pick.includes(d.p) ? st.pick.filter(x => x !== d.p) : [...st.pick, d.p]; key = `[data-p="${d.p}"]`; }
+    else if (d.x) { st.pick = st.pick.filter(x => x !== d.x); key = '.pick summary'; }
+    else if (d.g) { st.shut.has(d.g) ? st.shut.delete(d.g) : st.shut.add(d.g); key = `[data-g="${CSS.escape(d.g)}"]`; }
+    else if ('all' in d) { st.shut.clear(); key = '#cmp-t'; }
+    else return;
+    draw(); url(); $(key, cmp)?.focus({ preventScroll: true });
+  });
+  $('#diff').addEventListener('change', e => { st.diff = e.target.checked; draw(); url(); });
+  $('#csv').addEventListener('click', () => {
+    const { C, L } = model(), c = s => `"${String(s).replace(/"/g, '""')}"`;
+    const s = [['', u('Параметр'), ...C.map(x => x.n)], ...L.filter(r => !st.diff || r.d).map(r => [r.g, r.n, ...r.c.map(txt)])].map(r => r.map(c).join(';')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + s], { type: 'text/csv;charset=utf-8' })); a.download = 'duotec-compare.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+  $('#pdf').addEventListener('click', () => { const s = new Set(st.shut); st.shut.clear(); draw(); document.body.classList.add('pr'); print(); document.body.classList.remove('pr'); st.shut = s; draw(); });
+  $('#cmp-t').addEventListener('focusin', e => { if (e.target.closest('thead') && e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'nearest', inline: 'center' }); });
+  draw();
+}
+
+/* вкладки и фильтр каталога */
+const tabs = $('[data-tabs]');
+if (tabs) {
+  const l = $$('[role=tab]', tabs), go = (id, focus) => l.forEach(b => { const on = b.id === 't-' + id; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; document.getElementById(b.getAttribute('aria-controls')).hidden = !on; if (on && focus) b.focus(); });
+  l.forEach((b, i) => { b.onclick = () => go(b.id.slice(2)); b.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); go(l.at(e.key === 'Home' ? 0 : -1).id.slice(2), true); } if (d) go(l[(i + d + l.length) % l.length].id.slice(2), true); }; });
+  const hash = () => { const h = location.hash.slice(1); if (h === 'support' || h === 'archive') { go(h); $('#dtm').scrollIntoView(); } }; hash(); addEventListener('hashchange', hash);
+}
+const fl = $('[data-filter]');
+if (fl) fl.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; press($$('button', fl), b); $$('#mods .mod').forEach(m => { m.hidden = !!b.dataset.f && m.dataset.cat !== b.dataset.f; }); });
+
+const need = $('#need');
+if (need) need.addEventListener('click', e => {
+  const b = e.target.closest('[data-n]'); if (!b) return; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
+  const w = $$('[aria-pressed=true]', need).map(x => x.dataset.n), c = $$('#active .mc'), ok = c.filter(m => w.every(n => m.dataset.n.split(',').includes(n)));
+  c.forEach(m => m.classList.toggle('dim', !ok.includes(m))); $('[role=status]', need).textContent = !w.length ? '' : ok.length ? `${u('Подходит моделей')}: ${ok.length}` : u('Таких моделей нет, снимите одно из условий');
+  const a = $('a', need); a.hidden = !w.length || ok.length < 2; a.href = `${R}compare/?m=${ok.slice(0, 6).map(m => m.dataset.id).join(',')}`;
+});
+
+/* галерея, разъём */
+$$('[data-gal]').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('[data-src]'); if (!b) return; press($$('[data-src]', g), b); const i = $('img', g), s = `${A}assets/${b.dataset.src}`; i.srcset = `${s}-640.webp 640w, ${s}-1300.webp 1300w`; i.src = `${s}-640.webp`; i.alt = b.getAttribute('aria-label'); }));
+$$('[data-pinout]').forEach(p => { const pins = $$('.pin', p), show = b => { press(pins, b); $('h3', p).textContent = b.textContent; $('.pd', p).textContent = b.dataset.d; $('.pu', p).textContent = b.dataset.u; }; pins.forEach(b => b.addEventListener('click', () => show(b))); show(pins.find(b => b.getAttribute('aria-pressed') === 'true') || pins[0]); });
+
+/* карта: контуры грузятся, когда блок близко */
+const map = $('#map');
+if (map) {
+  const load = () => { const s = document.createElement('script'); s.src = A + 'assets/worldmap.js'; s.onload = init; document.head.append(s); };
+  const mapIo = new IntersectionObserver(e => { if (e[0].isIntersecting) { mapIo.disconnect(); load(); } }, { rootMargin: '600px' }); mapIo.observe(map);
+  function init() {
+    const HOME = [-150, -118, 372, 214], W = window.DUOTEC_WORLD, pr = window.DUOTEC_PROJECT, svg = $('#world'), tip = $('#tip'), has = new Set(['RUS', 'KAZ', 'UZB', 'ARM', 'BLR', 'SAU', 'DJI', 'BRA', 'ARG']), P = D.places.map(p => ({ ...p, q: pr(p.x, p.y) }));
+    let reg = '', on = -1, vb = HOME.slice(), raf;
+    svg.innerHTML = `<g>${Object.entries(W.countries).map(([c, d]) => `<path class="${has.has(c) ? 'has' : 'land'}" d="${d}"/>`).join('')}</g><g>${P.map((p, i) => `<circle class="pt${p.hq ? ' hq' : ''}" data-i="${i}" cx="${p.q[0]}" cy="${p.q[1]}" r="1"/>`).join('')}</g>`;
+    const pts = $$('.pt', svg), size = () => { const b = svg.getBoundingClientRect(), k = Math.max(vb[2] / b.width, vb[3] / b.height); pts.forEach((c, i) => c.setAttribute('r', (i === on ? 8 : 5.5) * k)); place(); };
+    const place = () => { if (on < 0) { tip.hidden = true; return; } const m = pts[on].getScreenCTM(), b = map.querySelector('.map-r').getBoundingClientRect(), p = P[on]; const x = m.a * p.q[0] + m.e - b.left, y = m.d * p.q[1] + m.f - b.top; tip.hidden = x < 0 || x > b.width || y < 0 || y > b.height; tip.style.left = Math.min(b.width - 112, Math.max(112, x)) + 'px'; const low = y < 78; tip.style.top = y + 'px'; tip.style.transform = low ? 'translate(-50%,16px)' : ''; };
+    const fly = to => { cancelAnimationFrame(raf); const fr = vb.slice(), t0 = performance.now(), dur = calm.matches ? 1 : 500; const f = t => { const e = Math.min(1, Math.max(0, (t - t0) / dur)), z = 1 - (1 - e) ** 3; vb = fr.map((v, i) => v + (to[i] - v) * z); svg.setAttribute('viewBox', vb.join(' ')); size(); if (e < 1) raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); };
+    const fit = () => { if (!reg) return HOME; const l = P.filter(p => p.r === reg).map(p => p.q), xs = l.map(p => p[0]), ys = l.map(p => p[1]), pad = 16, x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad; return [x0, y0, Math.max(...xs) + pad - x0, Math.max(...ys) + pad - y0]; };
+    const btns = $$('[data-i]', $('#cities'));
+    const pick = (i, scroll, user = true) => { on = i; pts.forEach((c, j) => c.classList.toggle('on', j === i)); btns.forEach(b => { const y = +b.dataset.i === i; b.classList.toggle('on', y); b.setAttribute('aria-pressed', y); if (y && scroll) { const l = $('#cities'); l.scrollTop += b.getBoundingClientRect().top - l.getBoundingClientRect().top - 60; } }); $('.go', map)?.remove(); if (user) { const a = document.createElement('a'); a.className = 'btn sm go'; a.href = `${R}partners/?city=${encodeURIComponent(P[i].c)}#install`; a.textContent = map.dataset.cta; btns[i === +btns[i]?.dataset.i ? i : btns.findIndex(b => +b.dataset.i === i)].after(a); } tip.innerHTML = `<b>${esc(P[i].c)}</b>${esc(P[i].d)}`; size(); };
+    const filter = () => { const q = norm($('#city-q').value); let n = 0; btns.forEach(b => { const p = P[+b.dataset.i], ok = (!reg || p.r === reg) && (!q || norm(p.k + p.c + p.n).includes(q)); b.hidden = !ok; pts[+b.dataset.i].classList.toggle('off', !ok); n += ok; }); $$('[data-c]').forEach(c => { c.hidden = !$('button:not([hidden])', c); }); $('.empty', map).hidden = !!n; if (on >= 0 && pts[on].classList.contains('off')) { on = -1; place(); } };
+    btns.forEach(b => b.addEventListener('click', () => pick(+b.dataset.i)));
+    svg.addEventListener('click', e => { let best = 24, hit = -1; pts.forEach((c, i) => { if (c.classList.contains('off')) return; const b = c.getBoundingClientRect(), d = Math.hypot(b.x + b.width / 2 - e.clientX, b.y + b.height / 2 - e.clientY); if (d < best) { best = d; hit = i; } }); if (hit >= 0) pick(hit, true); });
+    $$('[data-reg]', map).forEach(b => b.addEventListener('click', () => { press($$('[data-reg]', map), b); reg = b.dataset.reg; filter(); fly(fit()); }));
+    $('#city-q').addEventListener('input', filter);
+    svg.setAttribute('viewBox', vb.join(' ')); const mapRo = new ResizeObserver(size); mapRo.observe(svg);
+    const c = new URLSearchParams(location.search).get('city'), i = P.findIndex(p => p.k === c); if (i >= 0) { $(`[data-reg="${P[i].r}"]`, map).click(); pick(i, true); } else pick(0, false, false);
+  }
+}
+
+/* формы: на сервер, если он указан в data/config.json, иначе письмом */
+const want = new URLSearchParams(location.search).get('m'); if (want && $('#cf-m')) $('#cf-m').value = `${u('Интересует')}: ${want}`;
+const ct = new URLSearchParams(location.search).get('city'); if (ct && $('#inf-g')) $('#inf-g').value = ct;
+$$('form.form').forEach(f => f.addEventListener('submit', async e => {
+  e.preventDefault(); const m = $('.f-msg', f), o = {}; for (const [k, v] of new FormData(f)) if (v) o[k] = o[k] ? o[k] + ', ' + v : v;
+  o[u('Страница')] = location.href; m.className = 'f-msg';
+  if (!D.form) { const body = Object.entries(o).map(x => x.join(': ')).join('\r\n'); location.href = `mailto:${D.mail}?subject=${encodeURIComponent(f.dataset.subject)}&body=${encodeURIComponent(body)}`; m.textContent = `${u('Сейчас откроется почтовая программа с готовым письмом: нажмите в ней «Отправить». Если она не открылась, скопируйте текст и отправьте его на')} ${D.mail}. `; const c = document.createElement('button'); c.type = 'button'; c.className = 'btn sm'; c.textContent = u('Скопировать текст заявки'); c.onclick = async () => { try { await navigator.clipboard.writeText(body); c.textContent = u('Скопировано'); } catch {} }; m.append(c); return; }
+  const b = $('[type=submit]', f); b.disabled = true;
+  try { const r = await fetch(D.form, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ subject: f.dataset.subject, ...o }) }); if (!r.ok) throw 0; f.reset(); m.textContent = u('Заявка отправлена. Ответим на указанный email.'); }
+  catch { m.classList.add('err'); m.textContent = `${u('Не удалось отправить. Напишите на')} ${D.mail}`; }
+  b.disabled = false;
+}));
+})();
