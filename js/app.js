@@ -716,11 +716,26 @@
     }).join('');
 
     const scaleFactor = Number(vb[2]) / 500;
+    const hideLabelsOnWorld = state.activeRegion === 'all';
+    const worldHiddenIds = new Set(['spb', 'kazan', 'krasnodar', 'ekb']);
+    const labelOffsets = {
+      moscow: [-14, -7],
+      novosibirsk: [8, -7],
+      kz: [12, -6],
+      uz: [18, 9],
+      am: [-18, 7],
+      sa: [14, 5],
+      dj: [14, 10],
+      br: [0, -7],
+      ar: [0, 12]
+    };
     const pinsSvg = places.map(p => {
       const [x, y] = proj(p.lon, p.lat);
       const isSel = activePlace && p.id === activePlace.id;
       const r = (p.type === 'hq' ? 4.4 : 3.4) * Math.max(0.55, scaleFactor);
-      const fs = Math.max(5.5, 9 * scaleFactor);
+      const fs = Math.max(5.5, 8.2 * scaleFactor);
+      const showLabel = !hideLabelsOnWorld || isSel || !worldHiddenIds.has(p.id);
+      const [ox, oy] = hideLabelsOnWorld ? (labelOffsets[p.id] || [0, -r - 3 * scaleFactor]) : [0, -r - 3 * scaleFactor];
       return `
         <g class="pin-g ${p.type === 'hq' ? 'pin-g--hq' : ''} ${isSel ? 'is-selected' : ''}"
            transform="translate(${x.toFixed(1)},${y.toFixed(1)})"
@@ -728,7 +743,7 @@
            role="button" tabindex="0" aria-label="${esc(p.name)}">
           <circle class="halo" r="${(r * 2.2).toFixed(1)}"/>
           <circle class="dot" r="${r.toFixed(1)}"/>
-          <text y="${(-r - 3 * scaleFactor).toFixed(1)}" text-anchor="middle" style="font-size:${fs.toFixed(1)}px">${esc(p.name.replace(' и МО',''))}</text>
+          ${showLabel ? `<text x="${ox}" y="${oy}" text-anchor="middle" style="font-size:${fs.toFixed(1)}px">${esc(p.name.replace(' и МО',''))}</text>` : ''}
         </g>
       `;
     }).join('');

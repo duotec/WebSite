@@ -313,7 +313,7 @@ kbd { font: 600 10.5px var(--mono); padding: 3px 7px; border-radius: 6px; backgr
 .tool-btn { width: 40px; }
 .tool-btn svg { width: 18px; height: 18px; }
 .tool-btn:hover, .lang-select:hover { border-color: var(--brand-2); color: var(--link); }
-.lang-select { padding: 0 10px; font: 700 12px var(--mono); cursor: pointer; appearance: none; -webkit-appearance: none; text-align: center; min-width: 56px; }
+.lang-select { padding: 0 12px; font: 700 12px/38px var(--mono); cursor: pointer; appearance: none; -webkit-appearance: none; text-align: center; min-width: 62px; white-space: nowrap; }
 .theme-ico--moon { display: none; }
 [data-theme="dark"] .theme-ico--sun { display: none; }
 [data-theme="dark"] .theme-ico--moon { display: block; }
