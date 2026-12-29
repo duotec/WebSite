@@ -105,10 +105,12 @@
           history.pushState(null, '', nextHash);
         }
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      // Ensure sections on the newly active page are never stuck invisible
+      $$('.reveal', target).forEach(el => el.classList.add('is-visible'));
       if (pageId === 'compare') renderCompare();
       if (pageId === 'coverage') renderCoverageInto('page-coverage-mount');
-      setTimeout(observeReveals, 60);
+      setTimeout(observeReveals, 40);
     }
   }
 
@@ -1086,7 +1088,16 @@
       cmpKicker: '03 / Подбор оборудования', cmpTitle: 'Сравнение трекеров в 3 режимах',
       cmpLead: 'Сопоставьте серии, модели внутри линейки или соберите собственную таблицу с фильтром различий.',
       rdKicker: 'R&D · Контрактная разработка', rdTitle: 'Индивидуальная разработка <span class="grad">по вашему ТЗ</span>',
-      rdLead: 'Не нашли подходящее серийное решение? Спроектируем терминал, датчик или прошивку под специфику вашего проекта — от прототипа и испытаний до серийного выпуска на нашем заводе.'
+      rdLead: 'Не нашли подходящее серийное решение? Спроектируем терминал, датчик или прошивку под специфику вашего проекта — от прототипа и испытаний до серийного выпуска на нашем заводе.',
+      kpi1Val: '1000 дней', kpi1Lbl: 'официальной гарантии', kpi2Val: '7 серий', kpi2Lbl: 'терминалов DTM', kpi3Val: '20 моделей', kpi3Lbl: '+ 8 датчиков DTA', kpi4Val: 'с 2015', kpi4Lbl: 'опыт разработки',
+      adv1T: 'Своё производство', adv1P: 'Полный цикл разработки и сборки на собственной линии в России.',
+      adv2T: 'Гарантия 1000 дней', adv2P: 'Расширенная заводская гарантия и прямая техподдержка производителя.',
+      adv3T: 'Открытый протокол', adv3P: 'DTM, EXTERNAL, USER_AG, EGTS — быстрая интеграция в любые системы.',
+      adv4T: 'Совместимость', adv4P: 'Работает с ведущими платформами мониторинга: Wialon, ГЛОНАССSoft, СКАУТ, 1С.',
+      adv5T: 'Единая экосистема', adv5P: 'Терминалы DTM, датчики DTA и облачный конфигуратор DuoTec HUB.',
+      cmpBtn: 'Открыть сравнение →', rdBtn1: 'Отправить ТЗ на расчёт →', rdBtn2: 'Связаться с инженером',
+      newsKicker: 'Журнал', newsTitle: 'Новости и кейсы', solKicker: 'Отрасли', solTitle: 'Решения для вашего бизнеса',
+      footerTag: 'Российская разработка и производство оборудования для спутникового мониторинга и телеметрии.'
     },
     en: {
       warranty: '1000-day Warranty', orderPrice: 'Order / Price List', searchPlaceholder: 'Search site…',
@@ -1103,7 +1114,16 @@
       cmpKicker: '03 / Selection Tool', cmpTitle: 'Compare trackers in 3 modes',
       cmpLead: 'Compare entire series, models within a line, or build a custom matrix with a differences-only filter.',
       rdKicker: 'R&D · Contract Engineering', rdTitle: 'Custom hardware <span class="grad">to your spec</span>',
-      rdLead: 'Need a tailored device? We design custom terminals, sensors, and firmware — from prototype and testing to mass production at our facility.'
+      rdLead: 'Need a tailored device? We design custom terminals, sensors, and firmware — from prototype and testing to mass production at our facility.',
+      kpi1Val: '1000 days', kpi1Lbl: 'factory warranty', kpi2Val: '7 series', kpi2Lbl: 'DTM trackers', kpi3Val: '20 models', kpi3Lbl: '+ 8 DTA sensors', kpi4Val: 'since 2015', kpi4Lbl: 'R&D experience',
+      adv1T: 'In-house production', adv1P: 'Full-cycle design and assembly on our own manufacturing line.',
+      adv2T: '1000-day Warranty', adv2P: 'Extended factory warranty and direct engineering support.',
+      adv3T: 'Open protocols', adv3P: 'DTM, EXTERNAL, USER_AG, EGTS — fast integration with any platform.',
+      adv4T: 'Compatibility', adv4P: 'Works with leading fleet platforms: Wialon, GLONASSsoft, SCOUT, 1C.',
+      adv5T: 'Unified ecosystem', adv5P: 'DTM trackers, DTA sensors, DuoTec HUB, and DuoTec Monitor.',
+      cmpBtn: 'Open comparison →', rdBtn1: 'Send your spec →', rdBtn2: 'Contact engineer',
+      newsKicker: 'Journal', newsTitle: 'News & Case Studies', solKicker: 'Industries', solTitle: 'Solutions for your business',
+      footerTag: 'Development and manufacturing of satellite monitoring and telemetry hardware.'
     },
     es: {
       warranty: 'Garantía de 1000 días', orderPrice: 'Solicitar / Precios', searchPlaceholder: 'Buscar en el sitio…',
@@ -1120,7 +1140,16 @@
       cmpKicker: '03 / Selección', cmpTitle: 'Comparación en 3 modos',
       cmpLead: 'Compare series completas, modelos dentro de una línea o cree su propia tabla con filtro de diferencias.',
       rdKicker: 'I+D · Ingeniería a medida', rdTitle: 'Desarrollo personalizado <span class="grad">según sus requisitos</span>',
-      rdLead: 'Diseñamos terminales, sensores y firmware específicos para su proyecto: desde el prototipo hasta la producción en serie.'
+      rdLead: 'Diseñamos terminales, sensores y firmware específicos para su proyecto: desde el prototipo hasta la producción en serie.',
+      kpi1Val: '1000 días', kpi1Lbl: 'garantía de fábrica', kpi2Val: '7 series', kpi2Lbl: 'terminales DTM', kpi3Val: '20 modelos', kpi3Lbl: '+ 8 sensores DTA', kpi4Val: 'desde 2015', kpi4Lbl: 'experiencia I+D',
+      adv1T: 'Producción propia', adv1P: 'Ciclo completo de diseño y ensamblaje en nuestra propia fábrica.',
+      adv2T: 'Garantía de 1000 días', adv2P: 'Garantía extendida y soporte directo de ingeniería.',
+      adv3T: 'Protocolos abiertos', adv3P: 'DTM, EXTERNAL, USER_AG, EGTS — integración rápida en cualquier sistema.',
+      adv4T: 'Compatibilidad', adv4P: 'Compatible con Wialon, GLONASSsoft, SCOUT, 1C y más.',
+      adv5T: 'Ecosistema unificado', adv5P: 'Terminales DTM, sensores DTA, DuoTec HUB y DuoTec Monitor.',
+      cmpBtn: 'Abrir comparación →', rdBtn1: 'Enviar especificaciones →', rdBtn2: 'Contactar ingeniero',
+      newsKicker: 'Revista', newsTitle: 'Noticias y casos', solKicker: 'Sectores', solTitle: 'Soluciones para su negocio',
+      footerTag: 'Desarrollo y fabricación de equipos de monitoreo satelital y telemetría.'
     },
     kz: {
       warranty: '1000 күн кепілдік', orderPrice: 'Тапсырыс / Баға', searchPlaceholder: 'Сайт бойынша іздеу…',
@@ -1137,7 +1166,16 @@
       cmpKicker: '03 / Таңдау', cmpTitle: 'Трекерлерді 3 режимде салыстыру',
       cmpLead: 'Серияларды, модельдерді салыстырыңыз немесе айырмашылықтар сүзгісі бар өз кестеңізді жинаңыз.',
       rdKicker: 'R&D · Келісімшарттық әзірлеу', rdTitle: 'Сіздің ТТ бойынша <span class="grad">жеке әзірлеу</span>',
-      rdLead: 'Дайын сериялық шешім табылмады ма? Прототиптен сериялық өндіріске дейін арнайы терминал, датчик немесе бағдарламалық жасақтама жасаймыз.'
+      rdLead: 'Дайын сериялық шешім табылмады ма? Прототиптен сериялық өндіріске дейін арнайы терминал, датчик немесе бағдарламалық жасақтама жасаймыз.',
+      kpi1Val: '1000 күн', kpi1Lbl: 'зауыт кепілдігі', kpi2Val: '7 серия', kpi2Lbl: 'DTM трекерлері', kpi3Val: '20 модель', kpi3Lbl: '+ 8 DTA датчигі', kpi4Val: '2015-тен', kpi4Lbl: 'өндіріс тәжірибесі',
+      adv1T: 'Өз өндірісі', adv1P: 'Толық циклді әзірлеу және өз желімізде құрастыру.',
+      adv2T: '1000 күн кепілдік', adv2P: 'Кеңейтілген зауыт кепілдігі және тікелей инженерлік қолдау.',
+      adv3T: 'Ашық хаттама', adv3P: 'DTM, EXTERNAL, USER_AG, EGTS — кез келген жүйемен интеграция.',
+      adv4T: 'Үйлесімділік', adv4P: 'Wialon, ГЛОНАССSoft, СКАУТ, 1С платформаларымен жұмыс істейді.',
+      adv5T: 'Бірыңғай экожүйе', adv5P: 'DTM трекерлері, DTA датчиктері, HUB және Monitor.',
+      cmpBtn: 'Салыстыруды ашу →', rdBtn1: 'ТТ жіберу →', rdBtn2: 'Инженермен байланысу',
+      newsKicker: 'Журнал', newsTitle: 'Жаңалықтар мен кейстер', solKicker: 'Салалар', solTitle: 'Бизнесіңізге арналған шешімдер',
+      footerTag: 'Спутниктік мониторинг және телеметрия жабдығын әзірлеу және өндіру.'
     }
   };
 
