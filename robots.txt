@@ -1,3 +1,0 @@
-User-agent: *
-Allow: /
-Sitemap: https://duotec.ru/sitemap.xml

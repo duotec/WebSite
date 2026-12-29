@@ -1,0 +1,22 @@
+{
+ "siteUrl": "https://duotec.github.io/WebSite/new/",
+ "basePath": "/WebSite/new/",
+ "noindex": true,
+ "formEndpoint": "",
+ "year": 2026,
+ "pinout": ["A"],
+ "phone": "+7 (495) 797 21 38",
+ "mail": "info@duotec.ru",
+ "address": "143080, Московская область, Одинцовский район, дп. Лесной Городок, ул. Грибовская, д. 8",
+ "links": {
+  "monitor": "https://monitor.duotec.ru/", "hub": "https://hub.duotec.ru/", "webconfigurator": "https://webconfigurator.ru/",
+  "docs": "https://docs.duotec.ru/", "telegram": "https://t.me/DuoTecbot", "max": "https://max.ru/"
+ },
+ "timeline": [
+  ["2015", "Основание компании", "Первые навигационные терминалы собственной разработки."],
+  ["2018", "Собственное производство", "Запуск линии полного цикла в Московской области."],
+  ["2021", "Модули DTA", "Выпуск BLE-датчиков и CAN-считывателей."],
+  ["2023", "DuoTec HUB", "Удалённая настройка оборудования через облако."],
+  ["2026", "Линейки M и X", "Терминалы с 4G и CAN FD, автономные маяки."]
+ ]
+}
