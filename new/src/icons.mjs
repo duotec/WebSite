@@ -50,7 +50,7 @@ export function drawing(id, name) {
   else if (/bts/.test(id)) s = big(84, 64, 24, id.endsWith('6') ? 'BTS v6' : 'BTS v5') + waves(226, 84);
   else if (/bws/.test(id)) s = big(84, 84, 30, 'BWS') + '<path class="d-w" d="M52 196a110 110 0 0 1 40-108m-12 2 14-4 2 15"/>' + waves(232, 84);
   else if (/dtm-x/.test(id)) s = big(150, 104, 44, name.replace('DTM ', '')) + waves(252, 66);
-  else s = big(156, 104, 30, name.replace(' Series', ''), cable);
+  else s = big(156, 104, 30, name.replace(' series', ''), cable);
   return `<svg class="drawing" viewBox="20 24 280 236" aria-hidden="true">${s}</svg>`;
 }
 export const logo = `<svg class="logo-i" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="lg"><stop stop-color="#0ea5e9"/><stop offset=".55" stop-color="#14b8d4"/><stop offset="1" stop-color="#10b981"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="4" class="orb"><ellipse cx="50" cy="50" rx="45" ry="17"/><ellipse cx="50" cy="50" rx="45" ry="17" transform="rotate(60 50 50)"/><ellipse cx="50" cy="50" rx="45" ry="17" transform="rotate(-60 50 50)"/></g><circle cx="50" cy="50" r="6" fill="url(#lg)"/></svg>`;
