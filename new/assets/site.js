@@ -23,15 +23,18 @@ subs.forEach(s => s.addEventListener('mouseleave', () => s.classList.remove('noh
 $('.hdr').addEventListener('focusout', e => { if (e.relatedTarget && !e.relatedTarget.closest('.hdr')) { openNav(false); closeSubs(); } });
 
 /* поиск */
-const norm = s => s.toLowerCase().replace(/ё/g, 'е').replace(/[\s\u00a0\u2060-]+/g, '');
+const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u0305\u0307-\u036f]/g, '').normalize('NFC').replace(/[\s\u00a0\u2060-]+/g, '');
 const T = u('Терминалы'), idx = [
   ...D.models.map(m => ({ g: 'Терминалы', h: `${R}catalog/${m.id}/`, b: m.n, s: m.v[1] + (m.st === 'active' ? '' : ' · ' + m.v[0]), k: m.v.join(' ') + ' ' + m.k + (m.s === 'X' && m.st === 'active' ? ' x-line' : ''), w: m.st === 'active' ? 0 : 1 })),
   ...D.modules.map(m => ({ g: 'Модули', h: `${R}catalog/${m.id}/`, b: m.n, s: m.d, k: m.k + (/dut/.test(m.id) ? ' топливо fuel' : ''), w: 0 })),
-  ...D.places.map(p => ({ g: 'Города', h: `${R}coverage/?city=${encodeURIComponent(p.k)}`, b: p.c, s: `${p.n} · ${p.d}`, k: p.k + (/Алматы/.test(p.k) ? ' алма-ата' : ''), w: 0 })),
+  ...D.places.map(p => ({ g: 'Города', h: `${R}coverage/?city=${encodeURIComponent(p.id)}`, b: p.c, s: `${p.n} · ${p.d}`, k: p.k, w: 0 })),
   ...D.docs.map(p => ({ g: 'Документация (Docs)', h: p[0], b: p[1], s: p[2], k: p[3], w: 0 })),
   ...D.pages.map(p => ({ g: 'Разделы', h: /^http/.test(p[0]) ? p[0] : R + p[0], b: p[1], s: '', k: p[2], w: 0 })),
-].map(x => { const a = `${x.b} ${x.s} ${x.k}`; return { ...x, t: norm(x.b), k: norm(a), ws: a.toLowerCase().split(/[^\p{L}\p{N}]+/u) }; });
+].map(x => { const a = `${x.b} ${x.s} ${x.k}`; return { ...x, t: norm(x.b), k: norm(a), ws: a.toLowerCase().normalize('NFD').replace(/[\u0300-\u0305\u0307-\u036f]/g, '').normalize('NFC').split(/[^\p{L}\p{N}]+/u) }; });
 // как пишут на слух: вифи, егтс, рс-485
+// короткое слово ищем только с начала слова: CAN не должен находиться в «alcance»
+const has = (x, y) => y.length < 4 ? x.ws.some(z => z.startsWith(y)) : x.k.includes(y);
+const STOP = new Set('с и для на в к из по with for and the of con de para y el la en'.split(' '));
 const AL = [['вифи', 'wifi'], ['вайфай', 'wifi'], ['блютуз', 'bluetooth'], ['блютус', 'bluetooth'], ['егтс', 'egts'], ['виалон', 'wialon'], ['рс485', 'rs485'], ['рс232', 'rs232'], ['канфд', 'canfd'], ['лте', 'lte'], ['юсб', 'usb']];
 // ДТМ Б2 -> DTM B2, раскладка, опечатка в одну букву
 const cyr = { 'д': 'd', 'т': 't', 'м': 'm', 'б': 'b', 'в': 'b', 'с': 'c', 'ф': 'f', 'а': 'a', 'л': 'l', 'х': 'x', 'п': 'p', 'р': 'p', 'е': 'e', 'о': 'o', 'к': 'k', 'н': 'h' };
@@ -58,9 +61,9 @@ function openSearch(q = '') {
 function find() {
   sel = -1; const raw = $('#sq').value.trim(), box = $('.sd-r', dlg), say = $('[role=status]', dlg); $('#sq').removeAttribute('aria-activedescendant');
   const pop = `<h3>${u('Частые запросы')}</h3><div class="chips">${['DTM MF', 'CAN FD', 'RS-485', 'BLE 5.0', '200 В', 'IP67', 'Wi-Fi', D.places[0].c].map(q => `<button type="button" data-q="${q}">${q}</button>`).join('')}</div>`;
-  if (!raw) { box.removeAttribute('role'); say.textContent = ''; box.innerHTML = pop; return; }
-  const look = q => { const full = AL.reduce((s, [a, b]) => s.replace(a, b), norm(q)), w = q.split(/\s+/).map(norm).filter(Boolean); let h = idx.filter(x => full.length < 4 ? x.ws.some(y => y.startsWith(full)) || x.t.startsWith(full) : x.k.includes(full)); if (!h.length && w.length > 1) h = idx.filter(x => w.every(y => x.k.includes(y))); return h.sort((a, b) => (b.t.startsWith(full) - a.t.startsWith(full)) || (b.t.includes(full) - a.t.includes(full)) || a.w - b.w); };
-  const nm = model(norm(raw)); let guess = false, hit = look(raw); if (!hit.length) { const w = raw.split(/\s+/).filter(x => x.length > 3); if (w.length > 1) { hit = idx.filter(x => w.some(y => x.k.includes(norm(y.length > 6 ? y.slice(0, -1) : y)))); guess = !!hit.length; } }
+  if (!raw) { $('#sq').setAttribute('aria-expanded', false); box.removeAttribute('role'); say.textContent = ''; box.innerHTML = pop; return; }
+  const look = q => { const full = AL.reduce((s, [a, b]) => s.replace(a, b), norm(q)), w = q.split(/\s+/).filter(x => !STOP.has(x.toLowerCase())).map(norm).filter(Boolean); let h = idx.filter(x => full.length < 4 ? x.ws.some(y => y.startsWith(full)) || x.t.startsWith(full) : x.k.includes(full)); if (!h.length && w.length > 1) h = idx.filter(x => w.every(y => has(x, y))); return h.sort((a, b) => (b.t.startsWith(full) - a.t.startsWith(full)) || (b.t.includes(full) - a.t.includes(full)) || a.w - b.w); };
+  const nm = model(norm(raw)); let guess = false, hit = look(raw); if (!hit.length) { const w = raw.split(/\s+/).filter(x => x.length > 2 && !STOP.has(x.toLowerCase())).map(y => norm(y.length > 6 ? y.slice(0, -1) : y)), sc = x => w.filter(y => has(x, y)).length; if (w.length) { hit = idx.filter(sc).sort((a, b) => sc(b) - sc(a) || a.w - b.w); const top = hit.length ? sc(hit[0]) : 0; hit = hit.filter(x => sc(x) === top); guess = !!hit.length; } }
   if (nm !== norm(raw)) { const m = idx.filter(x => /catalog\//.test(x.h) && x.t.includes(nm) && nm.length > 1); hit = [...m, ...hit.filter(x => !m.includes(x))]; }
   if (!hit.length) { hit = look(swap(raw)); guess = !!hit.length; }
   if (!hit.length && norm(raw).length > 2) { const q = norm(raw), qs = [q, model(q)]; hit = idx.filter(x => [x.t, x.t.replace('dtm', '')].some(t => qs.some(y => near(y, t)))); if (!hit.length) for (const y of ['CAN FD', 'RS-485', 'RS-232', 'Wi-Fi']) if (near(q, norm(y))) hit = look(y); guess = !!hit.length; }
@@ -74,7 +77,7 @@ $$('[data-search]').forEach(b => b.addEventListener('click', () => openSearch())
 // окно заявки открывается со всех кнопок запроса; без скрипта ссылка ведёт к форме контактов
 const ask = $('#ask'); if (ask) {
   const f = $('form', ask), h = $('h2', ask), base = f.dataset.subject; let down = null;
-  const openAsk = (topic, title) => { h.textContent = topic ? `${title}: ${topic}` : title; f.dataset.topic = topic; f.dataset.subject = topic ? `${base}: ${topic}` : title; if (!ask.open) ask.showModal(); $('input', f).focus(); };
+  const openAsk = (topic, title) => { h.textContent = topic ? `${title}: ${topic}` : title; f.dataset.topic = topic; f.dataset.subject = topic ? `${base}: ${topic}` : title; $$('.fe', f).forEach(e => { e.hidden = true; }); $$('[aria-invalid]', f).forEach(e => { e.removeAttribute('aria-invalid'); e.removeAttribute('aria-describedby'); }); $('.f-msg', f).className = 'f-msg'; $('.f-msg', f).textContent = ''; $('#af-k').value = ''; if (!ask.open) ask.showModal(); ask.scrollTop = 0; $('input', f).focus(); };
   document.addEventListener('click', e => {
     const a = e.target.closest('a[data-ask],a[href*="#contacts"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || !a.closest('main')) return;
     const sp = new URL(a.href).searchParams, m = sp.get('m'), topic = a.dataset.ask || m; if (!topic && !a.classList.contains('btn')) return;
@@ -142,7 +145,7 @@ $$('form.form').forEach(f => {
           c.replaceWith(t); t.focus(); t.select();
         }
       };
-      const w = document.createElement('span'); w.className = 'f-w'; w.append(c); [['Telegram', D.tg], ['MAX', D.max]].forEach(([n, h]) => { const a = document.createElement('a'); a.className = 'btn sm'; a.textContent = n; a.href = h; a.target = '_blank'; a.rel = 'noopener'; w.append(a); }); m.classList.add('wait'); m.append(w); setTimeout(() => { busy = false; }, 1500);
+      const w = document.createElement('span'); w.className = 'f-w'; w.append(c); [['Telegram', D.tg], ['MAX', D.max]].forEach(([n, h]) => { const a = document.createElement('a'); a.className = 'btn sm'; a.textContent = n; a.href = h; a.target = '_blank'; a.rel = 'noopener'; w.append(a); }); m.classList.add('wait'); m.append(w); m.scrollIntoView({ block: 'nearest' }); setTimeout(() => { busy = false; }, 1500);
       return;
     }
     b.setAttribute('aria-disabled', 'true'); m.textContent = u('Отправляем…');
@@ -153,7 +156,7 @@ $$('form.form').forEach(f => {
       if (!r.ok || j.ok === false) throw 0;
       f.reset(); m.textContent = u('Заявка отправлена. Ответим по телефону или на почту.');
     } catch { m.classList.add('err'); m.textContent = `${u('Не удалось отправить. Напишите на')} ${D.mail}`; }
-    clearTimeout(tm); b.removeAttribute('aria-disabled'); busy = false;
+    m.scrollIntoView({ block: 'nearest' }); clearTimeout(tm); b.removeAttribute('aria-disabled'); busy = false;
   });
 });
 
@@ -207,12 +210,13 @@ if (F) {
     $('#pos', F).textContent = `${(55.75338 + Math.sin(n / 60) * .01).toFixed(5)}, ${(37.60445 + n % 900 * .00021).toFixed(5)}`;
   };
   const alarm = (i, on) => [$(`.ch[data-ch=${i}]`, F), $(`g[data-c=${i}]`, T)].forEach(e => e && e.classList.toggle('al', on));
-  const say = (b, t, ok) => { $('.f1-g', F).innerHTML = `<time>${new Date().toLocaleTimeString(lang === 'en' ? 'en-GB' : lang, { hour: '2-digit', minute: '2-digit' })}</time><b${ok ? ' class="ok"' : ''}>${b}</b> ${t}`; };
+  let told = '', was = false;
+  const say = (b, t, ok, key = b) => { if (key !== told) { told = key; $('#f1-s').textContent = `${b} ${t}`; } $('.f1-g', F).innerHTML = `<time>${new Date().toLocaleTimeString(lang === 'en' ? 'en-GB' : lang, { hour: '2-digit', minute: '2-digit' })}</time><b${ok ? ' class="ok"' : ''}>${b}</b> ${t}`; };
   const CH = { drain: 'fuel', warm: 'temp', fast: 'speed' }, btns = $$('.f1-e button', F);
-  const mark = () => btns.forEach(b => { b.setAttribute('aria-pressed', b.dataset.e === ev); b.setAttribute('aria-disabled', !!ev); });
-  const end = () => { ids.forEach(i => alarm(i, false)); ev = ''; mark(); };
+  const mark = () => btns.forEach(b => { b.setAttribute('aria-pressed', b.dataset.e === ev); b.setAttribute('aria-disabled', !!ev && !paused); });
+  const end = () => { if (ev === 'warm') say(LG[16], '', 1); if (ev === 'fast') say(LG[17], '', 1); if (was) setP(true); was = false; ids.forEach(i => alarm(i, false)); ev = ''; mark(); };
   const start = e => {
-    if (ev) return; ev = e; k = 0; setP(false);
+    if (ev) { setP(false); return; } was = paused; told = ''; ev = e; k = 0; setP(false); $('.f1-l', F).scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
     if (e === 'drain' && dr > 30) dr = 0;
     if (e === 'off') { buf = []; F.classList.add('off'); $('.f1-mem b', F).textContent = 0; draw(); say(LG[1], LG[2]); }
     else say({ drain: LG[3], warm: LG[4], fast: LG[5] }[e], LG[6]);
@@ -230,7 +234,7 @@ if (F) {
     if (ev === 'sync') return;
     const a = next(); pulse(); put(a); setTimeout(draw, calm.matches ? 0 : 560);
     if (ev === 'fast' && a.speed > 90) { alarm('speed', true); if (k > 3) say(LG[9], `· ${LG[10]}. ${LG[11]}`); }
-    if (ev === 'warm' && a.temp > -15) { alarm('temp', true); if (k < 11) say(`${LG[12]} ${f(a.temp, 1)} °C`, `· ${LG[13]}. ${LG[11]}`); }
+    if (ev === 'warm' && a.temp > -15) { alarm('temp', true); if (k < 11) say(`${LG[12]} ${f(a.temp, 1)} °C`, `· ${LG[13]}. ${LG[11]}`, 0, 'warm'); }
     if (ev === 'drain' && k > 3) { alarm('fuel', true); if (k > 7) say(LG[14], `· ${LG[15]}. ${LG[11]}`); }
     if (ev && k > 15) end();
   };
@@ -253,6 +257,7 @@ if (cmp) {
   if ('short' in cmp.dataset) [...new Set(D.rows.map(r => r[0]))].slice(2).forEach(g => st.shut.add(g));
   $('#diff').checked = st.diff;
   if (q) { const p = [...new Set(q.split(',').map(x => by[x]?.id).filter(Boolean))].slice(0, 6); if (p.length) { st.pick = p; st.mode = 'custom'; } }
+  if ('short' in cmp.dataset && history.state?.cmp) { Object.assign(st, history.state.cmp); $('#diff').checked = st.diff; }
   const names = { M: 'M series', S: 'S series', X: 'X series' };
   const cols = () => st.mode === 'series' ? ['M', 'S', 'X'].map(s => ({ n: 'DTM ' + names[s], g: M.filter(m => m.s === s && m.st === 'active') })) : (st.mode === 'models' ? M.filter(m => m.s === st.ser && m.st === 'active') : st.pick.map(i => by[i])).map(m => ({ n: m.n, g: [m] }));
   const cell = (c, i) => { const o = new Map(); c.g.forEach(m => o.set(m.v[i], [...(o.get(m.v[i]) || []), m.n.replace('DTM ', '')])); return [...o]; };
@@ -267,11 +272,13 @@ if (cmp) {
       b.innerHTML = `<details class="pick"${wasOpen ? ' open' : ''}><summary>${u('Выбрано моделей')}: ${st.pick.length} ${u('из')} 6. ${u('Изменить')}</summary>${[['active', 'Актуальные линейки'], ['support', 'На поддержке'], ['archive', 'Сняты с производства']].map(([k, n]) => `<h4>${u(n)}</h4><div class="chips">${M.filter(m => m.st === k).map(m => { const on = st.pick.includes(m.id); return `<button type="button" data-p="${m.id}" aria-pressed="${on}"${!on && st.pick.length > 5 ? ' disabled' : ''}>${m.n}</button>`; }).join('')}</div>`).join('')}</details>`;
     }
   }
+  const fitT = () => { const box = $('#cmp-t'); box.classList.remove('fit'); if (innerWidth > 1000 && box.scrollWidth <= box.clientWidth + 1) box.classList.add('fit'); };
+  let fw = innerWidth; addEventListener('resize', () => { if (innerWidth !== fw) { fw = innerWidth; fitT(); } });
   function draw() {
     $$('[data-mode]', cmp).forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === st.mode)); sub();
     const { C, L } = model(), box = $('#cmp-t'), dn = L.filter(r => r.d).length, few = C.length < 2;
     $('#cmp-n').textContent = few ? u('Выберите от 2 до 6 моделей') : `${u('Строк с различиями')}: ${dn} ${u('из')} ${L.length}`;
-    const rq = $('#rfq'), ser = st.mode === 'series'; rq.hidden = !C.length; rq.textContent = ser ? u('Помочь с выбором') : `${u('Запросить КП')}: ${C.map(c => c.n.replace('DTM ', '')).join(', ')}`; rq.href = ser ? `${R}about/#contacts` : `${R}about/?m=${encodeURIComponent(C.map(c => c.n).join(', '))}#contacts`;
+    const rq = $('#rfq'), ser = st.mode === 'series'; rq.hidden = !C.length; rq.textContent = ser ? u('Помощь с выбором') : `${u('Запросить КП')}: ${C.map(c => c.n.replace('DTM ', '')).join(', ')}`; rq.href = ser ? `${R}about/#contacts` : `${R}about/?m=${encodeURIComponent(C.map(c => c.n).join(', '))}#contacts`;
     let g = '', h = '';
     L.forEach((r, i) => {
       const grp = L.filter(x => x.g === r.g && (!st.diff || x.d)); if (st.diff && !few && !r.d) return;
@@ -279,11 +286,11 @@ if (cmp) {
       if (!st.shut.has(g)) h += `<tr${r.d || few ? '' : ' class="same"'}><th scope="row">${r.n}</th>${r.c.map(c => `<td>${c.map(([v, n]) => `<p>${c.length > 1 ? `<small>${n.join(', ')}</small>` : ''}${i === 3 ? esc(v).replace(/\([^()]*\bLATAM[^()]*\)/, m => `<span class="nw">${m}</span>`).replace(/\b(EMEA|LATAM|Global)\b/g, '<b class="bnd">$1</b>') : esc(v)}</p>`).join('')}</td>`).join('')}</tr>`;
     });
     box.innerHTML = `<table class="ct"><caption class="vh">${u('Сравнение трекеров')}</caption><thead><tr><th scope="col">${u('Параметр')}</th>${C.map(c => `<th scope="col">${c.g.length === 1 ? `<a href="${R}catalog/${c.g[0].id}/">${c.n}</a>` : c.n}${st.mode === 'custom' && C.length > 1 ? `<button class="rm" type="button" data-x="${c.g[0].id}" aria-label="${u('Убрать')} ${c.n}">${X}</button>` : ''}</th>`).join('')}</tr></thead><tbody>${h || `<tr><td colspan="${C.length + 1}">${u('Различий нет')}</td></tr>`}</tbody></table>`;
-    if (!('short' in cmp.dataset)) { box.classList.remove('fit'); if (innerWidth > 1000 && box.scrollWidth <= box.clientWidth + 1) box.classList.add('fit'); }
+    fitT();
     const mb = $('.more', cmp); if (mb) mb.hidden = !st.shut.size;
   }
   const state = () => { const p = [st.mode === 'custom' && 'm=' + st.pick.join(','), st.mode === 'models' && 'mode=models&s=' + st.ser, st.diff && 'diff=1'].filter(Boolean); return p.length ? '?' + p.join('&') : ''; };
-  const url = () => { const f = $('.cmp-e a', cmp); if (f) f.href = R + 'compare/' + state(); else history.replaceState(null, '', location.pathname + state()); };
+  const url = () => { const f = $('.cmp-e a', cmp); if (f) { f.href = R + 'compare/' + state(); history.replaceState({ ...history.state, cmp: { mode: st.mode, ser: st.ser, pick: st.pick, diff: st.diff } }, ''); } else history.replaceState(null, '', location.pathname + state()); };
   cmp.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset; let key;
     if (d.mode) st.mode = d.mode, key = `[data-mode=${d.mode}]`;
@@ -313,7 +320,7 @@ const tabs = $('[data-tabs]');
 if (tabs) {
   const l = $$('[role=tab]', tabs), go = (id, focus) => l.forEach(b => { const on = b.id === 't-' + id; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; document.getElementById(b.getAttribute('aria-controls')).hidden = !on; if (on && focus) b.focus(); });
   const put = id => history.replaceState(null, '', location.pathname + location.search + (id === 'active' ? '' : '#' + id));
-  l.forEach((b, i) => { b.onclick = () => { go(b.id.slice(2)); put(b.id.slice(2)); }; b.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); go(l.at(e.key === 'Home' ? 0 : -1).id.slice(2), true); } if (d) go(l[(i + d + l.length) % l.length].id.slice(2), true); }; });
+  l.forEach((b, i) => { b.onclick = () => { go(b.id.slice(2)); put(b.id.slice(2)); }; b.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); const id = l.at(e.key === 'Home' ? 0 : -1).id.slice(2); go(id, true); put(id); } if (d) { const id = l[(i + d + l.length) % l.length].id.slice(2); go(id, true); put(id); } }; });
   const hash = () => { const h = location.hash.slice(1); if (h === 'support' || h === 'archive') { go(h); $('#dtm').scrollIntoView(); } }; hash(); addEventListener('hashchange', hash);
 }
 const fl = $('[data-filter]');
@@ -322,20 +329,20 @@ if (fl) fl.addEventListener('click', e => { const b = e.target.closest('button')
 const need = $('#need');
 if (need) {
   const c = $$('#active .mc'), q0 = new URLSearchParams(location.search).get('need'), act = () => $$('[aria-pressed=true]', need).map(x => x.dataset.n);
-  const upd = () => {
+  const upd = now => {
     const w = act(), ok = c.filter(m => w.every(n => m.dataset.n.split(',').includes(n)));
     c.forEach(m => { (m.closest('.mcw') || m).hidden = !ok.includes(m); });
     $$('#active .fam').forEach(f => { f.hidden = !$$('.mc', f).some(m => ok.includes(m)); });
     // номера чипов: 6 = IP67, 7 = LATAM. В таблице это часто исполнение по заказу
     const opt = w.some(n => n === '6' || n === '7') && ok.length ? '. ' + u('IP67 и LATAM у части моделей делаем по заказу') : '';
-    $('[role=status]', need).textContent = !w.length ? '' : ok.length ? `${u('Подходит моделей')}: ${ok.length}${opt}` : u('Таких моделей нет, снимите одно из условий');
+    $('[role=status]', need).textContent = !w.length ? (now ? `${u('Подходит моделей')}: ${c.length}` : '') : ok.length ? `${u('Подходит моделей')}: ${ok.length}${opt}` : u('Таких моделей нет, снимите одно из условий');
     const a = $('a', need); a.hidden = !w.length || ok.length < 2; a.href = `${R}compare/?m=${ok.slice(0, 6).map(m => m.dataset.id).join(',')}`; $('[data-reset]', need).hidden = !w.length;
   };
   if (q0) $$('[data-n]', need).forEach(b => b.setAttribute('aria-pressed', q0.split(',').includes(b.dataset.n)));
   need.addEventListener('click', e => {
     const b = e.target.closest('[data-n]'), r = e.target.closest('[data-reset]'); if (!b && !r) return;
     if (r) { $$('[data-n]', need).forEach(x => x.setAttribute('aria-pressed', false)); $('[data-n]', need).focus(); } else b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
-    upd(); const w = act(); history.replaceState(null, '', location.pathname + (w.length ? '?need=' + w.join(',') : '') + location.hash);
+    upd(1); const w = act(); history.replaceState(null, '', location.pathname + (w.length ? '?need=' + w.join(',') : '') + location.hash);
   });
   upd();
 }
@@ -360,14 +367,14 @@ if (map) {
     const fly = to => { cancelAnimationFrame(raf); const fr = vb.slice(), t0 = performance.now(), dur = calm.matches ? 1 : 500; const f = t => { const e = Math.min(1, Math.max(0, (t - t0) / dur)), z = 1 - (1 - e) ** 3; vb = fr.map((v, i) => v + (to[i] - v) * z); svg.setAttribute('viewBox', vb.join(' ')); size(); if (e < 1) raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); };
     const fit = () => { if (!reg) return HOME; const l = P.filter(p => p.r === reg).map(p => p.q), xs = l.map(p => p[0]), ys = l.map(p => p[1]), pad = 16, x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad; return [x0, y0, Math.max(...xs) + pad - x0, Math.max(...ys) + pad - y0]; };
     const btns = $$('[data-i]', $('#cities'));
-    const pick = (i, scroll, user = true) => { on = i; pts.forEach((c, j) => c.classList.toggle('on', j === i)); btns.forEach(b => { const y = +b.dataset.i === i; b.classList.toggle('on', y); b.setAttribute('aria-pressed', y); if (y && scroll) { const l = $('#cities'); l.scrollTop += b.getBoundingClientRect().top - l.getBoundingClientRect().top - 60; } }); $('.go', map)?.remove(); if (user) { const a = document.createElement('a'); a.className = 'btn sm go'; a.href = `${R}partners/?city=${encodeURIComponent(P[i].c)}#install`; a.textContent = map.dataset.cta; btns[i === +btns[i]?.dataset.i ? i : btns.findIndex(b => +b.dataset.i === i)].after(a); } tip.innerHTML = `<b>${esc(P[i].c)}</b>${esc(P[i].d)}`; size(); };
+    const pick = (i, scroll, user = true) => { on = i; pts.forEach((c, j) => c.classList.toggle('on', j === i)); btns.forEach(b => { const y = +b.dataset.i === i; b.classList.toggle('on', y); b.setAttribute('aria-pressed', y); if (y && scroll) { const l = $('#cities'); l.scrollTop += b.getBoundingClientRect().top - l.getBoundingClientRect().top - 60; } }); $('.go', map)?.remove(); if (user) { const a = document.createElement('a'); a.className = 'btn sm go'; a.href = `${R}partners/?city=${encodeURIComponent(P[i].c)}#install`; a.textContent = map.dataset.cta; btns[i === +btns[i]?.dataset.i ? i : btns.findIndex(b => +b.dataset.i === i)].after(a); } if (user) { const l = $('#cities'), d = $('.go', map).getBoundingClientRect().bottom + 12 - l.getBoundingClientRect().bottom; if (d > 0) l.scrollTop += d; } tip.innerHTML = `<b>${esc(P[i].c)}</b>${esc(P[i].d)}`; size(); };
     const filter = () => { const q = norm($('#city-q').value); let n = 0; btns.forEach(b => { const p = P[+b.dataset.i], ok = (!reg || p.r === reg) && (!q || norm(p.k + p.c + p.n).includes(q)); b.hidden = !ok; pts[+b.dataset.i].classList.toggle('off', !ok); n += ok; }); $$('[data-c]').forEach(c => { c.hidden = !$('button:not([hidden])', c); }); $('.empty', map).hidden = !!n; if (on >= 0 && pts[on].classList.contains('off')) { on = -1; place(); } };
     btns.forEach(b => b.addEventListener('click', () => pick(+b.dataset.i)));
     svg.addEventListener('click', e => { let best = 24, hit = -1; pts.forEach((c, i) => { if (c.classList.contains('off')) return; const b = c.getBoundingClientRect(), d = Math.hypot(b.x + b.width / 2 - e.clientX, b.y + b.height / 2 - e.clientY); if (d < best) { best = d; hit = i; } }); if (hit >= 0) pick(hit, true); });
     $$('[data-reg]', map).forEach(b => b.addEventListener('click', () => { press($$('[data-reg]', map), b); reg = b.dataset.reg; filter(); fly(fit()); }));
     let ctm; $('#city-q').addEventListener('input', e => { if (reg && e.target.value.trim()) { reg = ''; press($$('[data-reg]', map), $('[data-reg=""]', map)); fly(HOME); } filter(); clearTimeout(ctm); ctm = setTimeout(() => { const l = btns.filter(b => !b.hidden); $('#city-s').textContent = `${u('Найдено')}: ${l.length}`; if (l.length === 1 && norm(e.target.value).length > 2) pick(+l[0].dataset.i, false); }, 400); });
     svg.setAttribute('viewBox', vb.join(' ')); const mapRo = new ResizeObserver(size); mapRo.observe(svg);
-    const c = new URLSearchParams(location.search).get('city'), i = P.findIndex(p => p.k === c); if (i >= 0) { $(`[data-reg="${P[i].r}"]`, map).click(); pick(i, true); } else pick(0, false, false);
+    const c = new URLSearchParams(location.search).get('city'), i = P.findIndex(p => p.id === c); if (i >= 0) { $(`[data-reg="${P[i].r}"]`, map).click(); pick(i, true); } else pick(0, false, false);
   }
 }
 
@@ -375,7 +382,7 @@ if (map) {
 const bar = $('#bar');
 if (bar) {
   const els = [$('.pd-t .acts'), $('.end'), $('.ftr')].filter(Boolean), vis = e => { const r = e.getBoundingClientRect(); return r.bottom > 60 && r.top < innerHeight; };
-  let tick = 0; const upd = () => { tick = 0; bar.hidden = scrollY < 300 || els.some(vis); };
+  let tick = 0; const upd = () => { tick = 0; bar.hidden = !bar.contains(document.activeElement) && (scrollY < 300 || els.some(vis)); };
   addEventListener('scroll', () => { tick ||= requestAnimationFrame(upd); }, { passive: true }); upd();
 }
 
@@ -408,16 +415,18 @@ if (k2) {
     });
     const c = q('.k2-c', pane)[0], wire = on.some(i => i.dataset.w === 'w');
     if (box.length) c.textContent = C[!on.length ? 3 : wire ? pane.dataset.n === 'DTM SC' ? 0 : 1 : 2];
-    const go = q('[data-go]', pane)[0];
+    q('[data-jam]', pane).forEach(e => { e.hidden = !on.some(i => i.value === 'jam'); }); const go = q('[data-go]', pane)[0];
     go.href = go.getAttribute('href').replace(/[?#].*/, '') + '?m=' + encodeURIComponent([pane.dataset.n, ...on.map(i => i.dataset.n)].join(', ')) + '#contacts';
   };
   const show = (v, f) => {
     tabs.forEach(t => { const s = t.dataset.v === v; t.setAttribute('aria-selected', s); t.tabIndex = s ? 0 : -1; if (s && f) t.focus(); });
     q('.k2-p,.k2-k').forEach(e => { e.hidden = e.dataset.v !== v; });
+    history.replaceState({ ...history.state, k2: v }, '');
   };
+  if (tabs.some(t => t.dataset.v === history.state?.k2)) show(history.state.k2);
   tabs.forEach((t, i) => {
     t.addEventListener('click', () => show(t.dataset.v));
-    t.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); show(tabs[(i + d + tabs.length) % tabs.length].dataset.v, 1); } });
+    t.addEventListener('keydown', e => { if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); show(tabs.at(e.key === 'Home' ? 0 : -1).dataset.v, 1); } const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); show(tabs[(i + d + tabs.length) % tabs.length].dataset.v, 1); } });
   });
   q('.k2-k').forEach(p => { p.addEventListener('change', () => upd(p.dataset.v)); upd(p.dataset.v); });
   q('.pl2[data-t]').forEach(b => {
@@ -444,7 +453,7 @@ if (kb) {
     $('#kb-go').href = `${kb.dataset.href}?m=${encodeURIComponent(names.join(', '))}&q=${Math.max(1, Math.floor(+$('#kb-q').value) || 1)}#contacts`;
   };
   // высота карточки постоянная: выбор датчиков не двигает страницу
-  const fix = () => { const r = $('.kb-r', kb), sh = $$('[data-k]', kb), h = sh.map(e => e.hidden); r.style.minHeight = ''; if (innerWidth > 900) { sh.forEach(e => { e.hidden = false; }); r.style.minHeight = r.offsetHeight + 'px'; sh.forEach((e, i) => { e.hidden = h[i]; }); } };
-  kb.addEventListener('change', upd); $('#kb-q').addEventListener('input', upd); upd(); addEventListener('pageshow', upd); fix(); document.fonts?.ready.then(fix); let kw = innerWidth; addEventListener('resize', () => { if (innerWidth !== kw) { kw = innerWidth; fix(); } });
+  const fix = () => { const r = $('.kb-r', kb), sh = $$('[data-k]', kb), h = sh.map(e => e.hidden); r.style.minHeight = ''; if (innerWidth > 900) { sh.forEach(e => { e.hidden = false; }); r.style.minHeight = r.offsetHeight + 'px'; sh.forEach((e, i) => { e.hidden = h[i]; }); kb.style.minHeight = r.style.minHeight; r.style.minHeight = ''; } else kb.style.minHeight = ''; };
+  kb.addEventListener('change', upd); $('#kb-q').addEventListener('input', upd); $('#kb-q').addEventListener('change', e => { e.target.value = Math.max(1, Math.floor(+e.target.value) || 1); }); upd(); addEventListener('pageshow', upd); fix(); document.fonts?.ready.then(fix); let kw = innerWidth; addEventListener('resize', () => { if (innerWidth !== kw) { kw = innerWidth; fix(); } });
 }
 })();
