@@ -387,7 +387,8 @@ export const UI = [
 ["Всё для мониторинга транспорта в одном месте", "Everything for vehicle tracking in one place", "Todo para el monitoreo de vehículos en un solo lugar", "Көлік мониторингіне қажеттінің бәрі бір жерде"],
 ["Всё для мониторинга в одном месте", "Everything for tracking in one place", "Todo para el monitoreo en un solo lugar", "Мониторингке қажеттінің бәрі бір жерде"],
 ["Подробнее об экосистеме", "More about the ecosystem", "Más sobre el ecosistema", "Экожүйе туралы толығырақ"],
-["Возьмите трекер и нужные датчики, настройте их в DuoTEC HUB и смотрите парк в DuoTEC Monitor. Уже работаете в Wialon, ГЛОНАССSoft или 1С? Наше оборудование подключается и к ним.", "Take a tracker and the sensors you need, set them up in DuoTEC HUB and watch your fleet in DuoTEC Monitor. Already on Wialon, GLONASSSoft or 1C? Our hardware connects to them too.", "Elija un rastreador y los sensores que necesite, configúrelos en DuoTEC HUB y vea su flota en DuoTEC Monitor. ¿Ya usa Wialon, GLONASSSoft o 1C? Nuestros equipos también se conectan a ellos.", "Трекер мен қажетті датчиктерді алыңыз, оларды DuoTEC HUB-та баптап, паркті DuoTEC Monitor-да қараңыз. Wialon, ГЛОНАССSoft немесе 1С-те жұмыс істейсіз бе? Жабдығымыз оларға да қосылады."],
+["Возьмите трекер и нужные датчики, настройте их в DuoTEC HUB и контролируйте парк в DuoTEC Monitor.", "Take a tracker and the sensors you need, set them up in DuoTEC HUB and keep control of your fleet in DuoTEC Monitor.", "Elija un rastreador y los sensores que necesite, configúrelos en DuoTEC HUB y controle su flota en DuoTEC Monitor.", "Трекер мен қажетті датчиктерді алып, оларды DuoTEC HUB-та баптаңыз және паркті DuoTEC Monitor-да бақылаңыз."],
+["Уже работаете в другой системе? Открытые протоколы из коробки обеспечивают интеграцию с Wialon, Gelios, Fort Monitor, СКАУТ, Navixy, Traccar, 1С или вашим собственным сервером.", "Already using another system? Open protocols provide out-of-the-box integration with Wialon, Gelios, Fort Monitor, SCOUT, Navixy, Traccar, 1C or your own server.", "¿Ya trabaja con otro sistema? Los protocolos abiertos permiten de serie la integración con Wialon, Gelios, Fort Monitor, SCOUT, Navixy, Traccar, 1C o su propio servidor.", "Басқа жүйеде жұмыс істейсіз бе? Ашық протоколдар Wialon, Gelios, Fort Monitor, СКАУТ, Navixy, Traccar, 1С немесе өз серверіңізбен дайын интеграцияны қамтамасыз етеді."],
 ["Собрать комплект", "Build a kit", "Armar un kit", "Жинақ құрастыру"],
 ["Собрать свой комплект", "Build your own kit", "Armar su propio kit", "Өз жинағыңызды құрастыру"],
 ["У меня своя система", "I have my own system", "Ya tengo mi sistema", "Менің өз жүйем бар"],
@@ -577,6 +578,7 @@ export const UI = [
 ["DuoTEC Monitor или ваша система", "DuoTEC Monitor or your own system", "DuoTEC Monitor o su propio sistema", "DuoTEC Monitor немесе өз жүйеңіз"],
 ["Управляющие выходы", "Control outputs", "Salidas de control", "Басқару шығыстары"],
 ["Посмотреть, что внутри", "See what is inside", "Ver qué hay dentro", "Ішін көру"],
+['СКАУТ', 'SCOUT', 'SCOUT', 'СКАУТ'],
 ];
 
 export const VAL = [
