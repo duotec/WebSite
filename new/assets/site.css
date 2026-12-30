@@ -208,7 +208,7 @@ dialog.ask{width:min(640px,100% - 24px);max-height:92vh;margin:auto;padding:24px
 @media(max-width:620px){.hdr .tools{padding-left:0}.hdr .tools::before{display:none}}
 @media(min-width:1340px){#nav .drop{top:calc(100% + 12px)}#nav .drop::before{content:"";position:absolute;inset:-14px 0 auto;height:14px}}
 @media(max-width:620px){.chain .pre{display:none}.chain ol{width:100%;justify-content:space-between}.chain li:not(:last-child){flex:1}.chain li:not(:last-child)::after{flex:1;width:auto;min-width:10px}.spc h3 small{font-size:16px}}
-@media(min-width:1340px){#nav .drop:not(.mega){min-width:350px}}
+@media(min-width:1340px){#nav .drop:not(.mega){min-width:300px}}
 .pd-t .acts .txt{flex:0 0 100%;justify-content:start;min-height:44px;margin-block:-4px}.pd-t .acts .txt+.txt{margin-top:-12px}
 
 /* что внутри */
