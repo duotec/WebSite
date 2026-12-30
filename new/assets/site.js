@@ -33,7 +33,8 @@ const T = u('Терминалы'), idx = [
 ].map(x => { const a = `${x.b} ${x.s} ${x.k}`; return { ...x, t: norm(x.b), k: norm(a), ws: a.toLowerCase().normalize('NFD').replace(/[\u0300-\u0305\u0307-\u036f]/g, '').normalize('NFC').split(/[^\p{L}\p{N}]+/u) }; });
 // как пишут на слух: вифи, егтс, рс-485
 // короткое слово ищем только с начала слова: CAN не должен находиться в «alcance»
-const has = (x, y) => y.length < 4 ? x.ws.some(z => z.startsWith(y)) : x.k.includes(y);
+const pre = (z, y) => z.startsWith(y) && !(y === 'can' && z.startsWith('cantid'));
+const has = (x, y) => y.length < 4 ? x.ws.some(z => pre(z, y)) : x.k.includes(y);
 const STOP = new Set('с и для на в к из по with for and the of con de para y el la en'.split(' '));
 const AL = [['вифи', 'wifi'], ['вайфай', 'wifi'], ['блютуз', 'bluetooth'], ['блютус', 'bluetooth'], ['егтс', 'egts'], ['виалон', 'wialon'], ['рс485', 'rs485'], ['рс232', 'rs232'], ['канфд', 'canfd'], ['лте', 'lte'], ['юсб', 'usb']];
 // ДТМ Б2 -> DTM B2, раскладка, опечатка в одну букву
@@ -62,7 +63,7 @@ function find() {
   sel = -1; const raw = $('#sq').value.trim(), box = $('.sd-r', dlg), say = $('[role=status]', dlg); $('#sq').removeAttribute('aria-activedescendant');
   const pop = `<h3>${u('Частые запросы')}</h3><div class="chips">${['DTM MF', 'CAN FD', 'RS-485', 'BLE 5.0', '200 В', 'IP67', 'Wi-Fi', D.places[0].c].map(q => `<button type="button" data-q="${q}">${q}</button>`).join('')}</div>`;
   if (!raw) { $('#sq').setAttribute('aria-expanded', false); box.removeAttribute('role'); say.textContent = ''; box.innerHTML = pop; return; }
-  const look = q => { const full = AL.reduce((s, [a, b]) => s.replace(a, b), norm(q)), w = q.split(/\s+/).filter(x => !STOP.has(x.toLowerCase())).map(norm).filter(Boolean); let h = idx.filter(x => full.length < 4 ? x.ws.some(y => y.startsWith(full)) || x.t.startsWith(full) : x.k.includes(full)); if (!h.length && w.length > 1) h = idx.filter(x => w.every(y => has(x, y))); return h.sort((a, b) => (b.t.startsWith(full) - a.t.startsWith(full)) || (b.t.includes(full) - a.t.includes(full)) || a.w - b.w); };
+  const look = q => { const full = AL.reduce((s, [a, b]) => s.replace(a, b), norm(q)).replace(/^кан$/, 'can'), w = q.split(/\s+/).filter(x => !STOP.has(x.toLowerCase())).map(norm).filter(Boolean); let h = idx.filter(x => full.length < 4 ? x.ws.some(y => pre(y, full)) || x.t.startsWith(full) : x.k.includes(full)); if (!h.length && w.length > 1) h = idx.filter(x => w.every(y => has(x, y))); return h.sort((a, b) => (b.t.startsWith(full) - a.t.startsWith(full)) || (b.t.includes(full) - a.t.includes(full)) || a.w - b.w); };
   const nm = model(norm(raw)); let guess = false, hit = look(raw); if (!hit.length) { const w = raw.split(/\s+/).filter(x => x.length > 2 && !STOP.has(x.toLowerCase())).map(y => norm(y.length > 6 ? y.slice(0, -1) : y)), sc = x => w.filter(y => has(x, y)).length; if (w.length) { hit = idx.filter(sc).sort((a, b) => sc(b) - sc(a) || a.w - b.w); const top = hit.length ? sc(hit[0]) : 0; hit = hit.filter(x => sc(x) === top); guess = !!hit.length; } }
   if (nm !== norm(raw)) { const m = idx.filter(x => /catalog\//.test(x.h) && x.t.includes(nm) && nm.length > 1); hit = [...m, ...hit.filter(x => !m.includes(x))]; }
   if (!hit.length) { hit = look(swap(raw)); guess = !!hit.length; }
@@ -72,6 +73,10 @@ function find() {
   else { box.removeAttribute('role'); box.innerHTML = `<p class="empty">${u('Ничего не найдено. Проверьте написание или спросите инженера:')} <a href="tel:${D.tel.replace(/[^+\d]/g, '')}">${D.tel}</a>, <a href="mailto:${D.mail}">${D.mail}</a></p>${pop}`; }
 }
 $$('[data-search]').forEach(b => b.addEventListener('click', () => openSearch()));
+
+/* печать раскрывает свёрнутые параметры */
+addEventListener('beforeprint', () => $$('details:not([open])').forEach(d => { d.open = true; d.dataset.pr = 1; }));
+addEventListener('afterprint', () => $$('details[data-pr]').forEach(d => { d.open = false; delete d.dataset.pr; }));
 
 /* формы: на сервер, если он указан в data/config.json, иначе письмом */
 // окно заявки открывается со всех кнопок запроса; без скрипта ссылка ведёт к форме контактов
@@ -87,7 +92,7 @@ const ask = $('#ask'); if (ask) {
   ask.addEventListener('pointerdown', e => { down = e.target; }); ask.addEventListener('click', e => { if (e.target === ask && down === ask) ask.close(); });
 }
 $$('[data-topic]:not(form)').forEach(a => a.addEventListener('click', () => { const m = $('#rd-m'); if (m && !m.value) m.value = `${a.dataset.topic}: `; }));
-const want = new URLSearchParams(location.search).get('m'); if (want && $('#cf-m')) $('#cf-m').value = `${u('Интересует')}: ${want}`;
+const want = new URLSearchParams(location.search).get('m'); const qty = new URLSearchParams(location.search).get('q'); if (want && $('#cf-m')) $('#cf-m').value = `${u('Интересует')}: ${want}${/^\d{1,6}$/.test(qty) ? ` × ${qty}` : ''}`;
 const ct = new URLSearchParams(location.search).get('city'); if (ct && $('#inf-g')) $('#inf-g').value = ct;
 $$('form.form').forEach(f => {
   f.noValidate = true;
@@ -238,7 +243,7 @@ if (F) {
     if (ev === 'drain' && k > 3) { alarm('fuel', true); if (k > 7) say(LG[14], `· ${LG[15]}. ${LG[11]}`); }
     if (ev && k > 15) end();
   };
-  const pb = $('#live-btn', F), setP = p => { paused = p; $('.f1-l', F).classList.toggle('paused', p); pb.setAttribute('aria-label', p ? pb.dataset.r : pb.dataset.p); };
+  const pb = $('#live-btn', F), setP = p => { paused = p; $('.f1-l', F).classList.toggle('paused', p); pb.setAttribute('aria-label', p ? pb.dataset.r : pb.dataset.p); mark(); };
   pb.addEventListener('click', () => setP(!paused));
   btns.forEach(b => b.addEventListener('click', () => start(b.dataset.e))); mark();
   for (let i = 0; i < N; i++) put(next()); draw(); setP(calm.matches);
@@ -289,7 +294,7 @@ if (cmp) {
     fitT();
     const mb = $('.more', cmp); if (mb) mb.hidden = !st.shut.size;
   }
-  const state = () => { const p = [st.mode === 'custom' && 'm=' + st.pick.join(','), st.mode === 'models' && 'mode=models&s=' + st.ser, st.diff && 'diff=1'].filter(Boolean); return p.length ? '?' + p.join('&') : ''; };
+  const state = () => { const p = [st.mode === 'custom' && st.pick.length && 'm=' + st.pick.join(','), st.mode === 'models' && 'mode=models&s=' + st.ser, st.diff && 'diff=1'].filter(Boolean); return p.length ? '?' + p.join('&') : ''; };
   const url = () => { const f = $('.cmp-e a', cmp); if (f) { f.href = R + 'compare/' + state(); history.replaceState({ ...history.state, cmp: { mode: st.mode, ser: st.ser, pick: st.pick, diff: st.diff } }, ''); } else history.replaceState(null, '', location.pathname + state()); };
   cmp.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset; let key;

@@ -18,10 +18,10 @@
  "ecosystem/": "виалон егтс сервер своя система совместимость integration integración",
  "development/": "разработка на заказ прошивка custom oem a medida",
  "can": "марка машины scania скания камаз volvo вольво man daf mercedes мерседес газ газель маз урал renault iveco ивеко john deere трактор",
- "dtm-sa": " блокировка двигателя реле глушение двигателя engine cut immobiliser bloqueo de motor",
- "dtm-sb": " блокировка двигателя реле глушение двигателя engine cut immobiliser bloqueo de motor",
- "dtm-sc": " блокировка двигателя реле глушение двигателя engine cut immobiliser bloqueo de motor замена старых моделей",
- "dtm-mb": " блокировка двигателя реле глушение двигателя engine cut immobiliser bloqueo de motor",
- "dtm-mc": " блокировка двигателя реле глушение двигателя engine cut immobiliser bloqueo de motor замена старых моделей",
- "dtm-mf": " блокировка двигателя реле глушение двигателя engine cut immobiliser bloqueo de motor"
+ "dtm-sa": " блокировка двигателя реле заглушить двигатель engine cut immobiliser bloqueo de motor",
+ "dtm-sb": " блокировка двигателя реле заглушить двигатель engine cut immobiliser bloqueo de motor",
+ "dtm-sc": " блокировка двигателя реле заглушить двигатель engine cut immobiliser bloqueo de motor замена старых моделей",
+ "dtm-mb": " блокировка двигателя реле заглушить двигатель engine cut immobiliser bloqueo de motor",
+ "dtm-mc": " блокировка двигателя реле заглушить двигатель engine cut immobiliser bloqueo de motor замена старых моделей",
+ "dtm-mf": " блокировка двигателя реле заглушить двигатель engine cut immobiliser bloqueo de motor"
 }
