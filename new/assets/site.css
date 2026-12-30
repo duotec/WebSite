@@ -232,3 +232,4 @@ dialog.ask{width:min(640px,100% - 24px);max-height:92vh;margin:auto;padding:24px
 .hero-t .lead b{display:block;color:var(--ink);font-weight:600;margin-bottom:8px}.in-s{scroll-margin-top:84px}
 .hero-t .lead{text-wrap:pretty}
 @media(max-width:420px){.keys dd{font-size:16px}}
+.fan ul{gap:8px}.fan li{padding:8px 16px;font-size:16px}.fan ul::before{top:21px;bottom:21px}
