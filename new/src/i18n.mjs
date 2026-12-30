@@ -18,7 +18,7 @@ export const UI = [
 ['Сняты с производства', 'Discontinued', 'Descatalogados', 'Өндірістен алынған'],
 ['Что нужно от терминала', 'What the terminal must have', 'Qué debe tener el terminal', 'Терминалда не болуы керек'],
 ['Сравнить подходящие', 'Compare matches', 'Comparar los que encajan', 'Сәйкестерін салыстыру'],
-['Эти серии выводим из производства, но поддерживаем. Для новых проектов берите замену из серий S, M и X-Line.', 'We are phasing these series out but still support them. For new projects choose a replacement from the S, M or X-Line series.', 'Retiramos estas series por etapas, pero seguimos dándoles soporte. Para proyectos nuevos elija un reemplazo de las series S, M o X-Line.', 'Бұл серияларды өндірістен шығарамыз, бірақ қолдаймыз. Жаңа жобаларға S, M және X-Line серияларынан алмастыру таңдаңыз.'],
+['Эти серии выводим из производства, но поддерживаем. Для новых проектов берите замену из серий S, M и X.', 'We are phasing these series out but still support them. For new projects choose a replacement from the S, M or X series.', 'Retiramos estas series por etapas, pero seguimos dándoles soporte. Para proyectos nuevos elija un reemplazo de las series S, M o X.', 'Бұл серияларды өндірістен шығарамыз, бірақ қолдаймыз. Жаңа жобаларға S, M және X серияларынан алмастыру таңдаңыз.'],
 ['Серия на поддержке', 'Series still supported', 'Serie con soporte', 'Серия қолдауда'],
 ['Запросить счёт', 'Request an invoice', 'Solicitar factura', 'Шот сұрау'],
 ['штук, минимальная серия', 'units, minimum series batch', 'unidades, serie mínima', 'дана, ең аз серия'],
@@ -169,7 +169,7 @@ export const UI = [
 ['ООО «ДУОТЭК»', 'DUOTEC LLC', 'DUOTEC LLC', '«ДУОТЭК» ЖШҚ'],
 ['Производитель может изменять характеристики без предварительного уведомления.', 'The manufacturer may change specifications without prior notice.', 'El fabricante puede modificar las características sin previo aviso.', 'Өндіруші сипаттамаларды алдын ала ескертусіз өзгерте алады.'],
 ['Каталог: терминалы DTM и модули DTA', 'Catalogue: DTM terminals and DTA modules', 'Catálogo: terminales DTM y módulos DTA', 'Каталог: DTM терминалдары мен DTA модульдері'],
-['Терминалы DTM M, S и X-Line, серии на поддержке и в архиве, модули расширения DTA и матрица совместимости.', 'DTM M, S and X-Line terminals, supported and archived series, DTA expansion modules and the compatibility matrix.', 'Terminales DTM M, S y X-Line, series con soporte y archivadas, módulos DTA y matriz de compatibilidad.', 'DTM M, S және X-Line терминалдары, қолдаудағы және мұрағаттағы сериялар, DTA модульдері және үйлесімділік матрицасы.'],
+['Терминалы DTM M, S и X, серии на поддержке и в архиве, модули расширения DTA и матрица совместимости.', 'DTM M, S and X terminals, supported and archived series, DTA expansion modules and the compatibility matrix.', 'Terminales DTM M, S y X, series con soporte y archivadas, módulos DTA y matriz de compatibilidad.', 'DTM M, S және X терминалдары, қолдаудағы және мұрағаттағы сериялар, DTA модульдері және үйлесімділік матрицасы.'],
 ['Разделы страницы', 'Page sections', 'Secciones de la página', 'Бет бөлімдері'],
 ['Актуальные линейки', 'Current ranges', 'Gamas actuales', 'Өзекті желілер'], ['Поддержка', 'Supported', 'Con soporte', 'Қолдауда'], 
 
@@ -329,7 +329,7 @@ export const UI = [
 ["Способ подключения и версию HUB", "Connection method and HUB version", "Forma de conexión y versión de HUB", "Қосылу тәсілі және HUB нұсқасы"],
 ["Время ошибки и файл журнала", "Time of the error and the log file", "Hora del error y archivo de registro", "Қате уақыты және журнал файлы"],
 ["Терминал DTM SC", "DTM SC terminal", "Terminal DTM SC", "DTM SC терминалы"],
-["Корпус маяка DTM X-Line", "DTM X-Line beacon case", "Carcasa de la baliza DTM X-Line", "DTM X-Line маягының корпусы"],
+["Корпус маяка DTM X Series", "DTM X Series beacon case", "Carcasa de la baliza DTM X Series", "DTM X Series маягының корпусы"],
 ["Вид сверху", "Top view", "Vista superior", "Үстінен көрініс"],
 ["Магнитное крепление", "Magnetic mount", "Fijación magnética", "Магнитті бекіткіш"],
 ["3D-визуализация корпуса.", "3D rendering of the case.", "Representación 3D de la carcasa.", "Корпустың 3D-визуализациясы."],
@@ -539,6 +539,9 @@ export const UI = [
 ["Для интеграторов: проверьте терминал и датчики на своём объекте.", "For integrators: try the terminal and sensors on your own site.", "Para integradores: pruebe el terminal y los sensores en su propio sitio.", "Интеграторларға: терминал мен датчиктерді өз нысаныңызда тексеріңіз."],
 ["Специальные условия перехода с 2G на DTM S.", "Special terms for moving from 2G to DTM S.", "Condiciones especiales para pasar de 2G a DTM S.", "2G-ден DTM S-ке көшудің арнайы шарттары."],
 ["Замените 2G-терминалы на DTM SB или SC.", "Replace 2G terminals with DTM SB or SC.", "Sustituya los terminales 2G por DTM SB o SC.", "2G терминалдарын DTM SB немесе SC-ге ауыстырыңыз."],
+["База автомобилей CAN (can.duotec.ru)", "CAN vehicle database (can.duotec.ru)", "Base de vehículos CAN (can.duotec.ru)", "CAN автомобильдер базасы (can.duotec.ru)"],
+["Поддерживаемые марки авто, параметры CAN / CAN FD и схемы подключения", "Supported vehicle makes, CAN / CAN FD parameters and wiring diagrams", "Marcas compatibles, parámetros CAN / CAN FD y esquemas de conexión", "Қолдау көрсетілетін көлік маркалары, CAN / CAN FD параметрлері және қосу схемалары"],
+["Проверить поддержку авто в базе CAN", "Check your vehicle in CAN database", "Consultar el vehículo en la base CAN", "CAN базасынан көлікті тексеру"],
 ];
 
 export const VAL = [
