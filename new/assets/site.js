@@ -25,7 +25,7 @@ $('.hdr').addEventListener('focusout', e => { if (e.relatedTarget && !e.relatedT
 /* поиск */
 const norm = s => s.toLowerCase().replace(/ё/g, 'е').replace(/[\s\u00a0\u2060-]+/g, '');
 const T = u('Терминалы'), idx = [
-  ...D.models.map(m => ({ g: 'Терминалы', h: `${R}catalog/${m.id}/`, b: m.n, s: m.v[1] + (m.st === 'active' ? '' : ' · ' + m.v[0]), k: m.v.join(' ') + ' ' + (m.ru || ''), w: m.st === 'active' ? 0 : 1 })),
+  ...D.models.map(m => ({ g: 'Терминалы', h: `${R}catalog/${m.id}/`, b: m.n, s: m.v[1] + (m.st === 'active' ? '' : ' · ' + m.v[0]), k: m.v.join(' ') + ' ' + (m.ru || '') + (m.s === 'X' && m.st === 'active' ? ' x-line' : ''), w: m.st === 'active' ? 0 : 1 })),
   ...D.modules.map(m => ({ g: 'Модули', h: `${R}catalog/${m.id}/`, b: m.n, s: m.d, k: m.k + (/dut/.test(m.id) ? ' топливо fuel' : ''), w: 0 })),
   ...D.places.map(p => ({ g: 'Города', h: `${R}coverage/?city=${encodeURIComponent(p.k)}`, b: p.c, s: `${p.n} · ${p.d}`, k: p.k + (/Алматы/.test(p.k) ? ' алма-ата' : ''), w: 0 })),
   ...D.docs.map(p => ({ g: 'Документация (Docs)', h: p[0], b: p[1], s: p[2], k: p[3], w: 0 })),
@@ -92,12 +92,12 @@ if (lv) {
 /* сравнение */
 const cmp = $('#cmp');
 if (cmp) {
-  const q = new URLSearchParams(location.search).get('m'), M = D.models, by = Object.fromEntries(M.map(m => [m.id, m]));
+  const q = new URLSearchParams(location.search).get('m'), M = D.models, by = Object.fromEntries(M.map(m => [m.id, m])); by['dtm-x-line'] = by['dtm-x-series'];
   const st = { mode: 'series', ser: 'M', pick: ['dtm-mb', 'dtm-mc', 'dtm-sc'], diff: new URLSearchParams(location.search).has('diff'), shut: new Set() };
   if ('short' in cmp.dataset) [...new Set(D.rows.map(r => r[0]))].slice(2).forEach(g => st.shut.add(g));
   $('#diff').checked = st.diff;
   if (q) { const p = q.split(',').filter(x => by[x]).slice(0, 6); if (p.length) { st.pick = p; st.mode = 'custom'; } }
-  const names = { M: 'M Series', S: 'S Series', X: 'X-Line' };
+  const names = { M: 'M Series', S: 'S Series', X: 'X Series' };
   const cols = () => st.mode === 'series' ? ['M', 'S', 'X'].map(s => ({ n: 'DTM ' + names[s], g: M.filter(m => m.s === s && m.st === 'active') })) : (st.mode === 'models' ? M.filter(m => m.s === st.ser && m.st === 'active') : st.pick.map(i => by[i])).map(m => ({ n: m.n, g: [m] }));
   const cell = (c, i) => { const o = new Map(); c.g.forEach(m => o.set(m.v[i], [...(o.get(m.v[i]) || []), m.n.replace('DTM ', '')])); return [...o]; };
   const txt = c => c.map(([v, n]) => c.length > 1 ? `${v} (${n.join(', ')})` : v).join('; ');
@@ -236,7 +236,7 @@ if (kb) {
   const show = (sel, f) => $$(sel, kb).forEach(e => { e.hidden = !f(e); });
   const upd = () => {
     const box = $('[name=kb-o]:checked', kb).value === 'box', ts = box ? [] : $$('#kb-t input:checked', kb).map(i => i.value), sys = $('[name=kb-s]:checked', kb), own = sys.value === '0';
-    const d = box ? 'dtm-x-line' : ts.some(x => x === 'can' || x === 'jam') ? 'dtm-sc' : 'dtm-sb';
+    const d = box ? 'dtm-x-series' : ts.some(x => x === 'can' || x === 'jam') ? 'dtm-sc' : 'dtm-sb';
     $('#kb-t').disabled = box;
     show('[data-d]', e => e.dataset.d === d); show('[data-k]', e => ts.includes(e.dataset.k));
     show('[data-none]', e => !ts.length && (e.dataset.none === 'box') === box); show('[data-w]', e => (e.dataset.w === '0') === own);
