@@ -117,7 +117,6 @@ export const UI = [
 ['Свой выбор', 'My selection', 'Mi selección', 'Өз таңдауым'],
 ['Только различия', 'Differences only', 'Solo diferencias', 'Тек айырмашылықтар'],
 ['Таблица сравнения', 'Comparison table', 'Tabla comparativa', 'Салыстыру кестесі'],
-['Для сравнения включите JavaScript. Характеристики есть на странице каждой модели.', 'Turn on JavaScript to compare. Every model page has its full specifications.', 'Active JavaScript para comparar. Cada página de modelo incluye sus características.', 'Салыстыру үшін JavaScript қосыңыз. Сипаттамалар әр модельдің бетінде бар.'],
 ['Разработаем терминал, датчик или прошивку по вашему ТЗ', 'We will develop a terminal, sensor or firmware to your specification', 'Desarrollamos un terminal, sensor o firmware según sus requisitos', 'Сіздің ТТ бойынша терминал, датчик немесе микробағдарлама әзірлейміз'],
 
 ['Анализ ТЗ', 'Specification review', 'Análisis de requisitos', 'ТТ талдау'],
@@ -381,7 +380,6 @@ export const UI = [
 ["Спящий маяк получает команду при следующем выходе на связь.", "A sleeping beacon gets the command at its next connection.", "La baliza dormida recibe el comando en su próxima conexión.", "Ұйықтап тұрған маяк команданы келесі байланыста алады."],
 ["Как всё работает вместе", "How it all works together", "Cómo funciona todo junto", "Бәрі бірге қалай жұмыс істейді"],
 ["От датчика до аналитики — своя разработка и сборка в России.", "From sensor to analytics: designed and assembled in Russia by our own team.", "Del sensor a la analítica: desarrollo y montaje propios en Rusia.", "Датчиктен аналитикаға дейін: өз әзірлеуіміз және Ресейде жинау."],
-["Терминалы DTM, датчики DTA и облачная настройка в единой экосистеме. Работают с DuoTEC Monitor, Wialon, 1С или вашим сервером по открытым протоколам.", "DTM terminals, DTA sensors and cloud setup in one ecosystem. They work with DuoTEC Monitor, Wialon, 1C or your own server over open protocols.", "Terminales DTM, sensores DTA y configuración en la nube en un solo ecosistema. Funcionan con DuoTEC Monitor, Wialon, 1C o su propio servidor mediante protocolos abiertos.", "DTM терминалдары, DTA датчиктері және бұлттық баптау бір экожүйеде. Ашық протоколдар арқылы DuoTEC Monitor, Wialon, 1С немесе өз серверіңізбен жұмыс істейді."],
 ["Всё для мониторинга транспорта в одном месте", "Everything for vehicle tracking in one place", "Todo para el monitoreo de vehículos en un solo lugar", "Көлік мониторингіне қажеттінің бәрі бір жерде"],
 ["Всё для мониторинга в одном месте", "Everything for tracking in one place", "Todo para el monitoreo en un solo lugar", "Мониторингке қажеттінің бәрі бір жерде"],
 ["Подробнее об экосистеме", "More about the ecosystem", "Más sobre el ecosistema", "Экожүйе туралы толығырақ"],
@@ -577,6 +575,18 @@ export const UI = [
 ["Управляющие выходы", "Control outputs", "Salidas de control", "Басқару шығыстары"],
 ["Посмотреть, что внутри", "See what is inside", "Ver qué hay dentro", "Ішін көру"],
 ['СКАУТ', 'SCOUT', 'SCOUT', 'СКАУТ'],
+["Терминалы DTM, датчики DTA и облачная настройка в единой экосистеме. Работают с DuoTEC Monitor или любой другой платформой по открытым протоколам.", "DTM terminals, DTA sensors and cloud setup in one ecosystem. They work with DuoTEC Monitor or any other platform over open protocols.", "Terminales DTM, sensores DTA y configuración en la nube en un solo ecosistema. Funcionan con DuoTEC Monitor o con cualquier otra plataforma mediante protocolos abiertos.", "DTM терминалдары, DTA датчиктері және бұлттық баптау бір экожүйеде. Ашық протоколдар арқылы DuoTEC Monitor немесе кез келген басқа платформамен жұмыс істейді."],
+["Открыть полную матрицу", "Open the full matrix", "Abrir la matriz completa", "Толық матрицаны ашу"],
+["ГОСТ 33464 / ТР ТС 018/2011", "GOST 33464 / TR CU 018/2011", "GOST 33464 / TR UA 018/2011", "ГОСТ 33464 / КО ТР 018/2011"],
+["до 5 лет", "up to 5 years", "hasta 5 años", "5 жылға дейін"],
+["до 3–5 лет", "up to 3–5 years", "hasta 3–5 años", "3–5 жылға дейін"],
+["до 3000 мм", "up to 3000 mm", "hasta 3000 mm", "3000 мм дейін"],
+["автономность до 5 лет", "up to 5 years on battery", "hasta 5 años de autonomía", "5 жылға дейін автономды"],
+["до 2 линий CAN", "up to 2 CAN lines", "hasta 2 líneas CAN", "2 CAN желісіне дейін"],
+["до 1 Мбит/с", "up to 1 Mbit/s", "hasta 1 Mbit/s", "1 Мбит/с дейін"],
+["GPS / ГЛОНАСС L1", "GPS / GLONASS L1", "GPS / GLONASS L1", "GPS / ГЛОНАСС L1"],
+["Погрешность ≤ 1%", "Error ≤ 1%", "Error ≤ 1%", "Қателік ≤ 1%"],
+["Точность угла ±1°", "Angle accuracy ±1°", "Precisión angular ±1°", "Бұрыш дәлдігі ±1°"],
 ];
 
 export const VAL = [

@@ -53,3 +53,6 @@
 
 - DTM X series: `src/inside.js`, 3D-модель `src/vendor/dtm-x-model.js` (сжата со страницы test.duotec.ru/x/), библиотека Three.js r160 (MIT). Грузится, только когда блок близко к экрану.
 - M и S: схема строится из таблицы характеристик (`insideFlow` в `tools/build.mjs`).
+- `src/worldmap.js`: контуры стран, из них сборка делает `assets/world.svg`. Точки городов берутся из `data/places.json`.
+- Цвета в `src/site.css`: синий для того, что нажимается, бирюзовый (`--teal`) для сведений, изумрудный (`--live`) для живых данных.
+- Цифры на карточках модулей DTA сборка берёт из `data/dta.json` (функция `modFacts`).

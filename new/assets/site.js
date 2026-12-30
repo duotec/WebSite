@@ -122,8 +122,8 @@ if (cmp) {
       if (r.g !== g) { g = r.g; h += `<tr class="g"><th colspan="${C.length + 1}" scope="colgroup"><button type="button" data-g="${esc(g)}" aria-expanded="${!st.shut.has(g)}">${DN}${g}</button></th></tr>`; }
       if (!st.shut.has(g)) h += `<tr${r.d || few ? '' : ' class="same"'}><th scope="row">${r.n}</th>${r.c.map(c => `<td>${c.map(([v, n]) => `<p>${c.length > 1 ? `<small>${n.join(', ')}</small>` : ''}${i === 3 ? esc(v).replace(/\([^()]*\bLATAM[^()]*\)/, m => `<span class="nw">${m}</span>`).replace(/\b(EMEA|LATAM|Global)\b/g, '<b class="bnd">$1</b>') : esc(v)}</p>`).join('')}</td>`).join('')}</tr>`;
     });
-    box.innerHTML = `<table class="ct"><thead><tr><th scope="col">${u('Параметр')}</th>${C.map(c => `<th scope="col">${c.g.length === 1 ? `<a href="${R}catalog/${c.g[0].id}/">${c.n}</a>` : c.n}${st.mode === 'custom' && C.length > 1 ? `<button class="rm" type="button" data-x="${c.g[0].id}" aria-label="${u('Убрать')} ${c.n}">${X}</button>` : ''}</th>`).join('')}</tr></thead><tbody>${h || `<tr><td colspan="${C.length + 1}">${u('Различий нет')}</td></tr>`}</tbody></table>${st.shut.size ? `<button type="button" class="btn sm more" data-all>${u('Показать все 30 параметров')}</button>` : ''}`;
-    const mb = $('.more', box); if (mb) box.after(mb); $$('.more', cmp).forEach(x => x !== mb && x.remove());
+    box.innerHTML = `<table class="ct"><thead><tr><th scope="col">${u('Параметр')}</th>${C.map(c => `<th scope="col">${c.g.length === 1 ? `<a href="${R}catalog/${c.g[0].id}/">${c.n}</a>` : c.n}${st.mode === 'custom' && C.length > 1 ? `<button class="rm" type="button" data-x="${c.g[0].id}" aria-label="${u('Убрать')} ${c.n}">${X}</button>` : ''}</th>`).join('')}</tr></thead><tbody>${h || `<tr><td colspan="${C.length + 1}">${u('Различий нет')}</td></tr>`}</tbody></table>`;
+    const mb = $('.more', cmp); if (mb) mb.hidden = !st.shut.size;
   }
   const url = () => { if (/compare/.test(location.pathname)) { const p = [st.mode === 'custom' && 'm=' + st.pick.join(','), st.diff && 'diff=1'].filter(Boolean); history.replaceState(null, '', p.length ? '?' + p.join('&') : location.pathname); } };
   cmp.addEventListener('click', e => {
@@ -156,7 +156,7 @@ if (tabs) {
   const hash = () => { const h = location.hash.slice(1); if (h === 'support' || h === 'archive') { go(h); $('#dtm').scrollIntoView(); } }; hash(); addEventListener('hashchange', hash);
 }
 const fl = $('[data-filter]');
-if (fl) fl.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; press($$('button', fl), b); $$('#mods .mod').forEach(m => { m.hidden = !!b.dataset.f && m.dataset.cat !== b.dataset.f; }); });
+if (fl) fl.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; press($$('button', fl), b); $$('#mods [data-cat]').forEach(m => { m.hidden = !!b.dataset.f && m.dataset.cat !== b.dataset.f; }); });
 
 const need = $('#need');
 if (need) need.addEventListener('click', e => {
@@ -174,15 +174,13 @@ $$('[data-pinout]').forEach(p => { const pins = $$('.pin', p), show = b => { pre
 const inside = $('#inside');
 if (inside) { const add = n => new Promise((ok, no) => { const s = document.createElement('script'); s.src = `${A}assets/${n}.js?${inside.dataset.v}`; s.onload = ok; s.onerror = no; document.head.append(s); }), io = new IntersectionObserver(e => { if (e[0].isIntersecting) { io.disconnect(); Promise.all(['three.min', 'dtm-x-model'].map(add)).then(() => add('inside')).catch(() => {}); } }, { rootMargin: '500px' }); io.observe(inside); }
 
-/* карта: контуры грузятся, когда блок близко */
+/* карта: контуры и точки уже в HTML, здесь выбор города и приближение */
 const map = $('#map');
 if (map) {
-  const load = () => { const s = document.createElement('script'); s.src = A + 'assets/worldmap.js'; s.onload = init; document.head.append(s); };
-  const mapIo = new IntersectionObserver(e => { if (e[0].isIntersecting) { mapIo.disconnect(); load(); } }, { rootMargin: '600px' }); mapIo.observe(map);
+  const mapIo = new IntersectionObserver(e => { if (e[0].isIntersecting) { mapIo.disconnect(); init(); } }, { rootMargin: '600px' }); mapIo.observe(map);
   function init() {
-    const HOME = [-150, -118, 372, 214], W = window.DUOTEC_WORLD, pr = window.DUOTEC_PROJECT, svg = $('#world'), tip = $('#tip'), has = new Set(['RUS', 'KAZ', 'UZB', 'ARM', 'BLR', 'SAU', 'DJI', 'BRA', 'ARG']), P = D.places.map(p => ({ ...p, q: pr(p.x, p.y) }));
+    const HOME = [-150, -118, 372, 214], svg = $('#world'), tip = $('#tip'), P = D.places.map((p, i) => { const c = $(`.pt[data-i="${i}"]`, svg); return { ...p, q: [+c.getAttribute('cx'), +c.getAttribute('cy')] }; });
     let reg = '', on = -1, vb = HOME.slice(), raf;
-    svg.innerHTML = `<g>${Object.entries(W.countries).map(([c, d]) => `<path class="${has.has(c) ? 'has' : 'land'}" d="${d}"/>`).join('')}</g><g>${P.map((p, i) => `<circle class="pt${p.hq ? ' hq' : ''}" data-i="${i}" cx="${p.q[0]}" cy="${p.q[1]}" r="1"/>`).join('')}</g>`;
     const pts = $$('.pt', svg), size = () => { const b = svg.getBoundingClientRect(), k = Math.max(vb[2] / b.width, vb[3] / b.height); pts.forEach((c, i) => c.setAttribute('r', (i === on ? 8 : 5.5) * k)); place(); };
     const place = () => { if (on < 0) { tip.hidden = true; return; } const m = pts[on].getScreenCTM(), b = map.querySelector('.map-r').getBoundingClientRect(), p = P[on]; const x = m.a * p.q[0] + m.e - b.left, y = m.d * p.q[1] + m.f - b.top; tip.hidden = x < 0 || x > b.width || y < 0 || y > b.height; tip.style.left = Math.min(b.width - 112, Math.max(112, x)) + 'px'; const low = y < 78; tip.style.top = y + 'px'; tip.style.transform = low ? 'translate(-50%,16px)' : ''; };
     const fly = to => { cancelAnimationFrame(raf); const fr = vb.slice(), t0 = performance.now(), dur = calm.matches ? 1 : 500; const f = t => { const e = Math.min(1, Math.max(0, (t - t0) / dur)), z = 1 - (1 - e) ** 3; vb = fr.map((v, i) => v + (to[i] - v) * z); svg.setAttribute('viewBox', vb.join(' ')); size(); if (e < 1) raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); };
