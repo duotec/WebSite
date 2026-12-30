@@ -97,7 +97,7 @@ if (cmp) {
   if ('short' in cmp.dataset) [...new Set(D.rows.map(r => r[0]))].slice(2).forEach(g => st.shut.add(g));
   $('#diff').checked = st.diff;
   if (q) { const p = q.split(',').filter(x => by[x]).slice(0, 6); if (p.length) { st.pick = p; st.mode = 'custom'; } }
-  const names = { M: 'M Series', S: 'S Series', X: 'X Series' };
+  const names = { M: 'M series', S: 'S series', X: 'X series' };
   const cols = () => st.mode === 'series' ? ['M', 'S', 'X'].map(s => ({ n: 'DTM ' + names[s], g: M.filter(m => m.s === s && m.st === 'active') })) : (st.mode === 'models' ? M.filter(m => m.s === st.ser && m.st === 'active') : st.pick.map(i => by[i])).map(m => ({ n: m.n, g: [m] }));
   const cell = (c, i) => { const o = new Map(); c.g.forEach(m => o.set(m.v[i], [...(o.get(m.v[i]) || []), m.n.replace('DTM ', '')])); return [...o]; };
   const txt = c => c.map(([v, n]) => c.length > 1 ? `${v} (${n.join(', ')})` : v).join('; ');
@@ -169,6 +169,10 @@ if (need) need.addEventListener('click', e => {
 /* галерея, разъём */
 $$('[data-gal]').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('[data-src]'); if (!b) return; press($$('[data-src]', g), b); const i = $('img', g), s = `${A}assets/${b.dataset.src}`; i.srcset = `${s}-640.webp 640w, ${s}-1300.webp 1300w`; i.src = `${s}-640.webp`; i.alt = b.getAttribute('aria-label'); }));
 $$('[data-pinout]').forEach(p => { const pins = $$('.pin', p), show = b => { press(pins, b); $('h3', p).textContent = b.textContent; $('.pd', p).textContent = b.dataset.d; $('.pu', p).textContent = b.dataset.u; }; pins.forEach(b => b.addEventListener('click', () => show(b))); show(pins.find(b => b.getAttribute('aria-pressed') === 'true') || pins[0]); });
+
+/* «Что внутри»: 3D грузится, когда блок близко */
+const inside = $('#inside');
+if (inside) { const add = n => new Promise((ok, no) => { const s = document.createElement('script'); s.src = `${A}assets/${n}.js?${inside.dataset.v}`; s.onload = ok; s.onerror = no; document.head.append(s); }), io = new IntersectionObserver(e => { if (e[0].isIntersecting) { io.disconnect(); Promise.all(['three.min', 'dtm-x-model'].map(add)).then(() => add('inside')).catch(() => {}); } }, { rootMargin: '500px' }); io.observe(inside); }
 
 /* карта: контуры грузятся, когда блок близко */
 const map = $('#map');

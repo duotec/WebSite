@@ -199,3 +199,25 @@ dialog.ask{width:min(640px,100% - 24px);max-height:92vh;margin:auto;padding:24px
 @media(max-width:620px){.chain .pre{display:none}.chain ol{width:100%;justify-content:space-between}.chain li:not(:last-child){flex:1}.chain li:not(:last-child)::after{flex:1;width:auto;min-width:10px}.spc h3 small{font-size:16px}}
 @media(min-width:1340px){#nav .drop:not(.mega){min-width:350px}}
 .pd-t .acts .txt{flex:0 0 100%;justify-content:start;min-height:44px;margin-block:-4px}.pd-t .acts .txt+.txt{margin-top:-12px}
+
+/* что внутри */
+.inside{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);margin-top:32px;align-items:stretch}
+.in-s{position:relative;height:clamp(460px,48vw,640px);border-radius:14px;overflow:hidden;background:radial-gradient(90% 75% at 50% 42%,#1d3040,#0b1622 75%)}
+.in-s>img,.in-s>canvas{position:absolute;inset:0;width:100%;height:100%}.in-s>img{object-fit:contain}.in-s>canvas{opacity:0;touch-action:pan-y;cursor:grab}.in-s>canvas:active{cursor:grabbing}.inside.on canvas{opacity:1}.inside.on .in-s>img{visibility:hidden}
+.in-c{position:absolute;left:18px;right:18px;bottom:16px;display:flex;gap:18px;align-items:center;--focus:#93b4ff}.in-c .btn{min-width:128px;background:#fff;color:#0f172a;border-color:#fff}.in-c input{flex:1;max-width:260px;height:44px;accent-color:#2dd4bf}
+.in-l{display:flex;flex-direction:column}.in-l button{flex:1;text-align:start;padding:14px 16px;border-top:1px solid var(--line);border-left:3px solid transparent;display:flex;flex-direction:column;justify-content:center;gap:4px}.in-l button:last-child{border-bottom:1px solid var(--line)}.in-l button:hover{background:var(--alt)}.in-l button[aria-pressed=true]{border-left-color:var(--link);background:var(--tint)}.in-l b{font:600 18px/1.25 var(--head)}.in-l span{color:var(--mut);font-size:15px;text-wrap:pretty}
+.inside:not(.on) .in-l button{pointer-events:none}
+.flow3{--gap:clamp(36px,5vw,72px);display:grid;grid-template-columns:1fr minmax(0,1.05fr) 1fr;gap:var(--gap);margin-top:36px;align-items:center}
+.flow3 h3{font-size:18px;margin-bottom:12px}.flow3 ul{display:grid;gap:10px}
+.flow3 li{position:relative;display:flex;gap:12px;align-items:center;min-height:68px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}.flow3 li .i{color:var(--link)}.flow3 li b{display:block;font-weight:600;font-size:15px}.flow3 li span{display:block;color:var(--mut);font-size:14px;line-height:1.4}
+.flow3 li::before,.flow3 li::after{content:"";position:absolute;top:50%;left:100%}
+.flow3 li::before{width:var(--gap);border-top:1px dashed var(--line2);opacity:.6}
+.flow3 li::after{width:9px;height:9px;margin-top:-4px;border-radius:50%;background:var(--live);animation:fl 2.8s linear infinite;animation-delay:calc(var(--i)*-.62s)}
+.flow3>div:last-child li::before,.flow3>div:last-child li::after{left:auto;right:100%}.flow3>div:last-child li::after{animation-name:fl;right:auto;left:calc(-1*var(--gap))}
+@keyframes fl{0%{transform:translateX(0);opacity:0}15%,85%{opacity:1}100%{transform:translateX(calc(var(--gap) - 9px));opacity:0}}
+.core{align-self:stretch;display:flex;flex-direction:column;justify-content:center;padding:clamp(20px,2.4vw,32px);border-radius:14px;background:var(--panel);color:#fff}.flow3 .core h3{font-size:26px}.core dl>div{padding:10px 0;border-top:1px solid #334155}.core dt{color:#a8b5c7;font-size:14px}.core dd{font-weight:500}.core p{margin-top:12px;color:#cbd5e1;font-size:14px}
+@media(max-width:900px){.inside{grid-template-columns:1fr}.in-s{height:min(118vw,560px)}.flow3{grid-template-columns:1fr;gap:28px;--gap:28px}.flow3 li::before,.flow3 li::after{display:none}.flow3>.core{position:relative}.flow3>.core::before,.flow3>.core::after{content:"";position:absolute;left:50%;width:9px;height:9px;margin-left:-4px;border-radius:50%;background:var(--live);animation:fd 1.8s linear infinite}.flow3>.core::before{top:-28px}.flow3>.core::after{top:100%}}
+@keyframes fd{0%{transform:none;opacity:0}20%,80%{opacity:1}100%{transform:translateY(19px);opacity:0}}
+.hero-t .lead b{display:block;color:var(--ink);font-weight:600;margin-bottom:8px}.in-s{scroll-margin-top:84px}
+.hero-t .lead{text-wrap:pretty}
+@media(max-width:420px){.keys dd{font-size:16px}}
