@@ -16,7 +16,7 @@ SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "data/DuoTEC_Data_Stand
 wb = openpyxl.load_workbook(SRC, data_only=True)
 
 def grid(name):
-    rows = [[("" if c is None else str(c).strip().replace("подъема", "подъёма").replace("DuoTec", "DuoTEC").replace("X-Line", "X series").replace("защиты и температуры", "защиты и температура")) for c in r] for r in wb[name].iter_rows(values_only=True)]
+    rows = [[("" if c is None else str(c).strip().replace("подъема", "подъёма").replace("DuoTec", "DuoTEC").replace("X-Line", "X series").replace("защиты и температуры", "защиты и температура").replace("подъёма кузова, стрелы, угла", "подъёма кузова и стрелы, угла наклона").replace("Беспроводной контроль топлива без кабеля", "Контроль уровня топлива по Bluetooth, без кабеля").replace("Высокоточный контроль холодовой цепи", "Точный контроль температуры в холодовой цепи").replace("Детекция помех GPS/ГЛОНАСС", "Обнаружение помех GPS / ГЛОНАСС").replace("р/сут", "раза в сутки").replace("2.4 ГГц", "2,4 ГГц")) for c in r] for r in wb[name].iter_rows(values_only=True)]
     return [r for r in rows if any(r)]
 
 def dump(name, obj):

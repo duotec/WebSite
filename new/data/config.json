@@ -7,7 +7,7 @@
  "pinout": ["A"],
  "phone": "+7 (495) 797 21 38",
  "mail": "info@duotec.ru",
- "address": "143080, Московская область, Одинцовский район, дп. Лесной Городок, ул. Грибовская, д. 8",
+ "address": "143080, Московская область, Одинцовский г. о., пгт Лесной Городок, ул. Грибовская, д. 8",
  "links": {
   "monitor": "https://monitor.duotec.ru/", "hub": "https://hub.duotec.ru/", "webconfigurator": "https://webconfigurator.ru/",
   "docs": "https://docs.duotec.ru/", "can": "https://can.duotec.ru/", "protocol": "https://monitor.duotec.ru/protocol/", "telegram": "https://t.me/DuoTecbot", "max": "https://max.ru/id5032277491_bot"

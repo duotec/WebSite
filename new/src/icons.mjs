@@ -47,7 +47,7 @@ export function drawing(id, name) {
   else if (/dut-bls/.test(id)) s = probe('BLS', waves(214, 34));
   else if (/bcs/.test(id)) s = '<path class="d-c d-c2" d="M20 96 300 236"/>' + big(92, 70, 40, 'BCS');
   else if (/jsd/.test(id)) s = big(110, 78, 26, 'JSD', cable);
-  else if (/bts/.test(id)) s = big(84, 64, 24, id.endsWith('6') ? 'BTS v6' : 'BTS v5') + waves(226, 84);
+  else if (/bts/.test(id)) s = big(84, 64, 24, id.endsWith('6') ? 'v6' : 'v5') + waves(226, 84);
   else if (/bws/.test(id)) s = big(84, 84, 30, 'BWS') + '<path class="d-w" d="M52 196a110 110 0 0 1 40-108m-12 2 14-4 2 15"/>' + waves(232, 84);
   else if (/dtm-x/.test(id)) s = big(150, 104, 44, name.replace('DTM ', '')) + waves(252, 66);
   else s = big(156, 104, 30, name.replace(' series', ''), cable);
