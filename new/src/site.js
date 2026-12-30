@@ -39,7 +39,7 @@ const near = (a, b) => { if (Math.abs(a.length - b.length) > 1) return false; le
 let dlg, sel = -1;
 function openSearch(q = '') {
   if (!dlg) {
-    dlg = document.createElement('dialog'); dlg.className = 'sd'; dlg.setAttribute('aria-label', u('Поиск'));
+    dlg = document.createElement('dialog'); dlg.className = 'sd'; dlg.setAttribute('aria-label', u('Поиск')); dlg.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dlg.close(); } });
     dlg.innerHTML = `<div class="sd-q"><input type="search" id="sq" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="sd-r" aria-autocomplete="list" placeholder="${u('Модель, интерфейс, город')}" aria-label="${u('Поиск')}"><button class="ib" type="button" aria-label="${u('Закрыть')}">${X}</button></div><p class="vh" role="status"></p><div class="sd-r" id="sd-r"></div>`;
     document.body.append(dlg);
     $('.ib', dlg).onclick = () => dlg.close();
@@ -55,7 +55,7 @@ function openSearch(q = '') {
 }
 function find() {
   sel = -1; const raw = $('#sq').value.trim(), box = $('.sd-r', dlg), say = $('[role=status]', dlg); $('#sq').removeAttribute('aria-activedescendant');
-  const pop = `<h3>${u('Ищут чаще')}</h3><div class="chips">${['DTM MF', 'CAN FD', 'RS-485', 'BLE 5.0', '200 В', 'IP67', 'Wi-Fi', D.places[0].c].map(q => `<button type="button" data-q="${q}">${q}</button>`).join('')}</div>`;
+  const pop = `<h3>${u('Частые запросы')}</h3><div class="chips">${['DTM MF', 'CAN FD', 'RS-485', 'BLE 5.0', '200 В', 'IP67', 'Wi-Fi', D.places[0].c].map(q => `<button type="button" data-q="${q}">${q}</button>`).join('')}</div>`;
   if (!raw) { box.removeAttribute('role'); say.textContent = ''; box.innerHTML = pop; return; }
   const look = q => { const full = norm(q), w = q.split(/\s+/).map(norm).filter(Boolean); let h = idx.filter(x => x.k.includes(full)); if (!h.length && w.length > 1) h = idx.filter(x => w.every(y => x.k.includes(y))); return h.sort((a, b) => (b.t.startsWith(full) - a.t.startsWith(full)) || (b.t.includes(full) - a.t.includes(full)) || a.w - b.w); };
   const nm = model(norm(raw)); let guess = false, hit = look(raw);
@@ -63,10 +63,97 @@ function find() {
   if (!hit.length) { hit = look(swap(raw)); guess = !!hit.length; }
   if (!hit.length && norm(raw).length > 2) { const q = norm(raw), qs = [q, model(q)]; hit = idx.filter(x => [x.t, x.t.replace('dtm', '')].some(t => qs.some(y => near(y, t)))); if (!hit.length) for (const y of ['CAN FD', 'RS-485', 'RS-232', 'Wi-Fi']) if (near(q, norm(y))) hit = look(y); guess = !!hit.length; }
   const by = {}; hit.forEach(x => (by[x.g] ??= []).push(x)); let n = 0; say.textContent = `${u('Найдено')}: ${hit.length}`;
-  if (hit.length) { box.setAttribute('role', 'listbox'); box.innerHTML = (guess ? `<p class="empty">${u('Возможно, вы искали')}:</p>` : '') + Object.entries(by).map(([g, l]) => `<h3 role="presentation">${u(g)}</h3>${l.slice(0, 10).map(x => `<a role="option" aria-selected="false" id="so-${n++}" href="${x.h}"${/^http/.test(x.h) ? ' target="_blank" rel="noopener"' : ''}><b>${esc(x.b)}</b>${x.s ? `<span>${esc(x.s)}</span>` : ''}</a>`).join('')}`).join(''); }
+  $('#sq').setAttribute('aria-expanded', !!hit.length); if (hit.length) { box.setAttribute('role', 'listbox'); box.innerHTML = (guess ? `<p class="empty">${u('Возможно, вы искали')}:</p>` : '') + Object.entries(by).map(([g, l]) => `<h3 role="presentation">${u(g)}</h3>${l.slice(0, 10).map(x => `<a role="option" aria-selected="false" id="so-${n++}" href="${x.h}"${/^http/.test(x.h) ? ' target="_blank" rel="noopener"' : ''}><b>${esc(x.b)}</b>${x.s ? `<span>${esc(x.s)}</span>` : ''}</a>`).join('')}`).join(''); }
   else { box.removeAttribute('role'); box.innerHTML = `<p class="empty">${u('Ничего не найдено. Проверьте написание или спросите инженера:')} <a href="tel:${D.tel.replace(/[^+\d]/g, '')}">${D.tel}</a>, <a href="mailto:${D.mail}">${D.mail}</a></p>${pop}`; }
 }
 $$('[data-search]').forEach(b => b.addEventListener('click', () => openSearch()));
+
+/* формы: на сервер, если он указан в data/config.json, иначе письмом */
+// окно заявки открывается со всех кнопок запроса; без скрипта ссылка ведёт к форме контактов
+const ask = $('#ask'); if (ask) {
+  const f = $('form', ask), h = $('h2', ask), base = f.dataset.subject; let down = null;
+  const openAsk = (topic, title) => { h.textContent = topic ? `${title}: ${topic}` : title; f.dataset.topic = topic; f.dataset.subject = topic ? `${base}: ${topic}` : title; if (!ask.open) ask.showModal(); $('input', f).focus(); };
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[data-ask],a[href*="#contacts"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || !a.closest('main')) return;
+    const m = new URL(a.href).searchParams.get('m'), topic = a.dataset.ask || m; if (!topic && !a.classList.contains('btn')) return;
+    e.preventDefault(); openAsk(topic || '', topic ? u('Запросить КП') : u('Вопрос инженеру'));
+  });
+  $('.ib', ask).addEventListener('click', () => ask.close());
+  ask.addEventListener('pointerdown', e => { down = e.target; }); ask.addEventListener('click', e => { if (e.target === ask && down === ask) ask.close(); });
+}
+$$('[data-topic]:not(form)').forEach(a => a.addEventListener('click', () => { const m = $('#rd-m'); if (m && !m.value) m.value = `${a.dataset.topic}: `; }));
+const want = new URLSearchParams(location.search).get('m'); if (want && $('#cf-m')) $('#cf-m').value = `${u('Интересует')}: ${want}`;
+const ct = new URLSearchParams(location.search).get('city'); if (ct && $('#inf-g')) $('#inf-g').value = ct;
+$$('form.form').forEach(f => {
+  f.noValidate = true;
+  const m = $('.f-msg', f), b = $('[type=submit]', f), all = $$('input,select,textarea', f);
+  let busy = false;
+  const digits = s => s.replace(/\D/g, '').length;
+  const bad = e => {
+    const v = e.value.trim();
+    if (e.type === 'checkbox') return e.required && !e.checked ? 'Нужно согласие на обработку данных' : '';
+    if (e.type === 'number') return e.validity.valid ? '' : 'Проверьте число';
+    if (!v) return e.required ? 'Заполните это поле' : '';
+    if (e.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return 'Проверьте адрес, например name@company.ru';
+    if (e.type === 'tel' && (digits(v) < 7 || digits(v) > 15)) return 'Укажите телефон с кодом, 7–15 цифр';
+    return '';
+  };
+  const mark = (e, s) => {
+    const id = e.id + '-err';
+    let p = document.getElementById(id);
+    if (!s) {
+      if (p) p.hidden = true;
+      e.removeAttribute('aria-invalid'); e.removeAttribute('aria-describedby');
+      return;
+    }
+    if (!p) {
+      p = document.createElement('p'); p.id = id; p.className = 'fe';
+      const chk = e.closest('.chk');
+      if (chk) chk.after(p); else e.closest('.fld').append(p);
+    }
+    p.hidden = false; p.textContent = u(s);
+    e.setAttribute('aria-invalid', 'true'); e.setAttribute('aria-describedby', id);
+  };
+  all.forEach(e => e.addEventListener(e.type === 'checkbox' ? 'change' : 'input', () => {
+    if (e.hasAttribute('aria-invalid') && !bad(e)) mark(e, '');
+  }));
+  f.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    if (busy) return;
+    let first;
+    all.forEach(e => { const s = bad(e); mark(e, s); if (s && !first) first = e; });
+    if (first) { first.focus({ preventScroll: true }); first.closest('.fld,.chk').scrollIntoView({ block: 'center' }); return; }
+    const o = {};
+    for (const [k, v0] of new FormData(f)) { const v = v0.trim(); if (v) o[k] = o[k] ? o[k] + ', ' + v : v; }
+    if (f.dataset.topic) o[u('Интересует')] = f.dataset.topic; o[u('Страница')] = location.href; m.className = 'f-msg'; busy = true;
+    if (!D.form) {
+      const body = Object.entries(o).map(x => x.join(': ')).join('\r\n'), full = f.dataset.subject + '\r\n' + body;
+      location.href = `mailto:${D.mail}?subject=${encodeURIComponent(f.dataset.subject)}&body=${encodeURIComponent(body)}`;
+      m.textContent = `${u('Заявка ещё не отправлена. Нажмите «Отправить» в письме, которое откроется в почтовой программе. Если оно не открылось, скопируйте текст и пришлите нам в Telegram, MAX или на')} ${D.mail}. `;
+      const c = document.createElement('button');
+      c.type = 'button'; c.className = 'btn sm'; c.textContent = u('Скопировать текст заявки');
+      c.onclick = async () => {
+        try { await navigator.clipboard.writeText(full); c.textContent = u('Скопировано'); }
+        catch {
+          const t = document.createElement('textarea');
+          t.value = full; t.readOnly = true; t.rows = 6; t.setAttribute('aria-label', c.textContent);
+          c.replaceWith(t); t.focus(); t.select();
+        }
+      };
+      const w = document.createElement('span'); w.className = 'f-w'; w.append(c); [['Telegram', D.tg], ['MAX', D.max]].forEach(([n, h]) => { const a = document.createElement('a'); a.className = 'btn sm'; a.textContent = n; a.href = h; a.target = '_blank'; a.rel = 'noopener'; w.append(a); }); m.classList.add('wait'); m.append(w); setTimeout(() => { busy = false; }, 1500);
+      return;
+    }
+    b.setAttribute('aria-disabled', 'true'); m.textContent = u('Отправляем…');
+    const stop = new AbortController(), tm = setTimeout(() => stop.abort(), 15000);
+    try {
+      const r = await fetch(D.form, { method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ form: f.id, lang: document.documentElement.lang, subject: f.dataset.subject, topic: f.dataset.topic, page: location.href, fields: Object.fromEntries(all.filter(e => e.dataset.k && e.value.trim()).map(e => [e.dataset.k, e.value.trim()])), text: o }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.ok === false) throw 0;
+      f.reset(); m.textContent = u('Заявка отправлена. Ответим по телефону или на почту.');
+    } catch { m.classList.add('err'); m.textContent = `${u('Не удалось отправить. Напишите на')} ${D.mail}`; }
+    clearTimeout(tm); b.removeAttribute('aria-disabled'); busy = false;
+  });
+});
 
 /* телеметрия */
 const lv = $('.live');
@@ -77,7 +164,7 @@ if (lv) {
   /*END*/
   const N = 48, k = {}; let n = -N, seen = true;
   const step = () => { n++; const a = liveAt(n); for (const c in a) { (k[c] ??= []).push(a[c]); if (k[c].length > N) k[c].shift(); } };
-  const lang = document.documentElement.lang, f = (v, d = 0) => v.toLocaleString(lang, { minimumFractionDigits: d, maximumFractionDigits: d });
+  const lang = document.documentElement.lang.replace('kk', 'ru'), f = (v, d = 0) => v.toLocaleString(lang, { minimumFractionDigits: d, maximumFractionDigits: d });
   const draw = () => {
     $$('.ch', lv).forEach(c => { const id = c.dataset.ch, a = k[id], p = livePath(id, a); $('.ln', c).setAttribute('d', p.ln); $('.ar', c).setAttribute('d', p.ar); $('b', c).textContent = f(a.at(-1), id === 'fuel' || id === 'temp' ? 1 : 0).replace('-', '−'); });
     $('#pos').textContent = `${(55.75338 + Math.sin(n / 60) * .01).toFixed(5)}, ${(37.60445 + n % 900 * .00021).toFixed(5)}`;
@@ -85,18 +172,18 @@ if (lv) {
   for (let i = 0; i < N; i++) step(); draw();
   const lb = $('#live-btn'), set = p => { lv.classList.toggle('paused', p); lb.setAttribute('aria-label', p ? lb.dataset.r : lb.dataset.p); };
   set(calm.matches); lb.addEventListener('click', () => set(!lv.classList.contains('paused')));
-  const liveIo = new IntersectionObserver(e => { seen = e[0].isIntersecting; }); liveIo.observe(lv);
+  const liveIo = new IntersectionObserver(e => { seen = e.at(-1).isIntersecting; }); liveIo.observe(lv);
   setInterval(() => { if (seen && !document.hidden && !lv.classList.contains('paused')) { step(); draw(); } }, 1000);
 }
 
 /* сравнение */
 const cmp = $('#cmp');
 if (cmp) {
-  const q = new URLSearchParams(location.search).get('m'), M = D.models, by = Object.fromEntries(M.map(m => [m.id, m])); by['dtm-x-line'] = by['dtm-x-series'];
+  const q = new URLSearchParams(location.search).get('m'), M = D.models, by = Object.assign(Object.create(null), Object.fromEntries(M.map(m => [m.id, m]))); by['dtm-x-line'] = by['dtm-x-series'];
   const st = { mode: 'series', ser: 'M', pick: ['dtm-mb', 'dtm-mc', 'dtm-sc'], diff: new URLSearchParams(location.search).has('diff'), shut: new Set() };
   if ('short' in cmp.dataset) [...new Set(D.rows.map(r => r[0]))].slice(2).forEach(g => st.shut.add(g));
   $('#diff').checked = st.diff;
-  if (q) { const p = q.split(',').filter(x => by[x]).slice(0, 6); if (p.length) { st.pick = p; st.mode = 'custom'; } }
+  if (q) { const p = [...new Set(q.split(',').map(x => by[x]?.id).filter(Boolean))].slice(0, 6); if (p.length) { st.pick = p; st.mode = 'custom'; } }
   const names = { M: 'M series', S: 'S series', X: 'X series' };
   const cols = () => st.mode === 'series' ? ['M', 'S', 'X'].map(s => ({ n: 'DTM ' + names[s], g: M.filter(m => m.s === s && m.st === 'active') })) : (st.mode === 'models' ? M.filter(m => m.s === st.ser && m.st === 'active') : st.pick.map(i => by[i])).map(m => ({ n: m.n, g: [m] }));
   const cell = (c, i) => { const o = new Map(); c.g.forEach(m => o.set(m.v[i], [...(o.get(m.v[i]) || []), m.n.replace('DTM ', '')])); return [...o]; };
@@ -119,10 +206,10 @@ if (cmp) {
     let g = '', h = '';
     L.forEach((r, i) => {
       const grp = L.filter(x => x.g === r.g && (!st.diff || x.d)); if (st.diff && !few && !r.d) return;
-      if (r.g !== g) { g = r.g; h += `<tr class="g"><th colspan="${C.length + 1}" scope="colgroup"><button type="button" data-g="${esc(g)}" aria-expanded="${!st.shut.has(g)}">${DN}${g}</button></th></tr>`; }
+      if (r.g !== g) { g = r.g; h += `${h ? '</tbody><tbody>' : ''}<tr class="g"><th colspan="${C.length + 1}" scope="rowgroup"><button type="button" data-g="${esc(g)}" aria-expanded="${!st.shut.has(g)}">${DN}${g}</button></th></tr>`; }
       if (!st.shut.has(g)) h += `<tr${r.d || few ? '' : ' class="same"'}><th scope="row">${r.n}</th>${r.c.map(c => `<td>${c.map(([v, n]) => `<p>${c.length > 1 ? `<small>${n.join(', ')}</small>` : ''}${i === 3 ? esc(v).replace(/\([^()]*\bLATAM[^()]*\)/, m => `<span class="nw">${m}</span>`).replace(/\b(EMEA|LATAM|Global)\b/g, '<b class="bnd">$1</b>') : esc(v)}</p>`).join('')}</td>`).join('')}</tr>`;
     });
-    box.innerHTML = `<table class="ct"><thead><tr><th scope="col">${u('Параметр')}</th>${C.map(c => `<th scope="col">${c.g.length === 1 ? `<a href="${R}catalog/${c.g[0].id}/">${c.n}</a>` : c.n}${st.mode === 'custom' && C.length > 1 ? `<button class="rm" type="button" data-x="${c.g[0].id}" aria-label="${u('Убрать')} ${c.n}">${X}</button>` : ''}</th>`).join('')}</tr></thead><tbody>${h || `<tr><td colspan="${C.length + 1}">${u('Различий нет')}</td></tr>`}</tbody></table>`;
+    box.innerHTML = `<table class="ct"><caption class="vh">${u('Сравнение трекеров')}</caption><thead><tr><th scope="col">${u('Параметр')}</th>${C.map(c => `<th scope="col">${c.g.length === 1 ? `<a href="${R}catalog/${c.g[0].id}/">${c.n}</a>` : c.n}${st.mode === 'custom' && C.length > 1 ? `<button class="rm" type="button" data-x="${c.g[0].id}" aria-label="${u('Убрать')} ${c.n}">${X}</button>` : ''}</th>`).join('')}</tr></thead><tbody>${h || `<tr><td colspan="${C.length + 1}">${u('Различий нет')}</td></tr>`}</tbody></table>`;
     const mb = $('.more', cmp); if (mb) mb.hidden = !st.shut.size;
   }
   const url = () => { if (/compare/.test(location.pathname)) { const p = [st.mode === 'custom' && 'm=' + st.pick.join(','), st.diff && 'diff=1'].filter(Boolean); history.replaceState(null, '', p.length ? '?' + p.join('&') : location.pathname); } };
@@ -139,12 +226,13 @@ if (cmp) {
   });
   $('#diff').addEventListener('change', e => { st.diff = e.target.checked; draw(); url(); });
   $('#csv').addEventListener('click', () => {
-    const { C, L } = model(), c = s => `"${String(s).replace(/\u2060/g, '').replace(/\u00a0/g, ' ').replace(/"/g, '""')}"`;
-    const s = [['', u('Параметр'), ...C.map(x => x.n)], ...L.filter(r => !st.diff || r.d).map(r => [r.g, r.n, ...r.c.map(txt)])].map(r => r.map(c).join(';')).join('\r\n');
+    const { C, L } = model(), sep = document.documentElement.lang === 'en' ? ',' : ';', c = s => `"${String(s).replace(/^[=+@\t]/, "'$&").replace(/\u2060/g, '').replace(/\u00a0/g, ' ').replace(/"/g, '""')}"`;
+    const s = [['', u('Параметр'), ...C.map(x => x.n)], ...L.filter(r => !st.diff || r.d).map(r => [r.g, r.n, ...r.c.map(txt)])].map(r => r.map(c).join(sep)).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + s], { type: 'text/csv;charset=utf-8' })); a.download = 'duotec-compare.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   });
-  $('#pdf').addEventListener('click', () => { const s = new Set(st.shut); st.shut.clear(); draw(); document.body.classList.add('pr'); print(); document.body.classList.remove('pr'); st.shut = s; draw(); });
+  $('#pdf').addEventListener('click', () => { const s = new Set(st.shut); st.shut.clear(); draw(); document.body.classList.add('pr'); addEventListener('afterprint', () => { document.body.classList.remove('pr'); st.shut = s; draw(); }, { once: true }); print(); });
   $('#cmp-t').addEventListener('focusin', e => { if (e.target.closest('thead') && e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'nearest', inline: 'center' }); });
+  $('#pr-d').textContent = new Date().toLocaleDateString(document.documentElement.lang === 'kk' ? 'ru' : document.documentElement.lang);
   draw();
 }
 
@@ -156,7 +244,7 @@ if (tabs) {
   const hash = () => { const h = location.hash.slice(1); if (h === 'support' || h === 'archive') { go(h); $('#dtm').scrollIntoView(); } }; hash(); addEventListener('hashchange', hash);
 }
 const fl = $('[data-filter]');
-if (fl) fl.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; press($$('button', fl), b); $$('#mods [data-cat]').forEach(m => { m.hidden = !!b.dataset.f && m.dataset.cat !== b.dataset.f; }); });
+if (fl) fl.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; press($$('button', fl), b); $$('#mods [data-cat]').forEach(m => { m.hidden = !!b.dataset.f && m.dataset.cat !== b.dataset.f; }); $('#mods-s').textContent = `${u('Найдено')}: ${$$('#mods [data-cat]:not([data-cat=""]):not([hidden])').length}`; });
 
 const need = $('#need');
 if (need) need.addEventListener('click', e => {
@@ -167,12 +255,12 @@ if (need) need.addEventListener('click', e => {
 });
 
 /* галерея, разъём */
-$$('[data-gal]').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('[data-src]'); if (!b) return; press($$('[data-src]', g), b); const i = $('img', g), s = `${A}assets/${b.dataset.src}`; i.srcset = `${s}-640.webp 640w, ${s}-1300.webp 1300w`; i.src = `${s}-640.webp`; i.alt = b.getAttribute('aria-label'); }));
+$$('[data-gal]').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('[data-src]'); if (!b) return; press($$('[data-src]', g), b); const i = $('img', g), s = `${A}assets/${b.dataset.src}`; i.srcset = `${s}-640.webp 640w, ${b.dataset.src === 'dtm-mf-angle' ? `${s}-900.webp 900w, ` : ''}${s}-1300.webp 1300w`; i.src = `${s}-640.webp`; i.alt = b.getAttribute('aria-label'); }));
 $$('[data-pinout]').forEach(p => { const pins = $$('.pin', p), show = b => { press(pins, b); $('h3', p).textContent = b.textContent; $('.pd', p).textContent = b.dataset.d; $('.pu', p).textContent = b.dataset.u; }; pins.forEach(b => b.addEventListener('click', () => show(b))); show(pins.find(b => b.getAttribute('aria-pressed') === 'true') || pins[0]); });
 
 /* «Что внутри»: 3D грузится, когда блок близко */
 const inside = $('#inside');
-if (inside) { const add = n => new Promise((ok, no) => { const s = document.createElement('script'); s.src = `${A}assets/${n}.js?${inside.dataset.v}`; s.onload = ok; s.onerror = no; document.head.append(s); }), io = new IntersectionObserver(e => { if (e[0].isIntersecting) { io.disconnect(); Promise.all(['three.min', 'dtm-x-model'].map(add)).then(() => add('inside')).catch(() => {}); } }, { rootMargin: '500px' }); io.observe(inside); }
+if (inside) { const add = n => new Promise((ok, no) => { const s = document.createElement('script'); s.src = `${A}assets/${n}.js?${inside.dataset.v}`; s.onload = ok; s.onerror = no; document.head.append(s); }), io = new IntersectionObserver(e => { if (e[0].isIntersecting) { io.disconnect(); const run = () => Promise.all(['three.min', 'dtm-x-model'].map(add)).then(() => add('inside')).catch(() => {}); 'requestIdleCallback' in window ? requestIdleCallback(run, { timeout: 1500 }) : setTimeout(run, 200); } }, { rootMargin: '0px' }); if (!navigator.connection?.saveData) io.observe(inside); }
 
 /* карта: контуры и точки уже в HTML, здесь выбор города и приближение */
 const map = $('#map');
@@ -191,31 +279,12 @@ if (map) {
     btns.forEach(b => b.addEventListener('click', () => pick(+b.dataset.i)));
     svg.addEventListener('click', e => { let best = 24, hit = -1; pts.forEach((c, i) => { if (c.classList.contains('off')) return; const b = c.getBoundingClientRect(), d = Math.hypot(b.x + b.width / 2 - e.clientX, b.y + b.height / 2 - e.clientY); if (d < best) { best = d; hit = i; } }); if (hit >= 0) pick(hit, true); });
     $$('[data-reg]', map).forEach(b => b.addEventListener('click', () => { press($$('[data-reg]', map), b); reg = b.dataset.reg; filter(); fly(fit()); }));
-    $('#city-q').addEventListener('input', filter);
+    let ctm; $('#city-q').addEventListener('input', e => { if (reg && e.target.value.trim()) { reg = ''; press($$('[data-reg]', map), $('[data-reg=""]', map)); fly(HOME); } filter(); clearTimeout(ctm); ctm = setTimeout(() => { const l = btns.filter(b => !b.hidden); $('#city-s').textContent = `${u('Найдено')}: ${l.length}`; if (l.length === 1 && norm(e.target.value).length > 2) pick(+l[0].dataset.i, false); }, 400); });
     svg.setAttribute('viewBox', vb.join(' ')); const mapRo = new ResizeObserver(size); mapRo.observe(svg);
     const c = new URLSearchParams(location.search).get('city'), i = P.findIndex(p => p.k === c); if (i >= 0) { $(`[data-reg="${P[i].r}"]`, map).click(); pick(i, true); } else pick(0, false, false);
   }
 }
 
-/* формы: на сервер, если он указан в data/config.json, иначе письмом */
-// заявка по спецпроекту: окно с выбранной темой, без скрипта ссылка ведёт к форме контактов
-const ask = $('#ask'); if (ask) {
-  const f = $('form', ask), base = f.dataset.subject;
-  $$('[data-ask]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); $('h2 span', ask).textContent = a.dataset.ask; f.dataset.subject = `${base}: ${a.dataset.ask}`; ask.showModal(); $('input', f).focus(); }));
-  $('.ib', ask).addEventListener('click', () => ask.close()); ask.addEventListener('click', e => { if (e.target === ask) ask.close(); });
-}
-$$('[data-topic]').forEach(a => a.addEventListener('click', () => { const m = $('#rd-m'); if (m && !m.value) m.value = `${a.dataset.topic}: `; }));
-const want = new URLSearchParams(location.search).get('m'); if (want && $('#cf-m')) $('#cf-m').value = `${u('Интересует')}: ${want}`;
-const ct = new URLSearchParams(location.search).get('city'); if (ct && $('#inf-g')) $('#inf-g').value = ct;
-$$('form.form').forEach(f => f.addEventListener('submit', async e => {
-  e.preventDefault(); const m = $('.f-msg', f), o = {}; for (const [k, v] of new FormData(f)) if (v) o[k] = o[k] ? o[k] + ', ' + v : v;
-  o[u('Страница')] = location.href; m.className = 'f-msg';
-  if (!D.form) { const body = Object.entries(o).map(x => x.join(': ')).join('\r\n'); location.href = `mailto:${D.mail}?subject=${encodeURIComponent(f.dataset.subject)}&body=${encodeURIComponent(body)}`; m.textContent = `${u('Сейчас откроется почтовая программа с готовым письмом: нажмите в ней «Отправить». Если она не открылась, скопируйте текст и отправьте его на')} ${D.mail}. `; const c = document.createElement('button'); c.type = 'button'; c.className = 'btn sm'; c.textContent = u('Скопировать текст заявки'); c.onclick = async () => { try { await navigator.clipboard.writeText(body); c.textContent = u('Скопировано'); } catch {} }; m.append(c); return; }
-  const b = $('[type=submit]', f); b.disabled = true;
-  try { const r = await fetch(D.form, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ subject: f.dataset.subject, ...o }) }); if (!r.ok) throw 0; f.reset(); m.textContent = u('Заявка отправлена. Ответим на указанный email.'); }
-  catch { m.classList.add('err'); m.textContent = `${u('Не удалось отправить. Напишите на')} ${D.mail}`; }
-  b.disabled = false;
-}));
 /* один день машины */
 const dayEl = $('#day');
 if (dayEl) {
@@ -225,12 +294,12 @@ if (dayEl) {
   const set = h => {
     const f = at(P, h), p = rt.getPointAtLength(len * f), go = at(P, Math.min(h + .05, 19)) > f && f < 1, sp = !go ? 0 : Math.abs(h - 9.5) < .15 ? 96 : Math.round(68 + 14 * Math.sin(h * 3));
     $('.me', dayEl).setAttribute('cx', p.x); $('.me', dayEl).setAttribute('cy', p.y); $('.rt2', dayEl).style.strokeDasharray = `${f} 2`;
-    V('t').textContent = hm(h); V('s').textContent = sp; V('f').textContent = Math.round(at(F, h)); $('.day-g i', dayEl).style.left = (h - 7) / 12 * 100 + '%'; r.setAttribute('aria-valuetext', hm(h));
+    V('t').textContent = hm(h); V('s').textContent = sp; V('f').textContent = Math.round(at(F, h)); $('.day-g i', dayEl).style.left = (h - 7) / 12 * 100 + '%'; r.setAttribute('aria-valuetext', `${hm(h)}, ${sp} ${u('км/ч')}, ${Math.round(at(F, h))} ${u('л')}`);
     $$('.day-e button', dayEl).forEach(b => b.setAttribute('aria-pressed', Math.abs(b.dataset.h - h) < .03));
   };
   r.addEventListener('input', () => set(+r.value));
   $$('.day-e button', dayEl).forEach(b => b.addEventListener('click', () => { r.value = b.dataset.h; set(+b.dataset.h); }));
-  set(+r.value);
+  set(+r.value); addEventListener('pageshow', () => set(+r.value));
 }
 /* подбор комплекта */
 const kb = $('#kb');
@@ -248,6 +317,6 @@ if (kb) {
   };
   // высота карточки постоянная: выбор датчиков не двигает страницу
   const fix = () => { const r = $('.kb-r', kb), sh = $$('[data-k]', kb), h = sh.map(e => e.hidden); r.style.minHeight = ''; if (innerWidth > 900) { sh.forEach(e => { e.hidden = false; }); r.style.minHeight = r.offsetHeight + 'px'; sh.forEach((e, i) => { e.hidden = h[i]; }); } };
-  kb.addEventListener('change', upd); upd(); fix(); document.fonts?.ready.then(fix); let kw = innerWidth; addEventListener('resize', () => { if (innerWidth !== kw) { kw = innerWidth; fix(); } });
+  kb.addEventListener('change', upd); upd(); addEventListener('pageshow', upd); fix(); document.fonts?.ready.then(fix); let kw = innerWidth; addEventListener('resize', () => { if (innerWidth !== kw) { kw = innerWidth; fix(); } });
 }
 })();

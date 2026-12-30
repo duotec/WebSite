@@ -53,11 +53,12 @@ const silk = new T.PlaneGeometry(17, 3.2); silk.rotateX(-Math.PI / 2); silk.tran
 const sm = add(silk, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, map: print(1024, 192, x => { x.fillStyle = '#d1e3dd'; x.font = 'bold 70px Arial'; x.fillText('DuoTEC', 5, 82); x.font = '40px Arial'; x.fillText('X series', 7, 143); }) }), 'board', 43); sm.castShadow = false;
 meshes.forEach(m => { m.userData.o = 1; });
 
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, clamp = t => Math.min(1, Math.max(0, t));
 let v = 0, yaw = .75, pitch = .62, sel = '', anim = null, frame = 0;
 const paint = now => {
   frame = 0; let more = false;
-  if (anim) { const k = clamp((now - anim.t0) / anim.ms); v = anim.from + (anim.to - anim.from) * k; if (anim.spin) yaw = .75 + Math.sin(k * Math.PI) * .55; range.value = v; if (k < 1) more = true; else anim = null; }
+  if (anim) { const k = clamp((now - anim.t0) / anim.ms); v = anim.from + (anim.to - anim.from) * k; if (anim.spin) yaw = .75 + Math.sin(k * Math.PI) * .55; range.value = v; range.setAttribute('aria-valuetext', Math.round(v * 100) + '%'); if (k < 1) more = true; else anim = null; }
   for (const m of meshes) {
     const u = m.userData, [a, b] = when[u.l], aim = !sel || sel === u.l || sel === 'case' && u.l === 'base' ? 1 : .1;
     m.position.y = u.y + u.up * ease(clamp((v - a) / (b - a)));
@@ -71,7 +72,7 @@ const paint = now => {
 };
 const draw = () => { frame ||= requestAnimationFrame(paint); };
 const label = () => { const open = anim ? anim.to > .5 : v > .5; play.textContent = open ? play.dataset.b : play.dataset.a; };
-const go = (to, ms = 3200, spin = true) => { anim = { from: v, to, ms: Math.max(400, ms * Math.abs(to - v)), t0: performance.now(), spin }; label(); draw(); };
+const go = (to, ms = 3200, spin = true) => { anim = { from: v, to, ms: calm ? 1 : Math.max(400, ms * Math.abs(to - v)), t0: performance.now(), spin: spin && !calm }; label(); draw(); };
 const pick = l => { sel = sel === l ? '' : l; items.forEach(b => b.setAttribute('aria-pressed', b.dataset.l === sel)); if (sel && v < .99) go(1, 1600, false); if (sel && stage.getBoundingClientRect().bottom < 300) stage.scrollIntoView({ block: 'start' }); draw(); };
 items.forEach(b => b.addEventListener('click', () => pick(b.dataset.l)));
 play.addEventListener('click', () => { if (sel) pick(sel); go((anim ? anim.to : v) > .5 ? 0 : 1); });
@@ -80,10 +81,10 @@ let drag = null;
 canvas.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); if (anim) anim.spin = false; });
 canvas.addEventListener('pointermove', e => { if (!drag) return; yaw -= (e.clientX - drag[0]) * .008; if (e.pointerType === 'mouse') pitch = Math.max(-.6, Math.min(1.4, pitch + (e.clientY - drag[1]) * .008)); drag = [e.clientX, e.clientY]; draw(); });
 ['pointerup', 'pointercancel'].forEach(n => canvas.addEventListener(n, () => { drag = null; }));
-canvas.addEventListener('webglcontextlost', () => box.classList.remove('on'));
+canvas.addEventListener('webglcontextlost', () => { box.classList.remove('on'); box.querySelector('.in-c').hidden = true; });
 new ResizeObserver(() => { gl.setSize(stage.clientWidth, stage.clientHeight, false); draw(); }).observe(stage);
 gl.setSize(stage.clientWidth, stage.clientHeight, false); paint(performance.now());
 box.classList.add('on'); box.querySelector('.in-c').hidden = false;
 // первая разборка запускается сама, когда блок виден
-const io = new IntersectionObserver(e => { if (e[0].isIntersecting) { io.disconnect(); setTimeout(() => { if (v === 0 && !anim) go(1); }, 500); } }, { threshold: .45 }); io.observe(stage);
+const io = new IntersectionObserver(e => { if (e[0].isIntersecting) { io.disconnect(); setTimeout(() => { if (v === 0 && !anim && !calm) go(1); }, 500); } }, { threshold: .45 }); io.observe(stage);
 })();
