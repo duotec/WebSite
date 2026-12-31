@@ -4,6 +4,8 @@ const u = s => D.ui[s] || s, R = document.body.dataset.root, A = document.body.d
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const X = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>', DN = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>';
 const press = (list, on) => list.forEach(b => b.setAttribute('aria-pressed', b === on));
+// цели Яндекс Метрики: без счётчика (src/metrika.js) вызов ничего не делает
+window.DTGoal = window.DTGoal || (() => {});
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 
 /* меню */
@@ -151,7 +153,7 @@ $$('form.form').forEach(f => {
           c.replaceWith(t); t.focus(); t.select();
         }
       };
-      const w = document.createElement('span'); w.className = 'f-w'; w.append(c); [['Telegram', D.tg], ['MAX', D.max]].forEach(([n, h]) => { const a = document.createElement('a'); a.className = 'btn sm'; a.textContent = n; a.href = h; a.target = '_blank'; a.rel = 'noopener'; w.append(a); }); m.classList.add('wait'); m.append(w); m.scrollIntoView({ block: 'nearest' }); setTimeout(() => { busy = false; }, 1500);
+      const w = document.createElement('span'); w.className = 'f-w'; w.append(c); [['Telegram', D.tg], ['MAX', D.max]].forEach(([n, h]) => { const a = document.createElement('a'); a.className = 'btn sm'; a.textContent = n; a.href = h; a.target = '_blank'; a.rel = 'noopener'; w.append(a); }); m.classList.add('wait'); m.append(w); m.scrollIntoView({ block: 'nearest' }); setTimeout(() => { busy = false; }, 1500); window.DTGoal('lead_mail');
       return;
     }
     b.setAttribute('aria-disabled', 'true'); m.textContent = u('Отправляем…');
@@ -160,7 +162,7 @@ $$('form.form').forEach(f => {
       const r = await fetch(D.form, { method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ form: f.id, lang: document.documentElement.lang, subject: f.dataset.subject, topic: f.dataset.topic, page: location.href, fields: Object.fromEntries(all.filter(e => e.dataset.k && e.value.trim()).map(e => [e.dataset.k, e.value.trim()])), text: o }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.ok === false) throw 0;
-      f.reset(); m.textContent = u('Заявка отправлена. Ответим по телефону или на почту.');
+      window.DTGoal('lead'); f.reset(); m.textContent = u('Заявка отправлена. Ответим по телефону или на почту.');
     } catch { m.classList.add('err'); m.textContent = `${u('Не удалось отправить. Напишите на')} ${D.mail}`; }
     m.scrollIntoView({ block: 'nearest' }); clearTimeout(tm); b.removeAttribute('aria-disabled'); busy = false;
   });
