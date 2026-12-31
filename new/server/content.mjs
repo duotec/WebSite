@@ -81,21 +81,22 @@ export const upload = (bytes, type, fail) => {
 };
 upload.MAX = 1.5 * 2 ** 20; upload.BIG = 'Фото больше 1,5 МБ. Уменьшите его и загрузите ещё раз';
 
+// Ссылка: https без логина в адресе или путь внутри сайта
+export const siteLink = s => { if (/[\s"'<>\\]/.test(s)) return false; if (/^\/(?!\/)/.test(s)) return true; try { const u = new URL(s); return /^https:\/\//i.test(s) && !u.username && !u.password && u.hostname.includes('.'); } catch { return false; } };
+
 /* ---------- объявления ----------
    D: all(), one(id), add(n) → id, put(n), del(id), hit(id, 'views' | 'clicks'), touch() правка меняет файлы сайта, log(почта, строка).
    Вид и правила одни для панели, сайта и файла data/notices.json */
 export const notices = ({ D, fail, now, tiers }) => {
   const { line } = wording, PLACE = ['top', 'catalog', 'account'], TONE = ['promo', 'info', 'warn'], KEYS = ['title', 'text', 'link', 'place', 'tone', 'audience', 'from', 'to', 'enabled', 'closable', 'sort'];
   const NEW = { title: '', text: '', link: null, place: 'top', tone: 'info', audience: 'all', from: null, to: null, enabled: false, closable: true, sort: 0 }, HOLE = /\[[^\]]*\]/g, eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  // https без логина в адресе или путь внутри сайта
-  const goodUrl = s => { if (/[\s"'<>\\]/.test(s)) return false; if (/^\/(?!\/)/.test(s)) return true; try { const u = new URL(s); return /^https:\/\//i.test(s) && !u.username && !u.password && u.hostname.includes('.'); } catch { return false; } };
   // Время без пояса московское, храним UTC
   const goodTime = v => { const m = typeof v === 'string' && /^(20\d\d-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?)(Z|[+-]\d\d:\d\d)?$/.exec(v.trim()), t = m ? Date.parse(m[1] + (m[2] || '+03:00')) : NaN; return isNaN(t) ? undefined : new Date(t).toISOString(); };
   const good = n => {
     const e = {}, o = { ...n }, t = (k, max, v) => { if (typeof v !== 'string') { e[k] = 'Нужен текст'; return ''; } const x = line(v).replace(/ {2,}/g, ' '); if (x.length > max) e[k] = `Не длиннее ${max} знаков, сейчас ${x.length}`; return x; };
     o.title = t('title', 80, n.title ?? ''); o.text = t('text', 200, n.text ?? ''); if (!o.title && !o.text && !e.title && !e.text) e.title = 'Напишите заголовок или текст';
     if (n.link == null) o.link = null; else if (typeof n.link !== 'object' || Array.isArray(n.link)) e.link = 'Ссылка: label и url';
-    else { const label = t('link', 40, n.link.label ?? ''), url = t('link', 300, n.link.url ?? ''); o.link = label || url ? { label, url } : null; if (o.link && !e.link) { if (!label) e.link = 'Напишите текст кнопки'; else if (!goodUrl(url.replace(HOLE, 'x.x'))) e.link = 'Ссылка: https://… или страница сайта, например /catalog/'; } }
+    else { const label = t('link', 40, n.link.label ?? ''), url = t('link', 300, n.link.url ?? ''); o.link = label || url ? { label, url } : null; if (o.link && !e.link) { if (!label) e.link = 'Напишите текст кнопки'; else if (!siteLink(url.replace(HOLE, 'x.x'))) e.link = 'Ссылка: https://… или страница сайта, например /catalog/'; } }
     if (!PLACE.includes(n.place)) e.place = 'Выберите место'; if (!TONE.includes(n.tone)) e.tone = 'Выберите характер'; if (!['all', 'guests', 'clients', ...tiers].includes(n.audience)) e.audience = 'Выберите, кому показать';
     else if (n.place === 'account' && n.audience === 'guests') e.audience = 'В кабинете гостей не бывает. Выберите клиентов или другое место';
     for (const k of ['from', 'to']) { o[k] = n[k] === null || n[k] === '' ? null : goodTime(n[k]); if (o[k] === undefined) e[k] = 'Дата и время вида 2026-01-31T09:00'; }
@@ -349,4 +350,39 @@ export const content = ({ D, fail, now, mail, panel }) => {
   const usedPhotos = () => new Set([...D.cards().flatMap(c => c.photos), ...D.history({}).flatMap(r => r.changes.filter(x => x.field === 'photos').flatMap(x => [...x.from, ...x.to])), ...D.proposals({ state: 'open' }).flatMap(p => p.items.flatMap(x => [...x.create?.photos || [], ...x.changes.filter(c => c.field === 'photos').flatMap(c => c.to)]))].map(p => p.id));
 
   return { list, view, batch, edit, create, importing, history, undo, proposals, accept, reject, withdraw, count, unpublished, usedPhotos, photos };
+};
+
+/* ---------- журнал обновлений ----------
+   Записи на странице «О компании». Сверху самые новые, запись без даты ниже остальных. Файл сайта: data/journal.json */
+export const news = ({ D, fail, now }) => {
+  const { line } = wording, KEYS = ['tag', 'date', 'title', 'text', 'link', 'enabled'], NEW = { tag: '', date: '', title: '', text: '', link: null, enabled: false }, HOLE = /\[[^\]]*\]/g, eq = (a, b) => JSON.stringify(a) === JSON.stringify(b), MAX = { tag: 24, title: 90, text: 400 };
+  // 31.01.2026, 2026-01-31 или просто год
+  const goodDate = v => { const x = line(v); if (!x || /^20\d\d$/.test(x)) return x; const m = /^(\d\d)\.(\d\d)\.(20\d\d)$/.exec(x), k = m ? `${m[3]}-${m[2]}-${m[1]}` : x, t = /^20\d\d-\d\d-\d\d$/.test(k) ? new Date(k + 'T00:00:00Z') : NaN; return isNaN(t) || t.toISOString().slice(0, 10) !== k ? undefined : k.split('-').reverse().join('.'); };
+  const good = n => {
+    const e = {}, o = { ...n }; for (const k of Object.keys(MAX)) { if (typeof n[k] !== 'string') { e[k] = 'Нужен текст'; continue; } o[k] = line(n[k]).replace(/ {2,}/g, ' '); if (o[k].length > MAX[k]) e[k] = `Не длиннее ${MAX[k]} знаков, сейчас ${o[k].length}`; }
+    if (!o.title && !e.title) e.title = 'Напишите заголовок'; o.date = typeof n.date === 'string' ? goodDate(n.date) : undefined; if (o.date === undefined) e.date = 'Дата вида 31.01.2026 или только год';
+    if (n.link == null) o.link = null; else if (typeof n.link !== 'object' || Array.isArray(n.link) || ['label', 'url'].some(k => typeof (n.link[k] ?? '') !== 'string')) e.link = 'Ссылка: label и url';
+    else { const label = line(n.link.label), url = line(n.link.url); o.link = label || url ? { label, url } : null; if (o.link) { if (!label) e.link = 'Напишите текст ссылки'; else if (label.length > 40 || url.length > 300) e.link = 'Слишком длинная ссылка'; else if (!siteLink(url.replace(HOLE, 'x.x'))) e.link = 'Ссылка: https://… или страница сайта, например /catalog/'; } }
+    if (typeof n.enabled !== 'boolean') e.enabled = 'Да или нет'; else if (n.enabled) { for (const [k, v] of [['tag', o.tag], ['title', o.title], ['text', o.text], ['link', o.link && o.link.label + o.link.url]]) if (!e[k] && v && v.search(HOLE) >= 0) e[k] = 'Замените подсказки в квадратных скобках'; if (!e.text && !o.text) e.text = 'Напишите пару фраз: что изменилось и чем это полезно'; }
+    const l = Object.values(e); if (l.length) fail(422, l.length > 1 ? 'Проверьте выделенные поля' : l[0], { fields: e }); return o;
+  };
+  const view = n => ({ ...n, state: n.enabled ? 'live' : 'draft' }), open = ({ id, tag, date, title, text, link }) => ({ id, tag, date, title, text, link }), when = n => n.date.split('.').reverse().join('-');
+  const order = l => l.sort((a, b) => when(a) < when(b) ? 1 : when(a) > when(b) ? -1 : a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : a.id - b.id), live = () => order(D.all().filter(n => n.enabled));
+  const touch = (...l) => { if (l.some(n => n.enabled)) D.touch(); }, pick = b => { const odd = Object.keys(b).find(k => !KEYS.includes(k)); if (odd) fail(422, `Неизвестное поле ${odd.slice(0, 40)}`); return b; };
+  const one = id => (/^\d{1,15}$/.test(id) && D.one(+id)) || fail(404, 'Запись не найдена'), log = (who, n, what) => D.log(who.email, `Журнал обновлений «${n.title}»: ${what}`);
+  const add = (n, by) => { const at = now(); return D.add({ ...n, rev: 1, created_by: by, created_at: at, updated_at: at }); };
+  return {
+    good, list: () => ({ news: order(D.all()).map(view) }),
+    create(b, who) { if (D.all().length >= 500) fail(409, 'Записей уже 500. Удалите старые'); const n = good({ ...NEW, ...pick(b) }), id = add(n, { email: who.email, name: who.name }); touch(n); log(who, n, n.enabled ? 'добавлено на сайт' : 'сохранён черновик'); return { item: view(D.one(id)) }; },
+    edit(id, { rev, ...b }, who) {
+      const old = one(id); if (!Number.isSafeInteger(rev)) fail(422, 'Нужна ревизия записи rev'); if (rev !== old.rev) fail(409, 'Запись уже изменил другой сотрудник', { item: view(old) });
+      const n = good({ ...old, ...pick(b) }), ch = KEYS.filter(k => !eq(n[k], old[k])); if (!ch.length) return { item: view(old) };
+      Object.assign(n, { rev: old.rev + 1, updated_at: now() }); D.put(n); touch(old, n); log(who, n, [...(ch.includes('enabled') ? [n.enabled ? 'показано на сайте' : 'убрано с сайта'] : []), ...(ch.some(k => k !== 'enabled') ? ['изменено'] : [])].join(' и ')); return { item: view(D.one(n.id)) };
+    },
+    remove(id, who) { const n = one(id); D.del(n.id); touch(n); log(who, n, 'удалено'); return { ok: true }; },
+    shown: () => ({ news: live().slice(0, 30).map(open) }),
+    // Вид файла data/journal.json: черновики в открытые файлы сайта не попадают
+    files: () => live().slice(0, 30).map(n => ({ publish: true, date: n.date, tag: n.tag, title: n.title, text: n.text, ...(n.link ? { link: [n.link.url, n.link.label] } : {}) })),
+    seed: l => l.forEach(x => add(good({ tag: x.tag || '', date: x.date || '', title: x.title, text: x.text, link: x.link ? { url: x.link[0], label: x.link[1] } : null, enabled: !!x.publish }), { email: '', name: 'Из файла сайта' })),
+  };
 };

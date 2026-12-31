@@ -13,6 +13,7 @@ import { invoice as pdf } from './invoice.mjs';
 import { STATUS, orderExport, orderView } from './orders.mjs';
 import { ROUND, TIERS, TIER_NAMES, badPercent, effective, percentOf, priceFor } from './prices.mjs';
 import { registerNotices } from './notices.mjs';
+import { registerNews } from './news.mjs';
 import { settings } from './settings.mjs';
 import { staff } from './staff.mjs';
 
@@ -441,7 +442,8 @@ export function createApp({ db, cfg, box }) {
     return { ok: true };
   });
   const notices = registerNotices(on, { db, fail, run, get, all, now, box, team, over, tiers: TIERS, touch: () => cards.touch('notices') });
-  const cards = registerCards(on, { db, cfg, fail, run, get, all, now, mail, adminUrl, team, limit, notices: notices.files });
+  const news = registerNews(on, { db, cfg, fail, run, get, all, now, box, touch: () => cards.touch('news') });
+  const cards = registerCards(on, { db, cfg, fail, run, get, all, now, mail, adminUrl, team, limit, notices: notices.files, news: news.files });
 
   /* ---------- 1С / ЭДО, ключ в заголовке X-Api-Key ---------- */
   const orderByNo = p => get('SELECT * FROM orders WHERE number = ?', p.number) || fail(404, 'Заказ не найден');

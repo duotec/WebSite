@@ -9,7 +9,7 @@ import { publisher } from './publish.mjs';
 
 const XLSX = 'DuoTEC_Data_Standard_2026.xlsx', J = JSON.stringify;
 
-export function registerCards(on, { db, cfg, fail, run, get, all, now, mail, adminUrl, team, limit, notices }) {
+export function registerCards(on, { db, cfg, fail, run, get, all, now, mail, adminUrl, team, limit, notices, news }) {
   db.exec(readFileSync(new URL('./cards.sql', import.meta.url), 'utf8'));
   const src = f => join(cfg.siteSrc, 'data', f), json = f => JSON.parse(readFileSync(src(f), 'utf8'));
   const ready = ['dtm.json', 'dta.json', 'legacy.json', 'specials.json', XLSX].every(f => existsSync(src(f)));
@@ -64,7 +64,7 @@ export function registerCards(on, { db, cfg, fail, run, get, all, now, mail, adm
     for (const m of json('dta.json').modules) add('dta', m, m.status || 'active', m.values);
     for (const { id, product, status, sku, short, about, photos, ...s } of json('specials.json')) add('special', { id, product, sku, short, about, photos }, status || 'active', { cert: null, docs: '', ...s });
   });
-  const site = publisher({ db, cfg, get, run, now, ready, list, photo: D.photo, notices }), rules = content({ D, fail, now, mail, panel: adminUrl });
+  const site = publisher({ db, cfg, get, run, now, ready, list, photo: D.photo, notices, news }), rules = content({ D, fail, now, mail, panel: adminUrl });
 
   /* ---------- маршруты ---------- */
   const m = (role, method, path, fn) => on(role, method, path, async x => { need(); return fn(x); }), PROPOSE = 'cards.edit|cards.propose', tx = fn => x => db.tx(() => fn(x));
@@ -106,7 +106,7 @@ export function registerCards(on, { db, cfg, fail, run, get, all, now, mail, adm
   };
   m('publish', 'POST', '/admin/publish', () => { if (!site.enabled) fail(409, 'Публикация не настроена. Администратору: задайте SITE_OUT'); if (!site.start()) fail(409, 'Сайт уже публикуется'); return { ok: true, publish: site.state() }; });
   const publish = () => ({ ...site.state(), diff: ready ? rules.unpublished(c => c.site_rev) : [] });
-  // Объявления попадают в файлы сайта, только если сайт работает без сервера
+  // Объявления попадают в файлы сайта, только если сайт работает без сервера. Журнал обновлений попадает всегда: его читают поисковики
   const still = !ready || !json('config.json').shopApi, touch = what => { if (what !== 'notices' || still) site.touch(); };
   return { publish, touch, clean, first: site.first, stop: site.stop, count: who => ready ? rules.count(who) : 0 };
 }

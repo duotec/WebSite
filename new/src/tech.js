@@ -2,25 +2,22 @@
 /* ---------- технические блоки: подсветка по кругу и поиск CAN-программы ---------- */
 (() => {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  document.querySelectorAll('[data-dc]').forEach(root => {
-    const items = [...root.querySelectorAll('[data-i]')], n = Math.max(...items.map(x => +x.dataset.i)) + 1, btn = root.querySelector('[data-pause]'), rig = root.hasAttribute('data-rig');
-    let k = 0, timer, seen = false, paused = still, hold = false;
-    const show = i => {
-      k = i; items.forEach(x => { const j = +x.dataset.i; x.classList.toggle('on', j === k); if (rig) x.classList.toggle('was', j < k && j >= 6 && k >= 6); });
-      root.dataset.k = k;
+  /* сценки по кругу: шаги внутри, затем следующая. При отключённых анимациях виден итог, а переключают кнопками */
+  document.querySelectorAll('[data-scn]').forEach(root => {
+    const art = [...root.querySelectorAll('.scn-a')], tab = [...root.querySelectorAll('.scn-t .seg button')], btn = root.querySelector('[data-pause]'), ok = +(root.dataset.ok || 0), last = art.map(a => a.querySelectorAll('[data-i]').length - 1);
+    let a = 0, k = 0, timer, seen = false, paused = still;
+    const show = (i, j) => {
+      a = i; k = j;
+      art.forEach((x, n) => x.classList.toggle('on', n === a)); tab.forEach((x, n) => x.setAttribute('aria-pressed', n === a));
+      art[a].querySelectorAll('[data-i]').forEach(x => { x.classList.toggle('cur', +x.dataset.i === k && !paused); x.classList.toggle('wait', +x.dataset.i > k); });
+      art[a].classList.toggle('bad', k < ok);
     };
-    const run = () => { clearTimeout(timer); if (seen && !paused && !hold && !document.hidden) timer = setTimeout(() => { show((k + 1) % n); run(); }, rig && k >= 6 ? 1500 : 1900); };
+    const run = () => { clearTimeout(timer); if (seen && !paused && !document.hidden) timer = setTimeout(() => { k < last[a] ? show(a, k + 1) : show((a + 1) % art.length, 0); run(); }, k === last[a] ? 4200 : ok ? 2300 : 900); };
     const label = () => { root.classList.toggle('paused', paused); btn.setAttribute('aria-label', paused ? btn.dataset.r : btn.dataset.p); };
-    btn.hidden = false; label(); show(0);
-    btn.addEventListener('click', () => { paused = !paused; label(); if (!paused) show((k + 1) % n); run(); });
-    root.addEventListener('pointerover', e => { const x = e.pointerType === 'mouse' && e.target.closest('[data-i]'); hold = !!x; if (x) show(+x.dataset.i); run(); });
-    root.addEventListener('pointerleave', () => { hold = false; run(); });
-    root.querySelectorAll('[data-l][aria-pressed]').forEach(b => b.addEventListener('click', () => {
-      root.querySelectorAll('[data-l][aria-pressed]').forEach(x => x.setAttribute('aria-pressed', x === b));
-      root.querySelectorAll('p[data-l]').forEach(p => { p.hidden = p.dataset.l !== b.dataset.l; });
-      root.querySelector('.rig-w').dataset.w = b.dataset.l;
-    }));
-    new IntersectionObserver(e => { seen = e.at(-1).isIntersecting; root.classList.toggle('seen', seen); run(); }, { threshold: .2 }).observe(root);
+    root.classList.add('scn-on'); btn.hidden = false; label(); show(0, paused ? last[0] : 0);
+    btn.addEventListener('click', () => { paused = !paused; label(); if (paused) show(a, last[a]); else show(a, k < last[a] ? k : 0); run(); });
+    tab.forEach((x, i) => x.addEventListener('click', () => { show(i, paused ? last[i] : 0); run(); }));
+    new IntersectionObserver(e => { seen = e.at(-1).isIntersecting; root.classList.toggle('seen', seen); run(); }, { threshold: .25 }).observe(root);
     document.addEventListener('visibilitychange', run);
   });
 

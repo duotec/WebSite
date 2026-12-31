@@ -18,7 +18,7 @@ const open = async (t, env) => {
 
 test('права: каждый адрес сервера проверен для каждой роли', async t => {
   const S = await open(t); for (const r of Object.keys(E)) await S.hire(r); S.tok.client = (await S.client('c@duotec.test')).token;
-  const src = ['app', 'cards', 'notices'].map(f => { try { return readFileSync(new URL(`../${f}.mjs`, import.meta.url), 'utf8'); } catch { return ''; } }).join('\n');
+  const src = ['app', 'cards', 'notices', 'news'].map(f => { try { return readFileSync(new URL(`../${f}.mjs`, import.meta.url), 'utf8'); } catch { return ''; } }).join('\n');
   const routes = [...src.matchAll(/\b(?:on|m)\((?:'([\w.|]+)'|(PROPOSE)), '(\w+)', '(\/admin[^']*)'/g)].map(m => [m[1] || 'cards.edit|cards.propose', m[3], m[4].replace(/:sku|:id/g, '999').replace(':email', 'x@y.zz')]); assert.ok(routes.length > 30, routes.length);
   for (const [need, method, path] of routes) {
     const p = '/api' + path, call = who => S.call(method, path, ['GET', 'DELETE'].includes(method) ? undefined : {}, { token: S.tok[who] });
