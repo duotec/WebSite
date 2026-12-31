@@ -88,6 +88,8 @@ test('CommerceML: опасные и битые файлы, размер', async 
   await bad('<!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/passwd">]><КоммерческаяИнформация>&x;</КоммерческаяИнформация>', /запрещены/); await bad(doc('<a>&x;</a>'), /сущности/); await bad(doc('<a></b>'), /повреждён/); await bad('<a/>', /не файл CommerceML/); await bad('привет', /повреждён/); await bad('', /повреждён/); await bad(doc('<a>'.repeat(50) + '</a>'.repeat(50)), /слишком большой/); await bad(Buffer.from(doc('<a>я</a>').replace('UTF-8', 'koi8-r')), /Кодировка/); await bad(cp1251(doc('<а>я</а>')), /кодировке/); await bad(doc(`<a ${'x '.repeat(9e3)}/>`), /повреждён/);
   const go = await S.session('catalog'), big = Buffer.alloc(9 << 20, 32); await go('file&filename=a.xml', { body: big }); assert.match((await go('file&filename=a.xml', { body: big })).text, /больше 16 МБ/); const over = await go('file&filename=a.xml', { body: Buffer.alloc(11 << 20) }).catch(() => null); if (over) assert.equal(over.status, 413);
   const at = Date.now(); await bad(doc('<a/>'.repeat(5e5)), /слишком большой/); assert.ok(Date.now() - at < 5000);
+  // длинные имена без «=» не держат сервер: разбор идёт за один проход
+  const t1 = Date.now(); for (const junk of ['b', '"b"', 'b ']) parseXml(doc(`<a ${junk.repeat(9000 / junk.length)}/>`.repeat(200))); assert.ok(Date.now() - t1 < 3000, `${Date.now() - t1} мс`);
   assert.equal(decode(Buffer.from('\ufeff<a/>')), '<a/>'); const x = parseXml(doc('<a b="1 &gt; &quot;2&quot;">x&#1071;&amp;<![CDATA[<z>]]><!-- <c> --></a>')).k[0]; assert.deepEqual([x.a.b, x.t], ['1 > "2"', 'xЯ&<z>']);
 });
 

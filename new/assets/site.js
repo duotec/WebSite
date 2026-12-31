@@ -315,7 +315,7 @@ if (cmp) {
   addEventListener('pageshow', () => { if ($('#diff').checked !== st.diff) { st.diff = $('#diff').checked; draw(); } });
   $('#diff').addEventListener('change', e => { st.diff = e.target.checked; draw(); url(); });
   $('#csv').addEventListener('click', () => {
-    const { C, L } = model(), sep = document.documentElement.lang === 'en' ? ',' : ';', c = s => `"${String(s).replace(/^[=+@\t]/, "'$&").replace(/\u2060/g, '').replace(/\u00a0/g, ' ').replace(/"/g, '""')}"`;
+    const { C, L } = model(), sep = document.documentElement.lang === 'en' ? ',' : ';', c = s => `"${String(s).replace(/\u2060/g, '').replace(/\u00a0/g, ' ').replace(/^\s*[=+@-]/, "'$&").replace(/"/g, '""')}"`;
     const s = [['', u('Параметр'), ...C.map(x => x.n)], ...L.filter(r => !st.diff || r.d).map(r => [r.g, r.n, ...r.c.map(txt)])].map(r => r.map(c).join(sep)).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + s], { type: 'text/csv;charset=utf-8' })); a.download = 'duotec-compare.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   });

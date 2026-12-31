@@ -86,6 +86,16 @@ test('адреса из панели: без переадресаций и сл�
   const big = createServer((q, r) => { const b = Buffer.alloc(1 << 20); const go = () => { while (r.write(b)); }; r.on('drain', go); go(); }), bp = await listen(big); t.after(() => { big.closeAllConnections(); big.close(); }); await assert.rejects(post(`http://127.0.0.1:${bp}/`, '{}'), /большой ответ/);
 });
 
+test('интеграции: ключ из .env не уходит на чужой адрес, даже если ключ панели стёрт', async t => {
+  const m = await mock(t), S = await start(t, { WEBCONF_URL: m.env.WEBCONF_URL, WEBCONF_KEY: KEYS.webconf, EDO_URL: m.env.EDO_URL, EDO_KEY: KEYS.edo, EDO_PARTICIPANT: 'P-1' }), A = api(S), seen = [];
+  const evil = createServer((q, r) => { seen.push(q.headers.authorization); r.end('{}'); }), url = `http://127.0.0.1:${await listen(evil)}/`; t.after(() => { evil.closeAllConnections(); evil.close(); });
+  for (const [id, k] of [['webconf', 'url'], ['webconf', 'check_url'], ['edo', 'url']]) for (const key of [null, '', ' ']) { const r = await A.set(id, { [k]: url, key }); assert.equal(r.status, 422, `${id}.${k}`); assert.match(r.data.fields.key, /\.env/); }
+  // в два шага: сначала адрес со своим ключом, потом ключ стирают
+  assert.equal((await A.set('edo', { url, key: 'own-edo-key' })).status, 200); assert.equal((await A.test('edo')).data.ok, true); assert.equal((await A.set('edo', { key: null })).status, 422);
+  await A.test('webconf'); await A.test('edo'); assert.deepEqual([...new Set(seen)], ['Bearer own-edo-key']);
+  assert.equal((await A.set('edo', { url: null, key: null })).status, 200, 'вернуть всё к .env можно'); assert.equal((await A.field('edo', 'key')).source, 'env'); assert.equal((await A.test('edo')).data.ok, true);
+});
+
 test('WebConfigurator и 1С подключили в панели: ждавшее уходит сразу', async t => {
   const m = await mock(t), S = await start(t), A = api(S); await S.register('a@a.test'); await S.register('b@b.test', { inn: INN2, webconf_id: '900' }); m.companies.set('900', { id: '900', inn: INN2 });
   assert.equal((await A.set('webconf', { url: m.env.WEBCONF_URL, check_url: m.env.WEBCONF_CHECK_URL })).status, 200); assert.equal((await A.group('webconf')).state, 'partial'); assert.equal((await A.set('webconf', { url: m.env.WEBCONF_URL, key: KEYS.webconf })).status, 200);

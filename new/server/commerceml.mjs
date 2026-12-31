@@ -37,7 +37,8 @@ export function parseXml(s) {
     let e = p + 1, q = ''; for (; e < s.length && (q || s[e] !== '>'); e++) { const c = s[e]; if (q) { if (c === q) q = ''; } else if (c === '"' || c === "'") q = c; else if (c === '<') broken(); } if (e >= s.length) broken();
     const self = s[e - 1] === '/', body = s.slice(p + 1, self ? e - 1 : e), m = /^[^\s/=<>"']+/.exec(body); if (!m || body.length > 1e4) broken();
     if (++nodes > NODES || stack.length > DEPTH) throw new Bad('Файл слишком большой. Выгружайте только товары магазина');
-    const el = { n: m[0], a: {}, k: [], t: '' }; for (const x of body.slice(m[0].length).matchAll(/([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) el.a[x[1]] = plain(x[2] ?? x[3]);
+    // Имя атрибута ищем только с начала слова: иначе длинная строка без «=» разбирается квадратично и держит весь сервер
+    const el = { n: m[0], a: {}, k: [], t: '' }; for (const x of body.slice(m[0].length).matchAll(/(?<![^\s"'])([^\s="']+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) el.a[x[1]] = plain(x[2] ?? x[3]);
     cur.k.push(el); if (!self) stack.push(el); p = e + 1;
   }
   if (stack.length > 1 || top.k.length !== 1) broken();

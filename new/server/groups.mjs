@@ -61,20 +61,24 @@ const GROUPS = [
     text('verify_google', 'site.verifyGoogle', 'Код Google Search Console', 'Из мета-тега google-site-verification, только значение content', { ok: [v => /^[\w-]{8,100}$/.test(v), 'Вставьте только код, без тега'] }),
     url('form_endpoint', 'site.formEndpoint', 'Адрес приёма заявок', 'Куда уходят заявки с форм сайта. Пусто: как задано в data/config.json')] },
 ];
+const field = (g, k) => g.fields.find(f => f.key === k);
 // Что получится после правки: проверки связанных полей
-const cross = (g, v, changed, was) => {
+const cross = (g, v, changed, was, base) => {
   const e = {}, put = (k, m) => { e[k] ??= m; };
   if (g.id === 'seller') {
     if (v.bik && v.account && !check.account(v.account, v.bik)) put('account', 'Счёт не подходит к этому БИК');
     if (v.bik && v.corr_account && !check.corrAccount(v.corr_account, v.bik)) put('corr_account', 'Корреспондентский счёт не подходит к этому БИК');
     if (v.inn && v.ogrn && (v.inn.length === 12) !== (v.ogrn.length === 15)) put('ogrn', v.inn.length === 12 ? 'У ИП нужен ОГРНИП: 15 цифр' : 'У компании нужен ОГРН: 13 цифр');
   }
-  // Новый адрес не получает прежний ключ молча: его надо ввести ещё раз
+  // Новый адрес не получает прежний ключ молча: его надо ввести ещё раз. Стёртый ключ уступает место ключу из .env,
+  // а тот уходит только на адреса из .env, даже если сам адрес сейчас не меняли
   const origin = u => URL.canParse(u || '') ? new URL(u).origin : '';
-  for (const [u, k] of Object.entries(g.keep || {})) if (changed.has(u) && v[u] && v[k] && !changed.has(k) && !Object.keys(g.keep).some(x => origin(was[x]) === origin(v[u]))) put(k, 'Адрес сменился. Введите ключ ещё раз');
+  for (const [u, k] of Object.entries(g.keep || {})) {
+    const back = changed.get(k) === ''; if (!v[u] || !v[k] || changed.get(k) || !back && !changed.has(u)) continue;
+    if (!Object.keys(g.keep).some(x => origin(back ? base(field(g, x)) : was[x]) === origin(v[u]))) put(k, back ? 'Ключ из .env для другого адреса. Введите новый ключ или сотрите и адрес' : 'Адрес сменился. Введите ключ ещё раз');
+  }
   return e;
 };
-const field = (g, k) => g.fields.find(f => f.key === k);
 // was: значения сейчас, base(поле): что задано в .env. Возвращает Map изменённых полей или отвечает 422
 const review = (g, body, was, base) => {
   const e = {}, next = { ...was }, changed = new Map();
@@ -89,7 +93,7 @@ const review = (g, body, was, base) => {
     if (v && f.ok && !f.ok[0](v)) { e[k] = f.ok[1]; continue; }
     changed.set(k, v); next[k] = v || base(f);
   }
-  if (!Object.keys(e).length) Object.assign(e, cross(g, next, changed, was));
+  if (!Object.keys(e).length) Object.assign(e, cross(g, next, changed, was, base));
   if (Object.keys(e).length) fail(422, 'Проверьте выделенные поля', { fields: e });
   return changed;
 };
