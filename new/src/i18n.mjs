@@ -22,6 +22,8 @@ export const UI = [
 ['Сравнить подходящие', 'Compare matches', 'Comparar los que encajan', 'Сәйкестерін салыстыру'],
 ['Эти серии выводим из производства, но поддерживаем. Для новых проектов берите замену из серий S, M и X.', 'We are phasing these series out but still support them. For new projects choose a replacement from the S, M or X series.', 'Retiramos estas series por etapas, pero seguimos dándoles soporte. Para proyectos nuevos elija un reemplazo de las series S, M o X.', 'Бұл серияларды өндірістен шығарамыз, бірақ қолдаймыз. Жаңа жобаларға S, M және X серияларынан алмастыру таңдаңыз.'],
 ['Серия на поддержке', 'Series still supported', 'Serie con soporte', 'Серия қолдауда'],
+['Модуль на поддержке', 'Module still supported', 'Módulo con soporte', 'Модуль қолдауда'], ['Модуль снят с производства', 'Module discontinued', 'Módulo descatalogado', 'Модуль өндірістен алынған'],
+['Какие модули DTA работают с терминалами DTM. О сериях, которых нет в таблице, спросите инженера.', 'Which DTA modules work with DTM terminals. For series not in the table, ask an engineer.', 'Qué módulos DTA funcionan con los terminales DTM. Si su serie no está en la tabla, pregunte a un ingeniero.', 'Қай DTA модульдері DTM терминалдарымен жұмыс істейді. Кестеде жоқ серияларды инженерден сұраңыз.'],
 ['Запросить счёт', 'Request a proforma invoice', 'Solicitar factura proforma', 'Шот сұрау'],
 ['штук, минимальная серия', 'units, minimum production batch', 'unidades, lote mínimo', 'дана, ең шағын партия'],
 ['диапазон работы', 'operating range', 'rango de operación', 'жұмыс диапазоны'],
