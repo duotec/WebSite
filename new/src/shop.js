@@ -42,6 +42,17 @@ roles.forEach(b => { b.onclick = () => S.enter(b.dataset.enter).catch(e => { b.t
 const guide = $('.demo-s [data-guide]');
 if (S.demo && guide) guide.onclick = () => S.api('GET', '/health').then(() => DTDemo.guide()).catch(e => { guide.textContent = e.message; });
 
+/* поиск Ctrl K: личная цена у товаров и переходы в кабинет */
+const GO = [['account/#home', 'Обзор кабинета', 'обзор кабинет ход заказов'], ['account/#orders', 'Мои заказы', 'мои заказы заказ счёт счет трек'], ['account/#cart', 'Корзина и быстрый заказ', 'корзина быстрый заказ список excel'], ['account/#company', 'Реквизиты', 'реквизиты инн банк']];
+document.addEventListener('search:draw', ({ detail: { box, raw } }) => {
+  if (!S.token || access === 'manager' || access === 'guest') return;
+  if (access === 'approved' && cat) $$('a[href*="catalog/"]', box).forEach(a => { const i = cat.items.find(i => a.getAttribute('href').endsWith(`catalog/${i.slug}/`)); if (i) a.insertAdjacentHTML('beforeend', `<span class="sd-p">${i.price === null ? 'по запросу' : S.money(i.price)}</span>`); });
+  const q = raw.toLowerCase(), l = GO.filter(x => q.length > 2 && x[2].split(' ').some(w => w.startsWith(q)) || /^dt-?\d/.test(q) && x[1] === 'Мои заказы'); if (!l.length) return;
+  if (!$('[role=option]', box)) box.innerHTML = '';
+  box.setAttribute('role', 'listbox'); $('#sq').setAttribute('aria-expanded', true);
+  box.insertAdjacentHTML('afterbegin', `<h3 role="presentation">Кабинет</h3>${l.map((x, i) => `<a role="option" aria-selected="false" id="sk-${i}" href="${R}${x[0]}"><b>${x[1]}</b></a>`).join('')}`);
+});
+
 /* цены */
 const PLATE = { guest: [`${account}#register`, 'Цена после регистрации B2B'], pending: [account, 'Оптовая цена\u00a0— после\u00a0проверки компании'], blocked: [account, 'Доступ к ценам приостановлен'], manager: [R + 'manager/', 'Цены видны в панели менеджера'] };
 const plate = () => { const p = PLATE[access] || PLATE.guest; return `<a href="${p[0]}">${p[1]}</a>`; };
@@ -89,7 +100,7 @@ async function load(fresh) {
   draw();
 }
 S.reload = () => load(true);
-document.addEventListener('shop:cart', () => { head(); slots.forEach(drawSlot); });
+document.addEventListener('shop:cart', () => { const c = $('.cart'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); head(); slots.forEach(drawSlot); });
 addEventListener('pageshow', e => { if (e.persisted) load(true); });
 draw(); load();
 })();

@@ -53,9 +53,9 @@ async function boot() {
 // короткие слова не остаются в конце строки, как и на остальных страницах
 const tie = () => { const w = document.createTreeWalker(box, 4); for (let n; n = w.nextNode();) if (!n.parentNode.closest('textarea,.ac-n')) n.data = n.data.replace(/(^|[\s(«])([а-яё]{1,3}) /gi, '$1$2\u00a0').replace(/(^|[\s\u00a0])([а-яё]{1,2}) /gi, '$1$2\u00a0'); };
 /* ---------- разделы ---------- */
-const VIEWS = { orders: ['Мои заказы', orders], cart: ['Корзина', cartView], company: ['Реквизиты', company], profile: ['Профиль и WebConfigurator', profile] }, OUTS = { login: ['Вход', login], register: ['Регистрация', register], cart: VIEWS.cart };
+const VIEWS = { home: ['Обзор', el => H.home(el)], orders: ['Мои заказы', orders], cart: ['Корзина', cartView], company: ['Реквизиты', company], profile: ['Профиль и WebConfigurator', profile] }, OUTS = { login: ['Вход', login], register: ['Регистрация', register], cart: VIEWS.cart };
 const views = () => st.me ? VIEWS : OUTS;
-const cur = () => { const h = location.hash.slice(1); return Object.hasOwn(views(), h) ? h : st.me ? 'orders' : 'login'; };
+const cur = () => { const h = location.hash.slice(1); return Object.hasOwn(views(), h) ? h : st.me ? h.startsWith('orders/') ? 'orders' : 'home' : 'login'; };
 const go = h => { if (location.hash === '#' + h) show(true); else location.hash = h; };
 const cnt = () => cart.count ? ` <b>${cart.count}</b>` : '';
 const banner = () => status() === 'pending' ? `<div class="ac-b"><h2>Проверяем компанию</h2><p>Когда менеджер откроет цены, вам придёт письмо на ${esc(st.me.user.email)}. Пока можно собрать корзину и заполнить реквизиты.</p></div>`
@@ -67,11 +67,13 @@ function show(focus) {
 }
 addEventListener('hashchange', () => { if (cur() !== 'cart') st.done = null; if (!box.querySelector('.ac-sk,.ac-e')) show(true); });
 // вернулись на вкладку: вдруг менеджер открыл цены или сменил статус. Начатый ввод не трогаем
-document.addEventListener('visibilitychange', async () => {
+const sync = async () => {
   if (document.hidden || !st.me || Date.now() - st.seen < 15000) return;
   st.seen = Date.now(); const was = JSON.stringify([st.me, st.orders, st.cat]); await refresh().catch(expired);
   if (st.me && was !== JSON.stringify([st.me, st.orders, st.cat]) && !st.done && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { S.reload(); show(); }
-});
+  else if ($('.ah-u')) $('.ah-u').textContent = `Обновлено в ${new Date(st.seen).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+};
+document.addEventListener('visibilitychange', sync); setInterval(() => { if (/home|orders/.test(cur())) sync(); }, 45e3);
 
 /* ---------- вход ---------- */
 const WAIT = 60, pend = () => { try { const c = JSON.parse(S.keep('code')); return c && Date.now() - c.at < 6e5 ? c : null; } catch { return null; } };
@@ -93,7 +95,7 @@ box.addEventListener('click', async e => {
 });
 async function enter(login, code) {
   S.token = (await S.api('POST', '/code', { login, code })).token;
-  setPend(null); Object.keys(st.draft).filter(k => /^[rl]-/.test(k)).forEach(k => forget(k)); history.replaceState(null, '', cart.count ? '#cart' : '#orders'); await S.reload(); await boot(); $('#ac-t')?.focus();
+  setPend(null); Object.keys(st.draft).filter(k => /^[rl]-/.test(k)).forEach(k => forget(k)); history.replaceState(null, '', cart.count ? '#cart' : '#home'); await S.reload(); await boot(); $('#ac-t')?.focus();
 }
 function register(el) {
   if (pend()?.reg) return code(el);
@@ -141,7 +143,7 @@ const total = l => l.some(x => x.it.price == null) ? null : l.reduce((s, x) => s
 const sum = n => n === null ? 'уточнит менеджер' : money(n);
 function cartView(el) {
   if (st.done) return done(el);
-  if (!cart.count) { el.innerHTML = '<h2 id="ac-t">Корзина пуста</h2><p class="ac-p">Добавьте трекеры и датчики из каталога: кнопка «В заказ» есть в каждой карточке.</p><div class="acts"><a class="btn pri" href="' + R + 'catalog/">Открыть каталог</a></div>'; return; }
+  if (!cart.count) { el.innerHTML = '<h2 id="ac-t">Корзина пуста</h2><p class="ac-p">Добавьте трекеры и датчики из каталога: кнопка «В заказ» есть в каждой карточке.</p><div class="acts"><a class="btn pri" href="' + R + 'catalog/">Открыть каталог</a></div>'; if (st.cat) H.extras(el); return; }
   if (!st.cat) { el.innerHTML = `<h2 id="ac-t">Корзина</h2><p class="ac-p">Не удалось загрузить каталог. Корзина на месте: ${many(cart.count, 'позиция', 'позиции', 'позиций')}.</p><div class="acts"><button type="button" class="btn pri">Повторить</button></div>`; $('.btn', el).onclick = boot; return; }
   const gone = lines().filter(x => !x.it); if (gone.length) { gone.forEach(x => cart.set(x.sku, 0)); el.insertAdjacentHTML('beforebegin', `<p class="rep" role="status">Убрали из корзины то, что больше не продаётся: ${gone.map(x => esc(x.sku)).join(', ')}.</p>`); return cartView(el); }
   const l = lines(), ok = status() === 'approved', req = ok && !st.me.company.requisites_ok;
@@ -153,7 +155,7 @@ function cartView(el) {
   f.addEventListener('change', e => { const li = e.target.closest('[data-sku]'); if (li) cart.set(li.dataset.sku, S.qty(e.target)); });
   $$('.stp input', el).forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); i.dispatchEvent(new Event('change', { bubbles: true })); } }));
   f.addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; const li = b.closest('li'), k = $$('.ci li', el).indexOf(li), name = $('a', li).textContent; cart.set(li.dataset.sku, 0); S.say(`${name}: убрано из корзины`); const r = $$('[data-del]')[Math.min(k, $$('[data-del]').length - 1)]; if (r) r.focus(); else { const h = $('#ac-t'); h.tabIndex = -1; h.focus(); } });
-  sums();
+  H.extras(el); sums();
 }
 function sums() {
   const l = lines(), by = Object.fromEntries(l.map(x => [x.sku, x]));
@@ -205,16 +207,19 @@ const facts = o => {
 const HIDDEN = { pending: 'Цены и счета в заказах скрыты, пока менеджер проверяет компанию.', blocked: 'Доступ приостановлен, поэтому цены и счета в заказах скрыты.' };
 const table = o => o.prices_hidden ? `<table class="o-i two"><thead><tr><th scope="col">Товар</th><th scope="col">Кол-во</th></tr></thead><tbody>${o.items.map(i => `<tr><th scope="row">${esc(i.name)}</th><td>${i.qty} шт.</td></tr>`).join('')}</tbody></table>`
   : `<table class="o-i"><thead><tr><th scope="col">Товар</th><th scope="col">Кол-во</th><th scope="col">Цена</th><th scope="col">Сумма</th></tr></thead><tbody>${o.items.map(i => `<tr><th scope="row">${esc(i.name)}</th><td data-l="Кол-во">${i.qty}</td>${i.price === null ? '<td class="no">цена уточняется</td><td></td>' : `<td>${money(i.price)}</td><td>${money(i.price * i.qty)}</td>`}</tr>`).join('')}</tbody></table>`;
+const invoice = async (o, b, m) => {
+  if (b.ariaDisabled === 'true') return; b.ariaDisabled = 'true'; m.className = 'f-msg wait'; m.textContent = 'Скачиваем…';
+  try { const u = URL.createObjectURL(await S.api('GET', `/orders/${o.id}/invoice`, undefined, { blob: true })), a = document.createElement('a'); a.href = u; a.download = `Счёт ${o.invoice.number || o.number}.pdf`.replace(/[\\/:*?"<>|]/g, '-'); a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); m.className = 'f-msg'; m.textContent = 'Счёт скачан'; } catch (e) { if (expired(e)) return; m.className = 'f-msg err'; m.textContent = e.message; }
+  b.ariaDisabled = null;
+};
 function orders(el) {
+  const want = st.orders.find(o => location.hash === `#orders/${o.id}`)?.id;
   if (!st.orders.length) { el.innerHTML = `<h2 id="ac-t">Заказов пока нет</h2><p class="ac-p">${status() === 'approved' ? 'Добавьте оборудование из каталога в корзину и отправьте заказ. Здесь появятся его статус и счёт.' : 'Здесь появятся ваши заказы, их статусы и счета.'}</p><div class="acts">${cart.count ? '<a class="btn pri" href="#cart">Перейти в корзину</a>' : ''}<a class="btn${cart.count ? '' : ' pri'}" href="${R}catalog/">Открыть каталог</a></div>`; return; }
-  el.innerHTML = `<h2 id="ac-t">Мои заказы</h2>${st.orders.some(o => o.prices_hidden) ? `<p class="ac-p">${HIDDEN[status()] || ''}</p>` : ''}<div class="ords">${st.orders.map((o, k) => `<details class="ord" data-o="${o.id}"${k ? '' : ' open'}><summary><b>${esc(o.number)}</b><time datetime="${esc(o.created_at)}">${date(o.created_at)}</time><span class="stt s-${esc(o.status)}">${esc(S.STATUS[o.status] || o.status)}</span><span class="o-t">${o.prices_hidden ? 'Цены скрыты' : o.total === null ? 'Сумму уточнит менеджер' : money(o.total)}</span></summary><div class="o-b">${track(o)}${facts(o)}${table(o)}<div class="acts">${o.invoice ? '<button type="button" class="btn sm pri" data-inv>Скачать счёт</button>' : ''}${status() === 'blocked' ? '' : '<button type="button" class="btn sm" data-rep>Повторить заказ</button>'}<p class="f-msg" role="status"></p></div></div></details>`).join('')}</div>`;
+  el.innerHTML = `<h2 id="ac-t">Мои заказы</h2>${st.orders.some(o => o.prices_hidden) ? `<p class="ac-p">${HIDDEN[status()] || ''}</p>` : ''}<div class="ords">${st.orders.map((o, k) => `<details class="ord" data-o="${o.id}"${(want ? o.id === want : !k) ? ' open' : ''}><summary><b>${esc(o.number)}</b><time datetime="${esc(o.created_at)}">${date(o.created_at)}</time><span class="stt s-${esc(o.status)}">${esc(S.STATUS[o.status] || o.status)}</span><span class="o-t">${o.prices_hidden ? 'Цены скрыты' : o.total === null ? 'Сумму уточнит менеджер' : money(o.total)}</span></summary><div class="o-b">${track(o)}${facts(o)}${table(o)}<div class="acts">${o.invoice ? '<button type="button" class="btn sm pri" data-inv>Скачать счёт</button>' : ''}${status() === 'blocked' ? '' : '<button type="button" class="btn sm" data-rep>Повторить заказ</button>'}<p class="f-msg" role="status"></p></div></div></details>`).join('')}</div>`;
   $$('.ord', el).forEach(d => {
     const o = st.orders.find(x => x.id === +d.dataset.o), m = $('.f-msg', d), inv = $('[data-inv]', d);
-    if (inv) inv.onclick = async () => {
-      if (inv.ariaDisabled === 'true') return; inv.ariaDisabled = 'true'; m.className = 'f-msg wait'; m.textContent = 'Скачиваем…';
-      try { const u = URL.createObjectURL(await S.api('GET', `/orders/${o.id}/invoice`, undefined, { blob: true })), a = document.createElement('a'); a.href = u; a.download = `Счёт ${o.invoice.number || o.number}.pdf`.replace(/[\\/:*?"<>|]/g, '-'); a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); m.className = 'f-msg'; m.textContent = 'Счёт скачан'; } catch (e) { if (expired(e)) return; m.className = 'f-msg err'; m.textContent = e.message; }
-      inv.ariaDisabled = null;
-    };
+    if (inv) inv.onclick = () => invoice(o, inv, m);
+    if (o.id === want) requestAnimationFrame(() => d.scrollIntoView({ block: 'center' }));
     const rep = $('[data-rep]', d); if (rep) rep.onclick = () => { const on = new Set(st.cat.items.map(i => i.sku)), no = o.items.filter(i => !on.has(i.sku)), yes = o.items.filter(i => on.has(i.sku)); if (!yes.length) { m.className = 'f-msg err'; m.textContent = 'Товары из этого заказа больше не продаются'; return; } yes.forEach(i => cart.add(i.sku, i.qty)); st.note = `Товары из заказа ${o.number} добавлены в корзину${status() === 'approved' ? ', цены текущие' : ''}.${no.length ? ` Больше не продаются: ${no.map(i => i.name).join(', ')}.` : ''}`; go('cart'); };
   });
 }
@@ -243,5 +248,6 @@ function profile(el) {
   });
   $('.ac-x .btn', el).onclick = async () => { await S.api('POST', '/logout').catch(() => {}); S.token = null; st.me = st.orders = st.inn = null; st.draft = {}; S.keep('comment', null); S.keep('order', null); S.who(''); await S.reload(); st.cat = await S.catalog().catch(() => null); st.note = 'Вы вышли из кабинета.'; history.replaceState(null, '', '#login'); show(true); };
 }
+const H = window.DTHome({ S, st, R, many, NEXT, go, status, invoice });
 boot();
 })();
