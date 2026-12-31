@@ -1,0 +1,1 @@
+export const accountPage = ({ icon, cfg }) => ({ path: 'account/', cur: 'account', title: 'Личный кабинет партнёра | DuoTEC', desc: '', js: ['account'], body: () => `<div class="wrap ph"><h1>Личный кабинет</h1><div id="account"></div></div>` });

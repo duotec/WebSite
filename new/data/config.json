@@ -3,6 +3,7 @@
  "basePath": "/WebSite/new/",
  "noindex": true,
  "formEndpoint": "",
+ "shopApi": "",
  "year": 2026,
  "pinout": ["A"],
  "phone": "+7 (495) 797 21 38",

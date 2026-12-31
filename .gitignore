@@ -7,3 +7,6 @@ assets/ref_script.js
 DTM_M_series_*
 .DS_Store
 Thumbs.db
+node_modules/
+new/server/data/
+new/server/.env

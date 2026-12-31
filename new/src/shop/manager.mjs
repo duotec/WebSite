@@ -1,0 +1,1 @@
+export const managerPage = ({ icon, cfg }) => ({ path: 'manager/', cur: 'manager', title: 'Панель менеджера | DuoTEC', desc: '', js: ['manager'], body: () => `<div class="wrap ph"><h1>Панель менеджера</h1><div id="manager"></div></div>` });

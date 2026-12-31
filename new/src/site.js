@@ -293,6 +293,8 @@ if (cmp) {
     box.innerHTML = `<table class="ct"><caption class="vh">${u('Сравнение трекеров')}</caption><thead><tr><th scope="col">${u('Параметр')}</th>${C.map(c => `<th scope="col">${c.g.length === 1 ? `<a href="${R}catalog/${c.g[0].id}/">${c.n}</a>` : c.n}${st.mode === 'custom' && C.length > 1 ? `<button class="rm" type="button" data-x="${c.g[0].id}" aria-label="${u('Убрать')} ${c.n}">${X}</button>` : ''}</th>`).join('')}</tr></thead><tbody>${h || `<tr><td colspan="${C.length + 1}">${u('Различий нет')}</td></tr>`}</tbody></table>`;
     fitT();
     const mb = $('.more', cmp); if (mb) mb.hidden = !st.shut.size;
+    // магазин добавляет строку с ценами (src/shop.js)
+    cmp.cols = C.map(c => c.g.map(m => m.id)); cmp.dispatchEvent(new Event('cmp:draw'));
   }
   const state = () => { const p = [st.mode === 'custom' && st.pick.length && 'm=' + st.pick.join(','), st.mode === 'models' && 'mode=models&s=' + st.ser, st.diff && 'diff=1'].filter(Boolean); return p.length ? '?' + p.join('&') : ''; };
   const url = () => { const f = $('.cmp-e a', cmp); if (f) { f.href = R + 'compare/' + state(); history.replaceState({ ...history.state, cmp: { mode: st.mode, ser: st.ser, pick: st.pick, diff: st.diff } }, ''); } else history.replaceState(null, '', location.pathname + state()); };

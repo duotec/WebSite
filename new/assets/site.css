@@ -454,3 +454,6 @@ tr{break-inside:avoid}h2,h3,tr.g{break-after:avoid}.pr-h{display:block;font-weig
 html:not(.js) .k2-k[hidden]{display:none!important}html:not(.js) .k2-t{display:none}
 .k2-k .lt{display:block}
 @media print{.f1-t,.f1-mem,main:has(#f1) :is(.call,.rd-f,.map,.k2),.bar{display:none!important}.hero .dev img{width:90mm}.big{color:#000}}
+
+
+
