@@ -13,6 +13,8 @@ import { outbox } from '../outbox.mjs';
 import { orderExport } from '../orders.mjs';
 import { createApp } from '../app.mjs';
 import { editBook, readBook, zip } from '../xlsx.mjs';
+import { access } from '../content.mjs';
+import { pasted } from './sync.mjs';
 
 const bin = p => readFileSync(new URL(p, import.meta.url)), file = p => bin(p).toString(), products = JSON.parse(file('../products.json'));
 const JPG = '/9j/4AAQSkZJRgABAQ==';
@@ -23,21 +25,26 @@ function loadDemo(init = {}, quota = 5e6) {
   const m = new Map(Object.entries(init)), own = { getItem: k => m.get(k) ?? null, removeItem: k => { m.delete(k); }, setItem: (k, v) => { let n = v.length; for (const [a, b] of m) if (a !== k) n += b.length; if (n > quota) throw new Error('QuotaExceededError'); m.set(k, String(v)); } };
   const localStorage = new Proxy(own, { ownKeys: () => [...m.keys()], getOwnPropertyDescriptor: (_, k) => m.has(k) ? { value: m.get(k), enumerable: true, configurable: true } : undefined });
   const g = new Proxy({ measureText: () => ({ width: 1 }) }, { get: (t, k) => t[k] ?? (() => {}), set: () => true });
-  const window = { DT: { shop: { v: '1' } } }, ctx = vm.createContext({ window, localStorage, crypto, Blob, URL, TextEncoder, TextDecoder, CompressionStream, DecompressionStream, btoa, atob, console, fetch: async u => { const f = /^\.\.\/data\/(\w+\.(?:json|xlsx))\?/.exec(u)[1]; if (offline.on) throw new Error('нет сети'); return { ok: true, json: async () => JSON.parse(file('../../data/' + f)), arrayBuffer: async () => new Uint8Array(bin('../../data/' + f)).buffer }; }, location: { href: 'http://x/' }, document: { body: { dataset: { assets: '../' } }, head: { append: el => { if (offline.on) return el.onerror(); assert.equal(el.src, '../assets/excel.js?1'); vm.runInContext(file('../../assets/excel.js'), ctx); el.onload(); } }, createElement: () => ({ getContext: () => g, toDataURL: () => 'data:image/jpeg;base64,' + JPG }) } });
+  const window = { DT: { shop: { v: '1' } } }, ctx = vm.createContext({ window, localStorage, crypto, Blob, URL, TextEncoder, TextDecoder, CompressionStream, DecompressionStream, btoa, atob, console, fetch: async u => { const f = /^\.\.\/((?:data|assets\/fonts)\/[\w-]+\.(?:json|xlsx|ttf))\?/.exec(u)[1]; if (offline.on) throw new Error('нет сети'); return { ok: true, json: async () => JSON.parse(file('../../' + f)), arrayBuffer: async () => new Uint8Array(bin('../../' + f)).buffer }; }, location: { href: 'http://x/' }, document: { body: { dataset: { assets: '../' } }, head: { append: el => { if (offline.on) return el.onerror(); const [, f] = /^\.\.\/assets\/(excel|invoice)\.js\?1$/.exec(el.src); vm.runInContext(file(`../../assets/${f}.js`), ctx); el.onload(); } }, createElement: () => ({ getContext: () => g, toDataURL: () => 'data:image/jpeg;base64,' + JPG }) } });
   vm.runInContext(file('../../src/shop-demo.js'), ctx);
   return { demo: window.DTDemo, store: m };
 }
 const listen = s => new Promise(ok => s.listen(0, '127.0.0.1', () => ok(s.address().port)));
+// Настройки у демо и у проверочного сервера разные, сравниваем описание полей. Продавца целиком
+const groups = g => g.map(({ error, last, ...x }) => x.id === 'seller' ? { ...x, error, last } : { id: x.id, title: x.title, fields: x.fields.map(({ value, set, source, ...f }) => f) });
+// Журнал демо хранит последние 60 записей и точный текст, сервер всё; в списке сверяем вид строк
+const rowsOf = r => r.map(x => Object.keys(x).filter(k => k !== 'text').sort().join());
 const plain = async r => ({ status: r.status, data: r.data instanceof Blob ? r.data : JSON.parse(JSON.stringify(r.data)) });
 
 // Общий вид: время и ключ входа у каждого свои; подсказка «Демо: …» есть только в демо
-const norm = x => typeof x === 'string' ? (/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(x) ? '<время>' : x.replace(/\.? Демо: .*$/, '').replace(/\.$/, '')) : Array.isArray(x) ? x.map(norm) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'token' ? '<ключ>' : ['services', 'publish'].includes(k) ? Object.keys(v).sort() : norm(v)])) : x;
+const norm = x => typeof x === 'string' ? (/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(x) ? '<время>' : x.replace(/\.? Демо: .*$/, '').replace(/\.$/, '')) : Array.isArray(x) ? x.map(norm) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'token' ? '<ключ>' : k === 'services' || k === 'publish' && 'enabled' in v ? [Object.keys(v).sort(), v.diff] : k === 'edo' && v === 'signed' ? 'sent' : norm(v)])) : x;
 
 async function realServer(t, state, demo) {
   const dir = mkdtempSync(join(tmpdir(), 'duotec-parity-')), codes = {};
   // Внешние сервисы: DaData и WebConfigurator отвечают как в демо
   const ext = createServer(async (q, r) => {
     let t = ''; for await (const d of q) t += d; const b = JSON.parse(t); r.setHeader('Content-Type', 'application/json');
+    if (q.url === '/edo') return r.end('{}');
     if (q.url === '/wc') return r.end(JSON.stringify({ id: `DEMO-${1020 + +q.headers['idempotency-key'].split('-').at(-1)}` }));
     const d = (await demo.handle('GET', '/inn/' + b.query)).data;
     r.end(JSON.stringify({ suggestions: [{ value: d.name, data: { kpp: d.kpp, ogrn: d.ogrn, state: { status: 'ACTIVE' }, address: { unrestricted_value: d.legal_address, data: { city: d.city } } } }] }));
@@ -51,13 +58,20 @@ async function realServer(t, state, demo) {
   for (const x of state.rules) insert('price_rules', x);
   for (const { prices, ...c } of state.companies) { insert('companies', { ...c, consent_at: c.created_at }); for (const [sku, price] of Object.entries(prices)) insert('company_prices', { company_id: c.id, sku, price }); }
   for (const u of state.users) insert('users', u);
-  for (const { items, events, buyer, ...o } of state.orders) { insert('orders', { ...o, tracking: JSON.stringify(o.tracking), buyer: JSON.stringify(buyer), updated_at: o.created_at }); for (const i of items) insert('order_items', { order_id: o.id, ...i }); for (const e of events) insert('order_events', { order_id: o.id, ...e }); }
-  const { server } = createApp({ db, cfg, box }), port = await listen(server); t.after(() => { server.close(); server.closeAllConnections(); }); let n = 0;
+  for (const [i, x] of state.staff.entries()) if (i) insert('staff', { email: x.email, name: x.name, role: x.role, active: 1, created_at: '0' + i, created_by: 'демо' });
+  for (const { items, events, buyer, edo, edo_at, ...o } of state.orders) { insert('orders', { ...o, tracking: JSON.stringify(o.tracking), buyer: JSON.stringify(buyer), updated_at: o.created_at }); for (const i of items) insert('order_items', { order_id: o.id, ...i }); for (const e of events) insert('order_events', { order_id: o.id, ...e }); }
+  const { server } = createApp({ db, cfg, box });
+  for (const c of state.cards) db.prepare('UPDATE cards SET rev = ?, site_rev = ?, updated_at = ? WHERE id = ?').run(c.rev, c.site_rev, c.updated_at, c.id);
+  for (const { by, decided_by, changes, ...r } of state.history) insert('history', { ...r, by_email: by.email, by_name: by.name, changes: JSON.stringify(changes), decided_by: JSON.stringify(decided_by) });
+  for (const { by, decided_by, items, mailed, ...p } of state.proposals) insert('proposals', { ...p, by_email: by.email, by_name: by.name, items: JSON.stringify(items), decided_by: JSON.stringify(decided_by), mailed: mailed ? 1 : 0 });
+  const port = await listen(server); t.after(() => { server.close(); server.closeAllConnections(); }); let n = 0;
   return {
     codes, sent: () => sent.splice(0), order: id => orderExport(db, db.prepare('SELECT * FROM orders WHERE id = ?').get(id), 'https://адрес-сервера'), company: id => db.prepare('SELECT c.*, u.name AS person, u.phone, u.email FROM companies c LEFT JOIN users u ON u.company_id = c.id WHERE c.id = ? ORDER BY u.id LIMIT 1').get(id), idle: async () => {
       const end = Date.now() + 3000; let l;
       while ((l = db.prepare('SELECT kind, error FROM outbox').all()).length) { if (l[0].error || Date.now() > end) assert.fail(`очередь не опустела: ${JSON.stringify(l)}`); await new Promise(ok => setTimeout(ok, 2)); }
     },
+    // ЭДО подключаем поздно: счета демо до этого никуда не уходили
+    edo: () => Object.assign(cfg, { edoUrl: `http://127.0.0.1:${ep}/edo`, edoKey: 'k', edoParticipant: 'DEMO-0000' }),
     async handle(method, path, body, token) {
       const bin = body instanceof Blob, r = await fetch(`http://127.0.0.1:${port}/api${path}`, { method, headers: { 'X-Forwarded-For': `10.0.0.${++n % 250}`, ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body && !bin ? JSON.stringify(body) : body });
       return { status: r.status, data: /pdf|spreadsheetml/.test(r.headers.get('content-type')) ? await r.blob() : await r.json() };
@@ -69,20 +83,22 @@ test('демо отвечает как сервер', { timeout: 60000 }, async 
   const { demo, store } = loadDemo(); await demo.handle('GET', '/health');
   let logged = Math.max(...demo.log().map(x => x.id)), compared = 0;
   const real = await realServer(t, JSON.parse(store.get('dt-demo-state')), demo);
-  const tok = { none: null }, seen = new Set();
+  const tok = { none: null }, seen = new Set(); let made = false; // made: дальше сравниваем счета, собранные самим магазином, у них разное сжатие
   // Один и тот же запрос на оба сервера, ответы должны совпасть; возвращает ответ демо
   const both = async (who, method, path, body, status = 200) => {
     const [t1, t2] = tok[who] || [], a = await real.handle(method, path, body, t1); await real.idle();
     const b = await plain(await demo.handle(method, path, body, t2)), at = `${who} ${method} ${path} ${body instanceof Blob ? 'файл' : JSON.stringify(body)?.slice(0, 200) ?? ''}`;
     assert.equal(b.status, status, `${at}: демо ${JSON.stringify(b.data)}`); assert.equal(a.status, status, `${at}: сервер ${JSON.stringify(a.data)}`);
-    if (a.data instanceof Blob) { assert.ok(b.data instanceof Blob, at); assert.equal(b.data.type, 'application/pdf'); if (path !== seedInvoice) assert.deepEqual(await b.data.bytes?.() ?? new Uint8Array(await b.data.arrayBuffer()), new Uint8Array(await a.data.arrayBuffer()), at); }
+    if (a.data instanceof Blob) { assert.ok(b.data instanceof Blob, at); assert.equal(b.data.type, 'application/pdf'); if (path !== seedInvoice && !made) assert.deepEqual(await b.data.bytes?.() ?? new Uint8Array(await b.data.arrayBuffer()), new Uint8Array(await a.data.arrayBuffer()), at); }
+    else if (path.startsWith('/admin/journal') && status === 200) assert.deepEqual([...new Set(rowsOf(b.data.rows))], [...new Set(rowsOf(a.data.rows))], at);
+    else if (a.data.groups) assert.deepEqual(norm(groups(b.data.groups)), norm(groups(a.data.groups)), at);
     else assert.deepEqual(norm(b.data), norm(a.data), at);
-    journal(at);     seen.add(method + ' ' + path.split('?')[0].replace(/\/(\d+|[A-Z]+-[\w-]+|(?<=cards\/)(?!import)[\w-]+)(?=\/|$)/g, '/:x')); return b.data;
+    journal(at);     seen.add(method + ' ' + path.split('?')[0].replace(/\/(\d+|[A-Z]+-[\w-]+|(?<=cards\/)(?!import)[\w-]+|(?<=(?:staff|integrations)\/)[^/]+)(?=\/|$)/g, '/:x')); return b.data;
   };
   // Журнал демо: те же письма, сообщения и тела запросов, что ставит в очередь сервер. Письма с кодами входа не показываем
   const journal = at => {
-    const a = real.sent().map(x => x.kind === 'onec' ? { kind: x.kind, event: x.event, order: norm(real.order(x.order)) } : x.kind === 'webconf' ? (c => ({ kind: x.kind, body: x.check ? { id: c.webconf_id } : { name: c.name, inn: c.inn, city: c.city, contact: c.person, phone: c.phone, email: c.email } }))(real.company(x.id)) : x);
-    const b = demo.log().filter(x => x.id > logged).map(({ kind, to, subject, text }) => { if (kind === 'onec') { const { event, order } = JSON.parse(text); return { kind, event, order: norm(order) }; } return kind === 'webconf' ? { kind, body: JSON.parse(text) } : kind === 'mail' ? { kind, to, subject, text } : { kind, text }; });
+    const a = real.sent().map(x => x.kind === 'onec' ? { kind: x.kind, event: x.event, order: norm(real.order(x.order)) } : x.kind === 'edo' ? { kind: x.kind } : x.kind === 'webconf' ? (c => ({ kind: x.kind, body: x.check ? { id: c.webconf_id } : { name: c.name, inn: c.inn, city: c.city, contact: c.person, phone: c.phone, email: c.email } }))(real.company(x.id)) : x);
+    const b = demo.log().filter(x => x.id > logged).map(({ kind, to, subject, text }) => { if (kind === 'onec') { const { event, order } = JSON.parse(text); return { kind, event, order: norm(order) }; } return kind === 'edo' ? { kind } : kind === 'webconf' ? { kind, body: JSON.parse(text) } : kind === 'mail' ? { kind, to, subject, text } : { kind, text }; });
     const by = l => Array.from(l, x => JSON.stringify(x)).sort(); assert.deepEqual(by(b), by(JSON.parse(JSON.stringify(a))), `журнал: ${at}`); compared += a.length; logged = Math.max(logged, ...demo.log().map(x => x.id));
   };
   const code = async (who, email) => {
@@ -91,7 +107,7 @@ test('демо отвечает как сервер', { timeout: 60000 }, async 
   };
   const login = async (who, email) => { await both('none', 'POST', '/login', { login: email }); await code(who, email); };
   const reg = (email, inn, o) => ({ email, inn, company: 'ООО «Проверка»', city: 'Демоград', name: 'Иван Тестов', phone: '+7 000 111-22-33', consent: true, ...o });
-  const states = async () => { for (const who of Object.keys(tok)) { const g = who === 'none', m = who === 'manager'; await both(who, 'GET', '/catalog'); await both(who, 'GET', '/me', undefined, g ? 401 : m ? 403 : 200); await both(who, 'GET', '/orders', undefined, g ? 401 : m ? 403 : 200); await both(who, 'GET', '/admin/state', undefined, g ? 401 : m ? 200 : 403); } };
+  const states = async () => { for (const who of Object.keys(tok)) { const g = who === 'none', m = ['manager', 'sales', 'editor', 'author'].includes(who); await both(who, 'GET', '/catalog'); await both(who, 'GET', '/me', undefined, g ? 401 : m ? 403 : 200); await both(who, 'GET', '/orders', undefined, g ? 401 : m ? 403 : 200); await both(who, 'GET', '/admin/state', undefined, g ? 401 : m ? 200 : 403); } };
   const seedInvoice = '/orders/6/invoice', pdf = (s = 'тест') => new Blob(['%PDF-1.4\n', s]), key = n => `ключ-заказа-номер-${n}`;
 
   // вход
@@ -99,7 +115,7 @@ test('демо отвечает как сервер', { timeout: 60000 }, async 
   await both('none', 'POST', '/login', { login: 'nope' }, 422); await both('none', 'POST', '/login', {}, 422); await both('none', 'POST', '/login', [1], 400);
   await both('none', 'POST', '/login', { login: 'client@demo.ru' }); await both('none', 'POST', '/code', { login: 'client@demo.ru', code: '12' }, 401);
   await both('none', 'POST', '/code', { login: 'nobody@demo.ru', code: '123456' }, 401); await both('none', 'POST', '/code', {}, 401);
-  await login('client', 'client@demo.ru'); await login('partner', 'partner@demo.ru'); await login('fresh', 'new@demo.ru'); await login('manager', 'manager@demo.ru');
+  await login('client', 'client@demo.ru'); await login('partner', 'partner@demo.ru'); await login('fresh', 'new@demo.ru'); await login('manager', 'manager@demo.ru'); await login('sales', 'sales@demo.ru'); await login('editor', 'editor@demo.ru'); await login('author', 'author@demo.ru');
   await both('none', 'POST', '/code', { login: 'client@demo.ru', code: '123456' }, 401);   // код одноразовый
   // по телефону: номер одного человека подходит в любой записи
   await both('none', 'POST', '/login', { login: '8 (000) 000-00-01' });
@@ -238,6 +254,29 @@ test('демо отвечает как сервер', { timeout: 60000 }, async 
   for (const [b, re] of [[undefined, /не файл Excel/], [Buffer.from('%PDF-1.4'), /не файл Excel/], [xls, /старый формат \.xls/], [zip(new Map([['a.xml', Buffer.from('<a/>')]])), /не книга Excel/], [own.subarray(0, own.length - 200), /повреждён/], [bomb, /слишком большой/], [liar, /слишком большой/]]) assert.match((await load(b, 422)).error, re);
   for (let i = 0, x = 1; i < 60; i++) { const b = Buffer.from(own); for (let j = 0; j < 3; j++) { x = x * 48271 % 2147483647; b[i % 3 ? b.length - 1 - x % 2500 : x % b.length] = x & 255; } const [p, q] = [await real.handle('POST', I + '?dry=1', blob(b), tok.manager[0]), await demo.handle('POST', I + '?dry=1', blob(b), tok.manager[1])]; assert.deepEqual(norm(await plain(q)), norm(p), `порча ${i}`); }
   for (const [m, p] of [['GET', X], ['POST', I]]) { await both('a', m, p, undefined, 403); await both('none', m, p, undefined, 401); }
+  // сотрудники
+  const T = '/admin/staff'; await both('manager', 'GET', T); for (const who of ['sales', 'editor', 'author', 'client']) await both(who, 'GET', T, undefined, 403);
+  for (const [e, x, st] of [['плохо', { name: 'А', role: 'author' }, 422], ['n@demo.test', {}, 422], ['n@demo.test', { name: 'Новый', role: 'x' }, 422], ['manager@demo.ru', { active: false }, 409], ['manager@demo.ru', { role: 'editor' }, 409]]) await both('manager', 'PUT', `${T}/${encodeURIComponent(e)}`, x, st);
+  await both('manager', 'PUT', `${T}/n@demo.test`, { name: 'Новый', role: 'editor' }); await login('n', 'n@demo.test'); await both('n', 'GET', '/admin/state'); await both('manager', 'PUT', `${T}/n@demo.test`, { role: 'author' }); await both('n', 'POST', '/admin/cards/import', undefined, 403); await both('manager', 'PUT', `${T}/n@demo.test`, { active: false }); await both('n', 'GET', '/admin/state', undefined, 401); await both('none', 'POST', '/login', { login: 'n@demo.test' }); await code('n', 'n@demo.test'); await both('n', 'GET', '/admin/state', undefined, 403); delete tok.n;
+
+  // таблица, история, согласование
+  const H = '/admin/history', Q = '/admin/proposals', rev = async id => (await both('author', 'GET', C)).dtm.cards.find(c => c.id === id), sa = await rev('dtm-sa'), send = (who, changes, st, o) => both(who, 'PATCH', C, { changes, ...o }, st);
+  assert.equal((await both('editor', 'GET', Q)).proposals.length, 1); assert.equal((await both('sales', 'GET', Q)).proposals.length, 0); await both('author', 'GET', H + '?limit=3'); await both('author', 'GET', H + '?limit=0', undefined, 422);
+  await send('editor', [{ id: 'dtm-sa', rev: sa.rev, cells: { 5: 'BLE 9', 6: 'есть' }, short: 'Кратко', about: 'Абзац\r\n\r\n\r\n• пункт' }], 200, { note: 'проба' }); await send('manager', [{ id: 'dtm-sa', rev: sa.rev, cells: { 5: 'BLE 8' } }], 409); await send('manager', [{ id: 'dtm-sa', rev: sa.rev, cells: { 5: 'BLE 8' } }], 200, { force: true });
+  await send('editor', [{ id: 'dtm-sa', rev: sa.rev, cells: { 0: 'x', 1: '', 44: 'x' }, name: 'нет', status: 'x', short: 'я'.repeat(161), photos: [{ id: 'нет' }] }, { id: 'нет', rev: 1 }], 422); await send('editor', [], 422); await send('editor', [{ id: 'dtm-sa', name: 'DTM' }], 422); await send('sales', [{ id: 'dtm-sa', rev: sa.rev, sort: 3 }], 200); await send('client', [], 403);
+  const pr = (await send('author', [{ id: 'dtm-sa', rev: (await rev('dtm-sa')).rev, cells: { 7: 'Любые' } }, { id: 'dtm-sb', rev: (await rev('dtm-sb')).rev, sort: 777 }], 200, { note: 'Пояснение' })).proposal; await both('author', 'POST', C, { kind: 'dta', name: 'DTA ZZ', values: vals(10) }); await both('author', 'PATCH', C + '/dtm-sb', { series: 'Z' }); await states();
+  await both('author', 'POST', `${Q}/${pr.id}/accept`, {}, 403); await both('editor', 'POST', `${Q}/${pr.id}/withdraw`, {}, 403); await both('sales', 'POST', `${Q}/${pr.id}/withdraw`, {}, 404); await send('editor', [{ id: 'dtm-sa', rev: 1, cells: { 7: 'Свои' } }], 200, { force: true }); await both('editor', 'GET', Q);
+  await both('editor', 'POST', `${Q}/${pr.id}/accept`, { only: [5] }, 422); await both('editor', 'POST', `${Q}/${pr.id}/accept`, { only: [1], answer: 'Часть' }); await both('editor', 'POST', `${Q}/${pr.id}/accept`, {}, 409); await both('editor', 'POST', `${Q}/${pr.id + 1}/accept`, {}); await both('editor', 'POST', `${Q}/${pr.id + 2}/reject`, {}, 422); await both('editor', 'POST', `${Q}/${pr.id + 2}/reject`, { answer: 'Нет' }); await both('author', 'GET', Q + '?state=all'); await both('author', 'GET', Q + '?state=x', undefined, 422);
+  await both('author', 'POST', `${Q}/1/withdraw`); const top = (await both('editor', 'GET', H + '?card=dtm-sa')).rows; await both('editor', 'POST', `${H}/${top.at(-1).id}/undo`, {}, 409); await both('editor', 'POST', `${H}/${top.at(-1).id}/undo`, { force: true }); await both('author', 'POST', `${H}/${top[0].id}/undo`, {}, 403); await both('editor', 'POST', `${H}/9999/undo`, {}, 404); await both('editor', 'GET', `${H}?limit=20&before=${top[0].id}`); await states();
+
+  // интеграции, счёт магазина, ЭДО, журнал
+  const G = '/admin/integrations'; for (const who of ['sales', 'editor', 'author']) await both(who, 'GET', G, undefined, 403); const seller = Object.fromEntries(Object.entries(JSON.parse(store.get('dt-demo-state')).settings).filter(([k]) => k.startsWith('seller.')).map(([k, v]) => [k.slice(7), v]));
+  await both('manager', 'PATCH', `${G}/seller`, seller); await both('manager', 'GET', G); for (const x of [{ inn: '1' }, { нет: 1 }, { account: '40702810000000001009' }, { payment_days: 0 }]) await both('manager', 'PATCH', `${G}/seller`, x, 422); await both('manager', 'PATCH', `${G}/nope`, {}, 404); await both('manager', 'PATCH', `${G}/mail`, { smtp: 'x' }, 422); await both('manager', 'POST', `${G}/seller/test`, {}); await both('manager', 'PATCH', `${G}/seller`, { vat: null });
+  await both('manager', 'PATCH', '/admin/companies/1', { tier: 'dealer' }); made = true; const X1 = '/admin/orders/2'; assert.equal((await both('sales', 'POST', X1 + '/invoice', {}, 409)).need, 'seller'); await both('manager', 'POST', `${G}/seller/test`, {}); await both('manager', 'PATCH', `${G}/seller`, { vat: '22' });
+  assert.equal((await both('sales', 'POST', X1 + '/invoice', {})).number, `ДЕМО-${new Date().getUTCFullYear() % 100}-0001`); await both('sales', 'POST', X1 + '/invoice', {}); await both('sales', 'POST', '/admin/orders/3/invoice', { number: 'СВОЙ-1' }); await both('sales', 'POST', X1 + '/invoice', { number: 'СВОЙ-1' }, 409); await both('sales', 'POST', X1 + '/invoice', { number: 5 }, 422); await both('sales', 'GET', X1 + '/invoice'); await both('editor', 'POST', X1 + '/invoice', {}, 403); await both('sales', 'POST', '/admin/orders/7/invoice', {}, 409);
+  real.edo(); await both('sales', 'POST', X1 + '/edo', {}); await both('sales', 'POST', X1 + '/edo', {}, 409); await both('sales', 'POST', '/admin/orders/7/edo', {}, 409); await states(); await both('sales', 'POST', X1 + '/invoice', {}); await states();
+  for (const q of ['?kind=x', '?limit=0']) await both('sales', 'GET', '/admin/journal' + q, undefined, 422); for (const q of ['', '?kind=mail&limit=20', '?kind=edo']) { const r = await both('sales', 'GET', '/admin/journal' + q); assert.ok(r.rows.length); } await both('editor', 'GET', '/admin/journal', undefined, 403);
+
   // публикации в демо нет
   { const x = await demo.handle('POST', '/admin/publish', undefined, tok.manager[1]); assert.equal(x.status, 501); assert.match(x.data.error, /В демо/); assert.equal((await demo.handle('POST', '/admin/publish', undefined, tok.a[1])).status, 403); seen.add('POST /admin/publish'); }
 
@@ -247,7 +286,7 @@ test('демо отвечает как сервер', { timeout: 60000 }, async 
   await both('client', 'POST', '/logout'); await both('client', 'GET', '/me', undefined, 401); await both('client', 'POST', '/logout', undefined, 401);
 
   // каждый адрес сервера, кроме /integration, проверен
-  const all = [...file('../app.mjs').matchAll(/on\('(?:any|user|client|manager)', '(\w+)', '([^']+)'/g), ...file('../cards.mjs').matchAll(/ m\('(\w+)', '([^']+)'/g)].map(m => `${m[1]} ${m[2].replace(/:\w+/g, ':x')}`); assert.ok(all.length > 20); assert.deepEqual(all.filter(x => !seen.has(x)), []);
+  const all = [...file('../app.mjs').matchAll(/ on\('(?!api|exchange)[\w.|]+', '(\w+)', '([^']+)'/g), ...file('../cards.mjs').matchAll(/ m\((?:'[\w.|]+'|PROPOSE), '(\w+)', '([^']+)'/g)].map(m => `${m[1]} ${m[2].replace(/:\w+/g, ':x')}`); assert.ok(all.length > 20); assert.deepEqual(all.filter(x => !seen.has(x)), []);
 });
 
 test('хранилище: порча, другая версия, нехватка места, сброс', { timeout: 60000 }, async () => {
@@ -258,7 +297,7 @@ test('хранилище: порча, другая версия, нехватк�
   }
   const pdf = n => new Blob(['%PDF-', 'x'.repeat(n)]);
   // счёт переживает перезагрузку; не поместившийся заменяется демо-листом; данные заказа целы
-  for (const [quota, size, same] of [[5e6, 5e4, true], [4e4, 5e4, false], [100, 5e4, false], [5e6, 3e6, false]]) {
+  for (const [quota, size, same] of [[5e6, 5e4, true], [JSON.stringify(START).length + 9e3, 5e4, false], [100, 5e4, false], [5e6, 3e6, false]]) {
     const { demo, store } = loadDemo({}, quota), t = await enter(demo); assert.equal((await demo.handle('PUT', '/admin/orders/7/invoice?number=7', pdf(size), t)).status, 200);
     assert.equal((await demo.handle('GET', '/admin/orders/7/invoice', undefined, t)).data.size, size + 5);
     if (quota === 100) continue;   // не помещается ничего: всё живёт до перезагрузки
@@ -277,6 +316,8 @@ test('данные сайта: артикулы как в products.json, нов�
   const d = loadDemo({ 'dt-demo-state': JSON.stringify(s) }); await d.demo.handle('GET', '/health'); const n = JSON.parse(d.store.get('dt-demo-state')); assert.equal(n.cards[0].name, 'DTM Правка'); assert.ok(n.cards.some(c => c.id === 'dtm-mc') && n.products.some(p => p.sku === 'DTM-MC')); assert.equal(n.companies.length, 3);
   const o = loadDemo(); offline.on = true; assert.equal((await o.demo.handle('GET', '/catalog')).status, 503); offline.on = false; assert.equal((await o.demo.handle('GET', '/catalog')).status, 200);
 });
+
+test('общий код сервера вставлен в демо', () => assert.equal(file('../../src/shop-demo.js'), pasted(), 'запустите npm run demo'));
 
 test('Excel в демо: нет сети, общий код в server/ и assets/ свежий, запрос во время разбора не теряется', { timeout: 60000 }, async () => {
   const src = file('../../src/excel.mjs'); assert.equal(file('../excel.mjs'), src, 'запустите node tools/build.mjs'); assert.equal(file('../../assets/excel.js'), src.replace('export const excel =', 'window.DTExcel ='), 'запустите node tools/build.mjs');

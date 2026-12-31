@@ -2,10 +2,9 @@
 // ответ не длиннее 1 МБ, а его текст не попадает ни в ошибки, ни в панель
 import { lookup } from 'node:dns/promises';
 import { BlockList } from 'node:net';
+import { goodUrl } from './groups.mjs';
 
 const LIMIT = 1 << 20;
-// Адрес, который можно сохранить в настройках. Логин и пароль внутри запрещены: адрес видно в панели
-export const goodUrl = s => { if (typeof s !== 'string' || s.length > 500 || /[\s"'<>\\]/.test(s) || !URL.canParse(s)) return false; const u = new URL(s); return /^https?:$/.test(u.protocol) && !u.username && !u.password && !u.hash; };
 // 169.254.169.254, 100.100.100.200 и их IPv6-соседи отдают ключи облачного сервера любому, кто обратится изнутри
 const closed = new BlockList();
 closed.addSubnet('169.254.0.0', 16); closed.addSubnet('0.0.0.0', 8); closed.addAddress('100.100.100.200'); closed.addSubnet('fe80::', 10, 'ipv6'); closed.addAddress('fd00:ec2::254', 'ipv6'); closed.addAddress('::', 'ipv6');

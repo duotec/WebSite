@@ -28,6 +28,7 @@ add('7707083893', 'ООО «Тест Интегратор»', 'Казань', 'a
 add('7728168971', 'ООО «Тест Партнёр»', 'Омск', 'approved', 'partner', 30, 'partner@duotec.test');
 add('7702070139', 'ООО «Тест Монтаж»', 'Самара', 'approved', 'installer', 0, 'installer@duotec.test');
 add('7736050003', 'ООО «Тест Новый»', 'Пермь', 'pending', 'base', 0, 'pending@duotec.test');
+for (const [email, name, role] of [['editor@duotec.test', 'Редактор', 'editor'], ['author@duotec.test', 'Автор', 'author'], ['sales@duotec.test', 'Менеджер', 'manager']]) db.prepare("INSERT INTO staff VALUES (?,?,?,1,?,'dev')").run(email, name, role, new Date().toISOString());
 box.sweep(); setInterval(() => { box.sweep(); box.run(); }, 5000);
 const T = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2' };
 createServer(async (q, r) => {
@@ -35,5 +36,5 @@ createServer(async (q, r) => {
   if (p === '/dev/mail') { r.setHeader('Content-Type', 'application/json; charset=utf-8'); return r.end(JSON.stringify(mails.slice(-20))); }
   if (p === '/dev/mocks') { for (const [k, v] of new URL(q.url, site).searchParams) if (+v) ext.fail[k] = +v; else delete ext.fail[k]; r.setHeader('Content-Type', 'application/json; charset=utf-8'); return r.end(JSON.stringify({ fail: ext.fail, calls: ext.calls.slice(-20).map(c => ({ name: c.name, method: c.method, path: c.path, body: c.name === 'edo' ? { ...c.body, document: undefined } : c.body })) })); }
   try { let b = await readFile(join(ROOT, normalize(p), p.endsWith('/') ? 'index.html' : '')); if (p.endsWith('/data.ru.js') && !process.env.NO_API) b = String(b).replace('"shop":{"api":""', `"shop":{"api":"http://localhost:${port + 1}"`); r.setHeader('Content-Type', T[extname(p) || '.html'] || 'application/octet-stream'); r.end(b); } catch { r.writeHead(404).end('404'); }
-}).listen(port, '127.0.0.1', () => console.log(`${site}  клиент client@duotec.test, менеджер manager@duotec.test (${site}/manager/), коды: ${site}/dev/mail`));
+}).listen(port, '127.0.0.1', () => console.log(`${site}  клиент client@duotec.test, администратор manager@duotec.test, ещё editor@, author@, sales@ (${site}/manager/), коды: ${site}/dev/mail`));
 server.listen(port + 1, '127.0.0.1');
