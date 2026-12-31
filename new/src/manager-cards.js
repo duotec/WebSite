@@ -6,6 +6,7 @@ const LIFE = { active: 'Актуальная', support: 'Поддержка', ar
 const ICONS = { bus: 'Автобус', sos: 'Кнопка SOS', truck: 'Грузовик', car: 'Автомобиль', crane: 'Кран', signal: 'Связь', chip: 'Плата', wrench: 'Инструмент' };
 const ORDER = ['M', 'S', 'X', '', 'dta', 'special'], cat = c => c.kind === 'dtm' ? c.series : c.kind, rank = c => { const i = ORDER.indexOf(cat(c)); return i < 0 ? 3 + ' ' + cat(c) : String(i); };
 const catName = c => c.kind === 'dtm' ? `DTM ${c.series} series` : c.kind === 'dta' ? 'Модули DTA' : 'Спецпроекты';
+const PUB = S.demo ? '' : ' Опубликуйте сайт, когда закончите.';
 let C = null, l = null, err = '', from = { kind: 'dtm', id: '' }, goSku = '', running = false, poll;
 const byId = id => l.find(c => c.id === id), rowNames = k => k === 'dta' ? C.dta.rows.map(name => ({ group: '', name })) : C.dtm.rows;
 const slug = s => s.toUpperCase().replace(/ДУТ/g, 'DUT').replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, ''), letter = s => /^DTM\s+([A-Z])/i.exec(s.trim())?.[1].toUpperCase() || '';
@@ -13,7 +14,7 @@ const slug = s => s.toUpperCase().replace(/ДУТ/g, 'DUT').replace(/[^A-Z0-9]+/
 /* ---------- публикация ---------- */
 const strip = () => {
   const p = M.D.publish, w = p.warnings?.length ? `<details data-fold="tr"><summary>${plural(p.warnings.length, 'замечание', 'замечания', 'замечаний')} к публикации</summary><p>Строки без перевода на английской, испанской и казахской версиях показаны по-русски. Перевод добавляет администратор сайта.</p><ul>${p.warnings.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '', b = t => `<button class="btn pri sm" type="button" data-act="publish">${t}</button>`;
-  return (S.demo ? '<p><b>Это демо.</b> Правки карточек остаются в этом браузере, Excel здесь не работает. На рабочем сайте тут будет кнопка «Опубликовать на сайте».</p>'
+  return (S.demo ? '<p><b>Это демо.</b> Правки карточек остаются в этом браузере. На рабочем сайте здесь будет кнопка «Опубликовать на сайте».</p>'
     : !p.enabled ? '<p><b>Публикация ещё не настроена.</b> Правки сохраняются, но на сайт пока не попадут. Подключить её может администратор сайта.</p>'
     : p.running ? '<p><b>Публикуем сайт.</b> Можно продолжать работу.</p>'
     : p.error ? `<p class="mg-hl"><b>Опубликовать не получилось, сайт остался прежним.</b> Перешлите администратору: ${esc(p.error)}</p>${b('Попробовать ещё раз')}`
@@ -64,7 +65,7 @@ ${field(`${p}-nm`, 'name', k === 'special' ? 'Название товара' : '
 F.card = f => {
   const c = byId(f.dataset.id); if (!check(f, c.kind)) return;
   const b = { name: f.elements.name.value.trim(), ...(c.kind === 'dtm' ? { series: f.elements.series.value.trim().toUpperCase() } : {}), ...(c.kind === 'special' ? { special: readSpec(f, c.special) } : { values: c.kind === 'dtm' ? [c.values[0], ...readValues(f, 'dtm').slice(1)] : readValues(f, 'dta') }) };
-  act(f, () => S.api('PATCH', `/admin/cards/${c.id}`, b), 'Карточка сохранена. Опубликуйте сайт, когда закончите.');
+  act(f, () => S.api('PATCH', `/admin/cards/${c.id}`, b), 'Карточка сохранена.' + PUB);
 };
 W.revert = b => { const i = document.getElementById(b.dataset.to); if (i.tagName === 'SELECT') i.selectedIndex = Math.max(0, [...i.options].findIndex(o => o.defaultSelected)); else i.value = i.defaultValue; i.focus(); i.dispatchEvent(new Event('input', { bubbles: true })); };
 W.drop = b => { const f = b.closest('form'), a = b.closest('article'); a._html = null; const h = card(f.dataset.id); a.innerHTML = ''; put(a, h); M.list('cards'); };
@@ -93,17 +94,17 @@ F.create = f => {
 
 /* ---------- Excel ---------- */
 let file = null;
-W.xlsx = async b => { const box = b.closest('[data-box]'); say(box, 'Готовим файл…', 'wait'); try { M.dl(await S.api('GET', '/admin/cards.xlsx', null, { blob: true }), `DuoTEC_Data_Standard_${new Date().toLocaleDateString('sv')}.xlsx`); say(box, ''); } catch (e) { if (!lost(e)) say(box, e.message, e.status === 501 ? 'wait' : 'err'); } };
+W.xlsx = async b => { const box = b.closest('[data-box]'); say(box, 'Готовим файл…', 'wait'); try { M.dl(await S.api('GET', '/admin/cards.xlsx', null, { blob: true }), `DuoTEC_Data_Standard_${new Date().toLocaleDateString('sv')}.xlsx`); say(box, ''); } catch (e) { if (!lost(e)) say(box, e.message, 'err'); } };
 W.xlclose = () => { const el = $('.mg-xl'); el.hidden = true; el.innerHTML = ''; file = null; };
 const dry = async x => {
   const el = $('.mg-xl'), close = '<button class="btn txt sm" type="button" data-act="xlclose">Закрыть</button>'; file = x; el.hidden = false; el.innerHTML = '<p>Проверяем файл…</p>'; let r;
   if (x.size > 10 << 20 || !/\.xlsx$/i.test(x.name)) r = { errors: ['Нужен файл .xlsx до 10 МБ'], changes: [], added: [], warnings: [] };
-  else try { r = await S.api('POST', '/admin/cards/import?dry=1', x); } catch (e) { if (lost(e)) return; if (e.status === 501) { W.xlclose(); return say($('.mg-ct .mg-tools'), e.message, 'wait'); } r = { errors: [e.message], changes: [], added: [], warnings: [] }; }
+  else try { r = await S.api('POST', '/admin/cards/import?dry=1', x); } catch (e) { if (lost(e)) return; r = { errors: [e.message], changes: [], added: [], warnings: [] }; }
   if (file !== x) return; const n = new Set(r.changes.map(c => c.id)).size, k = n + r.added.length, ul = (a, c) => a.length ? `<ul class="${c}">${a.slice(0, 50).map(t => `<li>${esc(t)}</li>`).join('')}${a.length > 50 ? `<li>и ещё ${a.length - 50}</li>` : ''}</ul>` : '';
   el.innerHTML = `<h2>${esc(x.name)}</h2>${r.errors.length ? `<p class="mg-hl"><b>В файле ошибки, загрузить нельзя.</b> Исправьте их и выберите файл снова.</p>${ul(r.errors, 'mg-hl')}` : `<p><b>${!k ? 'Менять нечего: в файле то же, что в карточках.' : [n ? `Изменится: ${plural(n, 'карточка', 'карточки', 'карточек')}` : '', r.added.length ? `добавится: ${r.added.map(a => esc(a.name)).join(', ')}` : ''].filter(Boolean).join('; ')}</b></p>`}${ul(r.warnings, 'note')}
 ${r.changes.length ? `<div class="tw"><table class="mg-t mg-xt"><thead><tr><th>Модель</th><th>Параметр</th><th>Было</th><th>Станет</th></tr></thead><tbody>${r.changes.map((c, i) => `<tr><td>${r.changes[i - 1]?.id === c.id ? '' : `<b>${esc(c.name)}</b>`}</td><td>${esc(c.field)}</td><td class="mut">${esc(c.from)}</td><td>${esc(c.to)}</td></tr>`).join('')}</tbody></table></div>` : ''}<div class="mg-row" data-box>${k && !r.errors.length ? '<button class="btn pri sm" type="button" data-act="xlgo">Загрузить в карточки</button>' : ''}${close}${msg}</div>`;
 };
-W.xlgo = b => act(b.closest('[data-box]'), async () => { await S.api('POST', '/admin/cards/import', file); W.xlclose(); return 'Карточки обновлены. Опубликуйте сайт, когда закончите.'; });
+W.xlgo = b => act(b.closest('[data-box]'), async () => { await S.api('POST', '/admin/cards/import', file); W.xlclose(); return 'Карточки обновлены.' + PUB; });
 
 /* ---------- раздел ---------- */
 const X = M.X.cards = {

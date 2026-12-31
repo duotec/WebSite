@@ -1,7 +1,8 @@
 /* Демо магазина: тот же ответ, что у server/app.mjs и server/cards.mjs, но всё хранится в этом браузере. Правила меняются там и здесь вместе, расхождение ловит server/test/demo-parity.test.mjs.
-   Не имитируются: письма, Telegram, 1С (/integration/*), Excel, публикация сайта и ограничение частоты запросов. Компании, цены и реквизиты выдуманы, карточки товаров настоящие, из data/*.json. window.DTDemo */
+   Письма, Telegram, 1С и WebConfigurator никуда не уходят: их точные тексты копятся в журнале s.log, его показывает src/manager-demo.js.
+   Не имитируются: ответы 1С (/integration/*), публикация сайта и ограничение частоты запросов. Компании, цены и реквизиты выдуманы, карточки товаров настоящие, из data/*.json. window.DTDemo */
 (() => {
-const V = 2, NS = 'dt-demo-', KEY = NS + 'state', PDF = NS + 'pdf-', HINT = 'Демо: введите любые 6 цифр', MANAGER = 'manager@demo.ru';
+const V = 3, NS = 'dt-demo-', KEY = NS + 'state', PDF = NS + 'pdf-', HINT = 'Демо: введите любые 6 цифр', MANAGER = 'manager@demo.ru';
 const TIERS = { base: 'Базовый / РРЦ', installer: 'Монтажная организация', integrator: 'Интегратор', dealer: 'Дилер', partner: 'Партнёр / OEM' };
 const TIER = Object.keys(TIERS), ROUND = [100, 1000, 5000, 10000], STATUS = ['new', 'processing', 'invoiced', 'paid', 'assembling', 'shipped', 'cancelled'];
 const REQ = ['kpp', 'ogrn', 'legal_address', 'bank', 'bik', 'account', 'corr_account'];
@@ -34,6 +35,32 @@ const checkReq = (r, inn) => {
   else if (!e.bik && !okCorr(r.corr_account, r.bik)) e.corr_account = 'Проверьте корреспондентский счёт: он не подходит к этому БИК';
   return e;
 };
+
+/* ---------- журнал отправок: тексты те же, что в server/app.mjs ---------- */
+// cur: состояние, с которым работает текущий запрос. Запросы выполняются без ожиданий, поэтому не смешиваются
+let cur = null;
+const STATUS_RU = { new: 'Новый', processing: 'В обработке', invoiced: 'Счёт выставлен', paid: 'Оплачен', assembling: 'В сборке', shipped: 'Отгружен', cancelled: 'Отменён' };
+const siteUrl = () => new URL(document.body.dataset.assets, location.href).href.replace(/[^/]*$/, ''), adminUrl = () => siteUrl() + 'manager/', accountUrl = () => siteUrl() + 'account/';
+const send = (kind, x, at = now()) => { cur.log.push({ id: ++cur.seq.log, kind, at, ...x }); if (cur.log.length > 60) cur.log.splice(0, cur.log.length - 60); };
+const mail = (to, subject, body, at) => send('mail', { to, subject: `DuoTEC: ${subject}`, text: `${body}\n\nDuoTEC\n${siteUrl()}` }, at);
+const tgName = c => c.inn.length === 12 ? `ИП, компания № ${c.id}` : c.name;
+const toManager = (subject, body, tg, at) => { mail('sales@duotec.ru', subject, body, at); send('telegram', { text: tg }, at); };
+const rubles = k => k === null ? 'цена уточняется' : new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2 }).format(k / 100).replace(/[\u00a0\u202f]/g, ' ') + ' ₽';
+const mailBuyer = (o, subject, body, at) => { const u = byId(cur.users, o.user_id); if (u) mail(u.email, `заказ ${o.number}: ${subject}`, body, at); };
+const trackText = t => `Доставка: ${t.carrier}, номер отправления ${t.number}.${t.url ? `\nОтследить: ${t.url}` : ''}`;
+const toOnec = (event, o, at) => send('onec', { event, order: o.id }, at);
+// Как orderExport в server/orders.mjs: рубли, SKU и ID номенклатуры
+const orderExport = o => { const v = orderView(o, { admin: true }), rub = k => k === null ? null : k / 100; return { number: v.number, status: v.status, payment_status: v.payment_status, created_at: v.created_at, updated_at: o.updated_at || v.created_at, external_id: v.external_id, comment: v.comment, buyer: v.buyer, total: rub(v.total), invoice: v.invoice && { ...v.invoice, pdf_url: `https://адрес-сервера/api/integration/orders/${v.number}/invoice` }, tracking: v.tracking, items: v.items.map(i => ({ sku: i.sku, external_1c_id: bySku(cur, i.sku)?.external_1c_id ?? null, name: i.name, qty: i.qty, price: rub(i.price) })) }; };
+// Тело для 1С собираем в конце запроса: сервер тоже берёт заказ из базы в момент отправки
+const fillOnec = () => cur.log.forEach(x => { if (!x.order) return; const { event, order, ...r } = x; Object.keys(x).forEach(k => delete x[k]); Object.assign(x, r, { subject: event, text: JSON.stringify({ event, event_id: r.id, sent_at: r.at, order: orderExport(byId(cur.orders, order)) }, null, 2) }); });
+const orderSent = (o, c, u, at) => {
+  const v = orderView(o), lines = v.items.map(i => `${i.sku}  ${i.name}  × ${i.qty}  ${rubles(i.price)}`).join('\n'), sum = v.total === null ? 'сумму уточнит менеджер' : rubles(v.total);
+  toManager(`новый заказ ${o.number}, ${c.name}`, `Заказ ${o.number}\nКомпания: ${c.name}, ИНН ${c.inn}\nУровень цен: ${TIERS[c.tier]}\nКонтакт: ${u.name}, ${u.phone}, ${u.email}\n\n${lines}\n\nИтого: ${sum}${o.comment ? `\nКомментарий: ${o.comment}` : ''}\n\n${adminUrl()}#orders`, `Новый заказ ${o.number}: ${tgName(c)}, ${sum}\n${adminUrl()}#orders`, at);
+  mail(u.email, `заказ ${o.number} принят`, `Мы получили заказ ${o.number}.\n\n${lines}\n\nИтого: ${sum}\n\nМенеджер проверит его и выставит счёт. Следить за заказом: ${accountUrl()}`, at);
+  toOnec('order.created', o, at); return o;
+};
+const regSent = (c, u, dup, at) => toManager(`новая регистрация, ${c.name}`, `Компания: ${c.name}\nИНН: ${c.inn}${dup ? ` (уже есть у компании № ${dup.id})` : ''}\nГород: ${c.city}\nКонтакт: ${u.name}, ${u.phone}, ${u.email}\nID WebConfigurator: ${c.webconf_state === 'claimed' ? c.webconf_id : dup ? 'не создан, ИНН повторяется' : 'создаётся автоматически'}\n\nПроверить и назначить уровень цен: ${adminUrl()}#companies`, `Новая регистрация: ${tgName(c)}, ${c.city}${dup ? '. ИНН уже есть в базе' : ''}\n${adminUrl()}#companies`, at);
+const checkWc = (c, at) => send('webconf', { subject: 'проверить ID', text: JSON.stringify({ id: c.webconf_id }, null, 2) }, at);
 
 /* ---------- начальные данные ---------- */
 // Номера выдуманы, но проходят проверку: «99» в ОГРН это 1999 год, а реестр ведут с 2002-го, региона 00 в БИК нет
@@ -70,12 +97,14 @@ const setStatus = (o, status, at = now()) => {
   if (o.status === status) return;
   if (status === 'invoiced' && !o.invoice_file) fail(409, 'Сначала прикрепите PDF счёта');
   if (status === 'paid') o.payment_status = 'paid';
-  o.status = status; o.events.push({ status, actor: 'Менеджер', at });
+  o.status = status; o.updated_at = at; o.events.push({ status, actor: 'Менеджер', at });
+  mailBuyer(o, STATUS_RU[status].toLowerCase(), `Статус заказа ${o.number}: ${STATUS_RU[status]}.\n${status === 'shipped' && o.tracking ? trackText(o.tracking) + '\n' : ''}${status === 'invoiced' ? 'Счёт можно скачать в личном кабинете' : 'Подробности в личном кабинете'}: ${accountUrl()}`, at);
+  toOnec('order.status', o, at);
 };
-const webconf = c => { c.webconf_id = `DEMO-${1020 + c.id}`; c.webconf_state = 'created'; };
+const webconf = (c, at) => { const u = cur.users.find(u => u.company_id === c.id); send('webconf', { subject: 'создать компанию', text: JSON.stringify({ name: c.name, inn: c.inn, city: c.city, contact: u?.name, phone: u?.phone, email: u?.email }, null, 2) }, at); c.webconf_id = `DEMO-${1020 + c.id}`; c.webconf_state = 'created'; };
 
 const seed = files => {
-  const s = syncCards({ v: V, seq: { company: 0, user: 0, order: 0 }, dirty: false, cards: [], products: [], rules: [], companies: [], users: [], orders: [], codes: {}, sessions: [] }, files);
+  const s = syncCards({ v: V, seq: { company: 0, user: 0, order: 0, log: 0 }, log: [], dirty: false, cards: [], products: [], rules: [], companies: [], users: [], orders: [], codes: {}, sessions: [] }, files); cur = s;
   // Своя только РРЦ, остальное считают формулы. Цену АСН оставляем пустой: видно, как работает «Цену уточнит менеджер»
   const sold = k => s.products.filter(p => p.active && p.kind === k), dtm = sold('dtm'), dta = sold('dta'), asn = sold('special');
   [...dtm, ...dta].forEach((p, i) => { p.price_base = 500000 + i * 50000; });
@@ -85,17 +114,18 @@ const seed = files => {
   const a = addCompany(s, { email: 'client@demo.ru', name: 'Иван Примеров', phone: '+7 000 000-00-01' }, { inn: '9600001010', name: 'ООО «Демо Интегратор»', city: 'Демоград', status: 'approved', tier: 'integrator', ...sample('9600001010'), created_at: later(-60 * DAY) });
   const b = addCompany(s, { email: 'partner@demo.ru', name: 'Анна Образцова', phone: '+7 000 000-00-02' }, { inn: '9600002020', name: 'ООО «Демо Партнёр»', city: 'Демоград', status: 'approved', tier: 'partner', discount: 25, created_at: later(-30 * DAY) });
   const c = addCompany(s, { email: 'new@demo.ru', name: 'Пётр Новиков', phone: '+7 000 000-00-03' }, { inn: '9600003031', name: 'ООО «Демо Новичок»', city: 'Демоград', status: 'pending', created_at: later(-DAY) });
-  [a, b, c].forEach(webconf);
+  [a, b, c].forEach(x => { const u = s.users.find(u => u.company_id === x.id); regSent(x, u, null, x.created_at); webconf(x, x.created_at); });
   if (dtm[0]) b.prices[dtm[0].sku] = 350000;
   s.users.push({ id: ++s.seq.user, company_id: null, email: MANAGER, name: 'Менеджер', phone: '' });
-  const order = (days, list, statuses, comment = '') => {
-    const t = i => later(-days * DAY + i * DAY / 3), items = list.filter(([p]) => p).map(([p, qty]) => ({ sku: p.sku, name: p.name, qty, price: priceFor(s, a, p) })), o = addOrder(s, a, s.users[0], { request_key: rnd(16), comment, items }, t(0));
-    statuses.forEach((x, i) => { if (x === 'invoiced') Object.assign(o, { invoice_file: 'demo', invoice_number: `ДЕМО-${o.id}`, invoice_at: t(i + 1) }); setStatus(o, x, t(i + 1)); });
+  const order = (days, list, statuses, comment = '', tracking = null) => {
+    const t = i => later(-days * DAY + i * DAY / 3), items = list.filter(([p]) => p).map(([p, qty]) => ({ sku: p.sku, name: p.name, qty, price: priceFor(s, a, p) })), o = addOrder(s, a, s.users[0], { request_key: rnd(16), comment, items }, t(0)); orderSent(o, a, s.users[0], t(0)); fillOnec();
+    statuses.forEach((x, i) => { if (x === 'invoiced') Object.assign(o, { invoice_file: 'demo', invoice_number: `ДЕМО-${o.id}`, invoice_at: t(i + 1) }); if (x === 'shipped') o.tracking = tracking; setStatus(o, x, t(i + 1)); fillOnec(); });
     return o;
   };
-  order(40, [[dtm[0], 20], [dta[0], 5]], ['processing', 'invoiced', 'paid', 'assembling', 'shipped']).tracking = { carrier: 'Демо Доставка', number: 'DEMO-0001-7788', url: 'https://example.com/track/DEMO-0001-7788' };
+  order(40, [[dtm[0], 20], [dta[0], 5]], ['processing', 'invoiced', 'paid', 'assembling', 'shipped'], '', { carrier: 'Демо Доставка', number: 'DEMO-0001-7788', url: 'https://example.com/track/DEMO-0001-7788' });
   order(9, [[dtm[3], 10], [dta[3], 10]], ['processing', 'invoiced'], 'Прошивка под Wialon.\nНужна доставка до склада');
   order(1, [[dtm[1], 3], [asn[0], 2]], []);
+  s.log.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.id - b.id);
   return s;
 };
 
@@ -106,11 +136,11 @@ const put = (k, v) => { try { localStorage.setItem(k, v); return true; } catch {
 const read = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const drop = prefix => { try { Object.keys(localStorage).filter(k => k.startsWith(prefix)).forEach(k => localStorage.removeItem(k)); } catch {} };
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x), rows = (a, ok) => Array.isArray(a) && a.every(x => isObj(x) && ok(x));
-const valid = s => isObj(s) && s.v === V && isObj(s.codes) && isObj(s.rows) && isObj(s.seq) && ['company', 'user', 'order'].every(k => Number.isInteger(s.seq[k])) && rows(s.cards, c => c.id && c.sku && c.data) && rows(s.products, p => typeof p.sku === 'string') && rows(s.rules, r => r.category) && rows(s.companies, c => c.id && typeof c.inn === 'string' && isObj(c.prices)) && rows(s.users, u => u.id && typeof u.email === 'string' && typeof u.phone === 'string') && rows(s.sessions, x => x.token) && rows(s.orders, o => o.id && rows(o.items, i => i.sku) && rows(o.events, e => e.status) && isObj(o.buyer));
+const valid = s => isObj(s) && s.v === V && isObj(s.codes) && isObj(s.rows) && isObj(s.seq) && ['company', 'user', 'order', 'log'].every(k => Number.isInteger(s.seq[k])) && rows(s.log, x => x.kind) && rows(s.cards, c => c.id && c.sku && c.data) && rows(s.products, p => typeof p.sku === 'string') && rows(s.rules, r => r.category) && rows(s.companies, c => c.id && typeof c.inn === 'string' && isObj(c.prices)) && rows(s.users, u => u.id && typeof u.email === 'string' && typeof u.phone === 'string') && rows(s.sessions, x => x.token) && rows(s.orders, o => o.id && rows(o.items, i => i.sku) && rows(o.events, e => e.status) && isObj(o.buyer));
 const save = s => {
   const t = JSON.stringify(s); mem = null;
   if (put(KEY, t)) return;
-  drop(PDF); if (!put(KEY, t)) mem = t;   // счета уступают место данным
+  drop(PDF); if (!put(KEY, t) && !put(KEY, JSON.stringify({ ...s, log: [] }))) mem = t;   // счета, а потом и журнал уступают место данным
 };
 const stored = () => { try { const s = JSON.parse(mem || read(KEY)); return valid(s) ? s : null; } catch { return null; } };
 // Файлы сайта нужны при первом входе и после пересборки сайта. После ожидания читаем хранилище заново: его мог заполнить соседний запрос
@@ -177,18 +207,19 @@ const updateProducts = (s, list, dry) => {
   if (!dry) for (const [p, n] of next) Object.assign(p, n);
   return changes;
 };
-const editOrder = (o, b) => {
-  if (b.external_id !== undefined) { if (b.external_id !== null && typeof b.external_id !== 'string') fail(422, 'Номер документа должен быть строкой'); o.external_id = str(b.external_id, 100) || null; }
+const editOrder = (o, b, changed = false) => {
+  if (b.external_id !== undefined) { if (b.external_id !== null && typeof b.external_id !== 'string') fail(422, 'Номер документа должен быть строкой'); const v = str(b.external_id, 100) || null; if (v !== o.external_id) { o.external_id = v; changed = true; } }
   if (b.tracking !== undefined) {
     const t = b.tracking && { carrier: str(b.tracking.carrier, 60), number: str(b.tracking.number, 60), url: str(b.tracking.url, 500) || null };
     if (b.tracking !== null && !(t.carrier && t.number)) fail(422, 'Укажите перевозчика и номер отправления');
     if (t?.url && !/^https?:\/\/[^\s"<>]+$/i.test(t.url)) fail(422, 'Ссылка должна начинаться с https://');
-    o.tracking = t;
+    if (JSON.stringify(t) !== JSON.stringify(o.tracking)) { o.tracking = t; changed = true; if (t && !(b.status === 'shipped' && o.status !== 'shipped')) mailBuyer(o, 'номер отправления', `Заказ ${o.number}. ${trackText(t)}`); }
   }
   if (b.payment_status != null) {
     if (!['unpaid', 'paid'].includes(b.payment_status)) fail(422, 'Неизвестное состояние оплаты');
-    if (b.payment_status !== o.payment_status && b.status !== 'paid') { o.payment_status = b.payment_status; if (b.payment_status === 'paid') o.events.push({ status: 'paid', actor: 'Менеджер', at: now() }); }
+    if (b.payment_status !== o.payment_status && b.status !== 'paid') { o.payment_status = b.payment_status; changed = true; if (b.payment_status === 'paid') o.events.push({ status: 'paid', actor: 'Менеджер', at: now() }); }
   }
+  if (changed) { o.updated_at = now(); toOnec('order.updated', o); }
   if (b.status != null) setStatus(o, b.status);
 };
 const byId = (list, id) => list.find(x => x.id === Number(id));
@@ -234,8 +265,9 @@ on('any', 'POST', '/code', ({ s, b }) => {
   const token = rnd(32); s.sessions = s.sessions.filter(x => x.expires_at > now()); s.sessions.push({ token, user_id: u.id, expires_at: later((email === MANAGER ? 7 : 30) * DAY) });
   const x = byId(s.companies, u.company_id);
   if (x?.status === 'unverified') {
-    const dup = s.companies.some(y => y !== x && y.inn === x.inn && y.status !== 'unverified');
-    x.status = 'pending'; if (!x.webconf_id) dup ? x.webconf_state = 'duplicate' : webconf(x);
+    const dup = s.companies.find(y => y !== x && y.inn === x.inn && y.status !== 'unverified');
+    x.status = 'pending'; if (x.webconf_id) checkWc(x); else if (dup) x.webconf_state = 'duplicate'; else webconf(x);
+    regSent(x, u, dup);
   }
   return { token };
 });
@@ -248,7 +280,7 @@ on('client', 'PATCH', '/me', ({ user, company, b }) => {
   const name = str(b.name, 120), phone = str(b.phone, 40), wc = str(b.webconf_id, 60), e = {};
   if (!name) e.name = EMPTY; if (!okPhone(phone)) e.phone = 'Укажите телефон с кодом, 7–15 цифр';
   if (Object.keys(e).length) fail(422, 'Проверьте выделенные поля', { fields: e });
-  Object.assign(user, { name, phone }); if (wc && !company.webconf_id) Object.assign(company, { webconf_id: wc, webconf_state: 'claimed' });
+  Object.assign(user, { name, phone }); if (wc && !company.webconf_id) { Object.assign(company, { webconf_id: wc, webconf_state: 'claimed' }); checkWc(company); }
   return { ok: true };
 });
 on('client', 'PUT', '/me/requisites', ({ company, b }) => {
@@ -270,7 +302,7 @@ on('client', 'POST', '/orders', ({ s, user, company, b }) => {
     const price = priceFor(s, company, p); if ((i.price ?? null) !== price) fail(409, 'Цены изменились. Проверьте корзину и отправьте заказ ещё раз.', { need: 'prices' });
     return { sku: p.sku, name: p.name, qty: i.qty, price };
   });
-  return { order: orderView(addOrder(s, company, user, { request_key: key, comment: text(b.comment, 2000), items })) };
+  return { order: orderView(orderSent(addOrder(s, company, user, { request_key: key, comment: text(b.comment, 2000), items }), company, user)) };
 });
 const invoice = o => { if (!o?.invoice_file) fail(404, 'Счёта пока нет'); const f = readFile(o.invoice_file); return f ? new Blob([f], { type: 'application/pdf' }) : demoPdf(o); };
 on('client', 'GET', '/orders/:id/invoice', ({ s, company, p }) => { if (company.status !== 'approved') fail(403, 'Счета доступны после проверки компании менеджером'); const o = byId(s.orders, p.id); return invoice(o?.company_id === company.id ? o : null); });
@@ -293,7 +325,12 @@ on('manager', 'PATCH', '/admin/companies/:id', ({ s, p, b }) => {
   if (!['pending', 'approved', 'blocked'].includes(n.status) || !Object.hasOwn(TIERS, n.tier)) fail(422, 'Неизвестный статус или уровень');
   if (typeof n.discount !== 'number' || !(n.discount >= 0 && n.discount < 100)) fail(422, 'Скидка от 0 до 99,9 %');
   if (n.webconf_id !== c.webconf_id) n.webconf_state = n.webconf_id ? 'linked' : 'failed'; else if (c.webconf_state === 'claimed' && n.status === 'approved' && (c.status !== 'approved' || 'webconf_id' in b)) n.webconf_state = 'linked';
-  Object.assign(c, n); return { ok: true };
+  const was = { ...c }; Object.assign(c, n);
+  if (c.status === 'approved') for (const u of s.users.filter(u => u.company_id === c.id)) {
+    if (was.status !== 'approved') mail(u.email, 'доступ к ценам открыт', `Компания ${c.name} проверена. Ваш уровень цен: ${TIERS[c.tier]}.\nКаталог с вашими ценами: ${siteUrl()}catalog/`);
+    else if (was.tier !== c.tier) mail(u.email, 'изменился уровень цен', `Новый уровень цен компании ${c.name}: ${TIERS[c.tier]}.\nКаталог с вашими ценами: ${siteUrl()}catalog/`);
+  }
+  return { ok: true };
 });
 on('manager', 'PUT', '/admin/companies/:id/prices/:sku', ({ s, p, b }) => {
   const c = companyOf(s, p.id), v = kop(b.price ?? null); if (!bySku(s, p.sku)) fail(404, 'Товар не найден');
@@ -303,7 +340,7 @@ on('manager', 'PUT', '/admin/companies/:id/prices/:sku', ({ s, p, b }) => {
 on('manager', 'POST', '/admin/companies/:id/webconf', ({ s, p }) => { const c = companyOf(s, p.id); if (c.webconf_id) fail(409, 'ID уже привязан'); webconf(c); return { ok: true }; });
 on('manager', 'POST', '/admin/companies/:id/merge', ({ s, p, b }) => {
   const c = companyOf(s, p.id), to = companyOf(s, Number.isInteger(b.into) ? b.into : NaN); if (c === to || c.inn !== to.inn) fail(422, 'Объединить можно только компании с одним ИНН');
-  if (!to.webconf_id && c.webconf_id) Object.assign(to, { webconf_id: c.webconf_id, webconf_state: c.webconf_state });
+  if (!to.webconf_id && c.webconf_id) Object.assign(to, { webconf_id: c.webconf_id, webconf_state: c.webconf_state }), checkWc(to);
   if (!to.bik && c.bik) for (const k of REQ) to[k] = c[k];
   if (c.note) to.note = [to.note, c.note].filter(Boolean).join('\n');
   for (const u of s.users) if (u.company_id === c.id) u.company_id = to.id;
@@ -317,7 +354,7 @@ on('manager', 'PATCH', '/admin/orders/:id', ({ s, p, b }) => {
     if (!['new', 'processing'].includes(o.status)) fail(409, 'Цены можно менять до выставления счёта');
     for (const [sku, v] of Object.entries(b.prices)) { const k = kop(v), i = o.items.find(i => i.sku === sku); if (!i) fail(422, `В заказе нет товара ${sku.slice(0, 60)}`); i.price = k; }
   }
-  editOrder(o, b);
+  editOrder(o, b, b.prices != null);
   return { ok: true };
 });
 on('manager', 'PUT', '/admin/orders/:id/invoice', ({ s, p, raw, q }) => {
@@ -326,7 +363,7 @@ on('manager', 'PUT', '/admin/orders/:id/invoice', ({ s, p, raw, q }) => {
   if (o.status === 'cancelled') fail(409, 'Заказ отменён');
   if (o.invoice_file) dropFile(o.invoice_file);
   o.invoice_file = keepFile(raw); o.invoice_number = str(q.get('number') || '', 60) || null; o.invoice_at = now();
-  if (['new', 'processing'].includes(o.status)) setStatus(o, 'invoiced');
+  if (['new', 'processing'].includes(o.status)) setStatus(o, 'invoiced'); else mailBuyer(o, 'счёт обновлён', `Мы обновили счёт к заказу ${o.number}. Скачать: ${accountUrl()}`);
   return { ok: true };
 });
 on('manager', 'GET', '/admin/orders/:id/invoice', ({ s, p }) => invoice(orderOf(s, p.id)));
@@ -400,7 +437,7 @@ const checkStatus = (s, c, status, replacement) => {
 const withStatus = (c, st) => ({ ...c, ...st, data: c.kind === 'dtm' && st.status !== c.status ? [STATE[st.status], ...c.data.slice(1)] : c.data });
 const place = (s, kind, series) => { const l = listOf(s, kind), i = l.findLastIndex(c => c.status === 'active' && c.series === series); if (i < 0) return lastSort(s, kind) + 100; const a = l[i].sort, b = l[i + 1]?.sort ?? a + 200; return b - a > 1 ? Math.floor((a + b) / 2) : a; };
 on('manager', 'GET', '/admin/cards', ({ s }) => { const of = k => listOf(s, k).map(cardView); return { dtm: { rows: s.rows.dtm, cards: of('dtm') }, dta: { rows: s.rows.dta, cards: of('dta') }, special: { cards: of('special') } }; });
-on('manager', 'POST', '/admin/cards', ({ s, b }) => {
+const createCard = (s, b) => {
   const kind = b.kind; if (typeof kind !== 'string' || !Object.hasOwn(NAME, kind)) bad('kind', 'Выберите вид карточки');
   const name = checkName(s, kind, b.name), id = b.id ? str(b.id, 60).toLowerCase() : slug(name);
   if (!ID[kind].test(id)) bad(b.id ? 'id' : 'name', 'Из этого названия не получается адрес страницы. Выберите другое');
@@ -411,10 +448,10 @@ on('manager', 'POST', '/admin/cards', ({ s, b }) => {
   const c = { id, kind, sku, name, series, status: 'active', replacement: null, data: kind === 'special' ? checkSpecial(b.special) : checkValues(s, kind, b.values), sort: place(s, kind, series) };
   if (kind === 'dtm') c.data[0] = STATE.active;
   addCard(s, withStatus(c, checkStatus(s, c, b.status ?? 'active', b.replacement))); s.dirty = true;
-  return { card: cardView(s.cards.at(-1)) };
-});
-on('manager', 'PATCH', '/admin/cards/:id', ({ s, p, b }) => {
-  const old = cardOf(s, p.id) || fail(404, 'Карточка не найдена'); let c = { ...old };
+  return s.cards.at(-1);
+};
+const editCard = (s, id, b) => {
+  const old = cardOf(s, id) || fail(404, 'Карточка не найдена'); let c = { ...old };
   if (b.name !== undefined) c.name = checkName(s, c.kind, b.name, c.id);
   if (b.series !== undefined && c.kind === 'dtm') c.series = checkSeries(b.series);
   if (b.sort !== undefined) { if (!Number.isSafeInteger(b.sort) || Math.abs(b.sort) > 1e9) bad('sort', 'Порядок: целое число'); c.sort = b.sort; }
@@ -425,9 +462,36 @@ on('manager', 'PATCH', '/admin/cards/:id', ({ s, p, b }) => {
     const x = bySku(s, c.sku); Object.assign(x, { name: c.name, series: c.series, category: category(c), status: c.status }); if (c.status !== old.status) x.active = c.status === 'active' ? 1 : 0;
     Object.assign(old, c, { updated_at: now() }); s.dirty = true;
   }
-  return { ok: true, card: cardView(old) };
+  return old;
+};
+on('manager', 'POST', '/admin/cards', ({ s, b }) => ({ card: cardView(createCard(s, b)) }));
+on('manager', 'PATCH', '/admin/cards/:id', ({ s, p, b }) => ({ ok: true, card: cardView(editCard(s, p.id, b)) }));
+on('manager', 'POST', '/admin/publish', () => fail(501, 'В демо сайт не публикуется'));
+
+/* ---------- Excel: общий с сервером код из src/excel.mjs, загружается при первом обращении ---------- */
+const crc32 = b => { let c = -1; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 && 0xedb88320); } return ~c >>> 0; };
+// Сжатие в браузере только асинхронное, поэтому готовим куски заранее. null: распакованное больше предела, как в server/xlsx.mjs
+const flate = async (Kind, data, left = Infinity) => {
+  const r = new Blob([data]).stream().pipeThrough(new Kind('deflate-raw')).getReader(), out = [];
+  try { for (let x; !(x = await r.read()).done;) { out.push(x.value); if ((left -= x.value.length) < 0) { r.cancel().catch(() => {}); return null; } } } catch {}   // порчу заметит проверка crc32
+  return new Uint8Array(await new Blob(out).arrayBuffer());
+};
+let template; const once = f => { let p; return () => p ??= f().catch(() => { p = null; fail(503, 'Не удалось загрузить данные демо. Проверьте интернет и повторите.'); }); };
+const loadExcel = once(() => new Promise((ok, no) => { const el = document.createElement('script'); el.src = `${document.body.dataset.assets}assets/excel.js?${window.DT.shop.v}`; el.onload = ok; el.onerror = no; document.head.append(el); }));
+const loadTemplate = once(async () => { const r = await fetch(`${document.body.dataset.assets}data/DuoTEC_Data_Standard_2026.xlsx?${window.DT.shop.v}`); if (!r.ok) throw new Error(r.status); template = new Uint8Array(await r.arrayBuffer()); });
+const openExcel = async (...books) => {
+  await loadExcel(); await loadTemplate();
+  const parts = [], E = window.DTExcel({ crc32, alloc: n => new Uint8Array(n), deflate: d => parts.find(p => p.from === d).to, inflate: raw => parts.find(p => p.from.buffer === raw.buffer && p.from.byteOffset === raw.byteOffset && p.from.length === raw.length).to });
+  let left = 64 << 20;   // на всю книгу, чтобы вкладке хватило памяти
+  for (const b of [template, ...books]) { let l = []; try { l = E.unzip(b).packed(); } catch {} for (const from of l) { const to = await flate(DecompressionStream, from, Math.min(left, 8 << 20)); left -= to?.length || 0; parts.push({ from, to }); } }   // негодный файл объяснит importCards
+  return { E, pack: async t => { for (const from of t.files.values()) parts.push({ from, to: await flate(CompressionStream, from) }); return new Blob([t.save()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); } };
+};
+// Пока шло ожидание, данные мог поменять соседний запрос: читаем их заново и дальше не ждём
+on('manager', 'GET', '/admin/cards.xlsx', async () => { const { E, pack } = await openExcel(), s = stored(); return pack(E.exportBook(template, k => listOf(s, k))); });
+on('manager', 'POST', '/admin/cards/import', async ({ raw, q }) => {
+  const { E } = await openExcel(raw), s = stored(), dry = q.get('dry') === '1';
+  return E.importCards(raw, { dry, fail, list: k => listOf(s, k), names: s.rows, template: () => template, save: (todo, fresh) => { for (const [id, p] of todo) editCard(s, id, p); const added = fresh.map(f => createCard(s, f)); if (!dry) save(s); return added; } });
 });
-for (const [m, p] of [['GET', '/admin/cards.xlsx'], ['POST', '/admin/cards/import'], ['POST', '/admin/publish']]) on('manager', m, p, () => fail(501, 'В демо Excel и публикация сайта недоступны'));
 
 const handle = async (method, path, body, token) => {
   try {
@@ -435,7 +499,7 @@ const handle = async (method, path, body, token) => {
     let r, m; for (const x of R) if (x.method === method && (m = x.re.exec(url.pathname))) { r = x; break; }
     if (!r) fail(404, 'Нет такого адреса');
     await ready(); // дальше без ожиданий, чтобы соседний запрос не вклинился между чтением и записью
-    const s = stored(), ses = token && s.sessions.find(x => x.token === token && x.expires_at > now()), user = ses ? byId(s.users, ses.user_id) : null, company = user?.company_id ? byId(s.companies, user.company_id) : null;
+    const s = cur = stored(), ses = token && s.sessions.find(x => x.token === token && x.expires_at > now()), user = ses ? byId(s.users, ses.user_id) : null, company = user?.company_id ? byId(s.companies, user.company_id) : null;
     if (r.role !== 'any' && !user) fail(401, 'Войдите в кабинет');
     if (r.role === 'client' && !company) fail(403, 'Это раздел клиента');
     if (r.role === 'manager' && user.email !== MANAGER) fail(403, 'Раздел доступен менеджерам');
@@ -444,7 +508,8 @@ const handle = async (method, path, body, token) => {
     const b = body && !bin ? JSON.parse(JSON.stringify(body)) : {}; if (!isObj(b)) fail(400, 'Неверный JSON');
     let p; try { p = Object.fromEntries(Object.entries(m.groups || {}).map(([k, v]) => [k, decodeURIComponent(v)])); } catch { fail(400, 'Неверный адрес'); }
     const data = r.fn({ s, p, b, raw, q: url.searchParams, user, company, token });
-    if (method !== 'GET') save(s);
+    if (data instanceof Promise) return { status: 200, data: await data };   // Excel: сохраняет сам
+    fillOnec(); if (method !== 'GET') save(s);
     return { status: 200, data };
   } catch (e) {
     if (e instanceof Fail) return { status: e.status, data: { error: e.message, ...e.extra } };
@@ -452,8 +517,35 @@ const handle = async (method, path, body, token) => {
   }
 };
 
+/* ---------- «Что посмотреть»: короткий маршрут, каждый шаг сам входит под нужной ролью ---------- */
+const CLIENT = 'client@demo.ru', STEPS = [['Как клиент', CLIENT, [
+  ['catalog/', 'Каталог со своими ценами', 'Цены интегратора в карточках, кнопка «В заказ»'],
+  ['compare/', 'Сравнение моделей', 'В таблице та же личная цена'],
+  ['account/#cart', 'Корзина', 'Добавьте товар в каталоге и отправьте заказ с комментарием'],
+  ['account/#orders', 'Мои заказы', 'Статусы, счёт в PDF, трек-номер, повтор заказа']]],
+['Как менеджер', MANAGER, [
+  ['manager/#companies/3', 'Новая компания', 'Проверьте заявку и назначьте уровень цен'],
+  ['manager/#orders/3', 'Новый заказ', 'Укажите цену на АСН и прикрепите любой PDF как счёт'],
+  ['manager/#products', 'Цены', 'Формулы «Дилер = РРЦ − 25%» и изменение на процент'],
+  ['manager/#cards', 'Карточки товаров', 'Параметры, статус с заменой, загрузка и выгрузка Excel'],
+  ['manager/#log', 'Отправки', 'Письма, Telegram и данные для 1С после каждого действия']]]];
+let dlg;
+const guide = () => {
+  if (!dlg) {
+    dlg = Object.assign(document.createElement('dialog'), { className: 'ask dg' }); dlg.setAttribute('aria-labelledby', 'dg-h');
+    dlg.innerHTML = `<div class="ask-h"><h2 id="dg-h">Что посмотреть в демо</h2><button class="btn txt sm" type="button" data-x>Закрыть</button></div><p>Нажмите на шаг: вход под нужной ролью произойдёт сам.</p>${STEPS.map(([who, login, l]) => `<h3>${who}</h3><ul>${l.map(([to, t, d]) => `<li><button type="button" data-login="${login}" data-to="${to}"><b>${t}</b><span>${d}</span></button></li>`).join('')}</ul>`).join('')}<p class="f-msg" role="status"></p><button class="btn sm" type="button" data-reset>Начать демо заново</button>`;
+    document.body.append(dlg);
+    dlg.onclick = e => {
+      const b = e.target.closest('button'); if (e.target === dlg || b && 'x' in b.dataset) return dlg.close(); if (!b) return;
+      if ('reset' in b.dataset) { window.DTDemo.reset(); return location.reload(); }
+      window.DTShop.enter(b.dataset.login, b.dataset.to).catch(x => { dlg.querySelector('.f-msg').textContent = x.message; });
+    };
+  }
+  dlg.showModal();
+};
+
 window.DTDemo = {
-  handle, hint: HINT,
+  handle, guide, hint: HINT, log: () => stored()?.log || [],
   accounts: [['client@demo.ru', 'Интегратор: свои цены, заказы и счёт. Можно войти по телефону +7 000 000-00-01'], ['partner@demo.ru', 'Партнёр: скидка 25 % и спеццена, реквизиты не заполнены'], ['new@demo.ru', 'Новая компания: на проверке, цены скрыты'], [MANAGER, 'Менеджер: компании, заказы, цены, карточки']],
   requisites: sample,   // requisites(инн): выдуманные реквизиты, которые проходят проверку
   // Начальное состояние: вместе с заказами уходят вход и корзина, после вызова страницу нужно перезагрузить

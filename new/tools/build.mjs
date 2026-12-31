@@ -461,6 +461,8 @@ const faces = [['Geologica', 'geologica', '100 900'], ['Golos Text', 'golos-text
 @font-face{font-family:"Geologica fb";font-weight:100 900;src:local("Arial Bold"),local("Liberation Sans Bold");size-adjust:102.2%;ascent-override:96%;descent-override:27.4%;line-gap-override:0%}`;
 out('assets/site.css', faces + '\n' + read('src/site.css') + shop.styles.map(read).join(''));
 for (const f of shop.scripts) out(`assets/${f}.js`, read(`src/${f}.js`));
+// Excel для сервера и для демо: один исходник
+out('server/excel.mjs', read('src/excel.mjs')); out('assets/excel.js', read('src/excel.mjs').replace('export const excel =', 'window.DTExcel ='));
 out('server/products.json', showJson(shop.products(models, dta.modules, specials), 1) + '\n');
 out('assets/site.js', read('src/site.js'));
 out('assets/inside.js', read('src/inside.js')); out('assets/three.min.js', read('src/vendor/three-r160.min.js')); out('assets/dtm-x-model.js', read('src/vendor/dtm-x-model.js'));

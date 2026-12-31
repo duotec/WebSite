@@ -14,7 +14,7 @@ html:not(.shop) :is([data-shop-ui],.buy),html:not(.demo) .demo-s{display:none!im
 @media(min-width:621px) and (max-width:700px){.shop .top .m-hide{display:none}}
 .shop .top a:not(.b2b){flex:none;white-space:nowrap}
 @media(max-width:900px){.shop .top .warr{display:none}.top .b2b{margin-left:auto}}
-@media(max-width:620px){.shop .hdr .tools{margin-right:0}.demo-s{gap:0 15px;font-size:13px}.demo-s span{flex-basis:100%}.demo-s button:not([hidden])+button i{display:none}.demo-s :is(a,button){min-height:32px;line-height:32px}}
+@media(max-width:620px){.shop .hdr .tools{margin-right:0}.demo-s{gap:0 15px;font-size:13px}.demo-s span{flex-basis:100%}.demo-s :is([data-enter]:not([hidden])+[data-enter],a) i{display:none}.demo-s :is(a,button){min-height:32px;line-height:32px}}
 @media(max-width:430px){.shop .hdr :is(.ib,.srch){width:37px;padding:0;justify-content:center}.shop .hdr .wm{height:15px}.shop .lang>button{padding:0 2px}}
 @media(max-width:380px){.shop .hdr .wm{height:14px}.shop .hdr .logo{gap:5px}}
 @media(max-width:374px){.shop .hdr :is(.ib,.srch){width:36px}.shop .hdr .wm{height:12px}.shop .hdr .logo{gap:5px}.shop .lang>button{padding:0 2px}}
@@ -37,3 +37,6 @@ html:not(.shop) :is([data-shop-ui],.buy),html:not(.demo) .demo-s{display:none!im
 /* место под кнопки до загрузки скрипта */
 .buy:empty{min-height:107px}.buy.lg:empty{min-height:67px}@media(max-width:620px){.buy.lg:empty{min-height:117px}}
 @media print{.demo-s,.buy-a,.b2b,.buy-p:has(a){display:none!important}}
+
+/* демо: «Что посмотреть» */
+.dg h3{margin-top:18px;font-size:16px}.dg ul{list-style:none;margin:6px 0 0;padding:0;border-top:1px solid var(--line)}.dg li{border-bottom:1px solid var(--line)}.dg li button{display:grid;gap:2px;width:100%;padding:10px 0;text-align:left;color:inherit;background:none;border:0;cursor:pointer}.dg li b{color:var(--link);font-weight:500}.dg li span{font-size:14px;color:var(--mut)}.dg>[data-reset]{margin-top:16px}
