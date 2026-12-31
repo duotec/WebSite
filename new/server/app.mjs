@@ -303,6 +303,7 @@ export function createApp({ db, cfg, box }) {
     let st = c.webconf_state; if (n.wc !== c.webconf_id) st = n.wc ? 'linked' : 'failed'; else if (st === 'claimed' && n.status === 'approved' && (c.status !== 'approved' || 'webconf_id' in b)) st = 'linked'; // менеджер проверил ID
     run('UPDATE companies SET status = ?, tier = ?, discount = ?, note = ?, webconf_id = ?, webconf_state = ? WHERE id = ?', n.status, n.tier, n.discount, n.note, n.wc, st, c.id);
     if (n.status === 'approved' && c.status !== 'approved') mailOpen(emails(c.id), c, n.tier);
+    else if (n.status === 'approved' && c.tier !== n.tier) emails(c.id).forEach(x => mail(x, 'изменился уровень цен', `Новый уровень цен компании ${c.name}: ${TIER_NAMES[n.tier]}.\nКаталог с вашими ценами: ${cfg.siteUrl}catalog/`));
     return { ok: true };
   });
   on('manager', 'PUT', '/admin/companies/:id/prices/:sku', ({ p, b }) => {
@@ -439,5 +440,5 @@ export function createApp({ db, cfg, box }) {
     const dir = join(cfg.dataDir, 'invoices'), used = new Set(all('SELECT invoice_file f FROM orders WHERE invoice_file IS NOT NULL').map(x => x.f));
     for (const f of readdirSync(dir)) if (!used.has(f) && statSync(join(dir, f)).mtimeMs < t - DAY) unlinkSync(join(dir, f));
   };
-  return { server, clean };
+  return { server, clean, firstPublish: cards.first, stopPublish: cards.stop };
 }

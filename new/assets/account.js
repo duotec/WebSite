@@ -190,7 +190,7 @@ const day = s => new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month
 // отсрочка: заказ собирают или уже отправили, а оплаты ещё нет
 const owed = o => o.payment_status === 'unpaid' && ['assembling', 'shipped'].includes(o.status);
 const track = o => {
-  if (o.status === 'cancelled') return `<p class="ac-p">Заказ отменён${o.events.length ? ` ${date(o.events.at(-1).at)}` : ''}. Если это ошибка, свяжитесь с менеджером: ${contacts}.</p>`;
+  if (o.status === 'cancelled') return `<p class="ac-p">Заказ отменён${o.events.length ? ` ${date(o.events.at(-1).at).replace(/\.$/, '')}` : ''}. Если это ошибка, свяжитесь с менеджером: ${contacts}.</p>`;
   const n = STEPS.indexOf(o.status), at = s => o.events.filter(e => e.status === s).at(-1)?.at, text = [o.prices_hidden && n < 3 ? '' : NEXT[o.status], owed(o) ? 'Оплата пока не поступила.' : ''].filter(Boolean).join(' ');
   return `<ol class="trk">${STEPS.map((s, i) => { const wait = s === 'paid' && owed(o), t = i <= n && !wait && at(s); return `<li class="${wait || i > n ? '' : i < n || s === 'shipped' ? 'ok' : 'now'}"${i === n ? ' aria-current="step"' : ''}><b>${S.STATUS[s]}</b>${t ? `<time datetime="${esc(t)}">${day(t)}</time>` : ''}</li>`; }).join('')}</ol>${text ? `<p class="ac-p">${text}</p>` : ''}`;
 };

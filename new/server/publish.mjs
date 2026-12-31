@@ -75,16 +75,19 @@ export function publisher({ db, cfg, get, run, now, ready, list }) {
     await rm(tmp, { recursive: true, force: true }).catch(() => {});
     if (!stopped) end();
   }
+  function start() {
+    if (busy || S().running) return false;
+    const data = files(); run('UPDATE publish_state SET running = ?, running_rev = rev, error = NULL WHERE id = 1', now().replace(/[:.]/g, '-'));
+    busy = go(S(), data, [...data['dtm.json'].models, ...data['legacy.json'], ...data['dta.json'].modules].map(c => `catalog/${c.id}/index.html`)).catch(e => console.error('[публикация]', e)).finally(() => { busy = null; });
+    return true;
+  }
   return {
     enabled,
     touch: () => run('UPDATE publish_state SET rev = rev + 1 WHERE id = 1'),
     state: () => { const s = S(); return { enabled, dirty: s.rev !== s.site_rev || enabled && s.site_src !== src, at: s.at, running: !!s.running, error: s.error, warnings: JSON.parse(s.warnings) }; },
-    start() {
-      if (busy || S().running) return false;
-      const data = files(); run('UPDATE publish_state SET running = ?, running_rev = rev, error = NULL WHERE id = 1', now().replace(/[:.]/g, '-'));
-      busy = go(S(), data, [...data['dtm.json'].models, ...data['legacy.json'], ...data['dta.json'].modules].map(c => `catalog/${c.id}/index.html`)).catch(e => console.error('[публикация]', e)).finally(() => { busy = null; });
-      return true;
-    },
+    start,
+    // Первая версия сайта собирается сама: иначе открыть панель и нажать «Опубликовать» было бы негде
+    first: () => enabled && !live() && !S().error && start(),
     // Перед закрытием базы: сборку прерываем, на сайте остаётся прежняя версия
     async stop() { stopped = true; child?.kill('SIGKILL'); await busy; },
   };

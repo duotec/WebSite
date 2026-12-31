@@ -25,6 +25,7 @@ test('полный путь: регистрация, проверка, цены,
     assert.equal(d.access, 'approved'); assert.equal(price(d, 'DTM-MB'), mb, tier); assert.equal(price(d, 'DTA-BCS'), bcs, tier); assert.equal(price(d, 'DTM-MC'), null);
   }
   assert.equal(S.mails.filter(m => /доступ к ценам/.test(m.subject)).length, 1, 'письмо об открытии доступа одно');
+  await until(() => S.mails.some(m => /изменился уровень цен/.test(m.subject) && /Дилер/.test(m.text)), 'письмо о новом уровне');
   await S.ok('PUT', `/admin/companies/${c.id}/prices/DTM-MB`, { price: 55500 }, { token: S.manager });
   assert.equal(price(await S.ok('GET', '/catalog', undefined, { token }), 'DTM-MB'), 55500);
   await S.ok('PUT', `/admin/companies/${c.id}/prices/DTM-MB`, { price: null }, { token: S.manager });

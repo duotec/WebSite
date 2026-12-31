@@ -219,5 +219,5 @@ export function registerCards(on, { db, cfg, fail, str, run, get, all, now }) {
     return { ok: true, card: view(one(p.id)) };
   });
   m('POST', '/admin/publish', () => { if (!site.enabled) fail(409, 'Публикация не настроена. Администратору: задайте SITE_OUT'); if (!site.start()) fail(409, 'Сайт уже публикуется'); return { ok: true, publish: site.state() }; });
-  return { publish: site.state, stop: site.stop };
+  return { publish: site.state, first: site.first, stop: site.stop };
 }

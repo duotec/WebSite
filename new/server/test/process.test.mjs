@@ -29,6 +29,14 @@ test('сервер запускается, останавливается по S
   p.kill('SIGTERM'); assert.equal(await new Promise(ok => p.on('exit', ok)), 0); const db = new DatabaseSync(join(dir, 'shop.db')); assert.equal(db.prepare('SELECT count(*) n FROM outbox').get().n, 1); db.close(); assert.ok(!existsSync(join(dir, 'shop.db-wal')));
 });
 
+test('первая версия сайта публикуется сама при запуске', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'duotec-test-')); t.after(() => rmSync(dir, { recursive: true, force: true })); const out = join(dir, 'www');
+  const free = createServer(), port = await listen(free); await new Promise(ok => free.close(ok));
+  const p = spawn(process.execPath, [file('server.mjs')], { env: { ...process.env, ...good, PORT: port, DATA_DIR: join(dir, 'data'), SITE_SRC: file('..'), SITE_OUT: out }, stdio: 'ignore' });
+  await until(() => existsSync(join(out, 'current/manager/index.html')), 'первая публикация', 30000);
+  p.kill('SIGTERM'); assert.equal(await new Promise(ok => p.on('exit', ok)), 0);
+});
+
 test('резервная копия на ходу: база целая, счета на месте, старые копии удаляются', async t => {
   const S = await start(t); await S.prices(); const a = await S.client('a@a.test'), o = (await S.order(a.token)).data.order; await S.ok('PUT', `/integration/orders/${o.number}/invoice`, PDF, { key: KEY });
   const root = join(S.dir, 'backups'), go = () => spawnSync(process.execPath, [file('backup.mjs'), '1'], { env: { ...process.env, DATA_DIR: S.dir }, encoding: 'utf8' });

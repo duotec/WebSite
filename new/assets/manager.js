@@ -252,7 +252,7 @@ const live = el => {
     for (const td of $$('[data-res]', t)) { const p = D.products.find(p => p.sku === td.dataset.res), v = rub(t.elements['fx:' + p.sku].value), r = v ?? (Number.isNaN(d) ? NaN : partner(p, d)); prices[p.sku] = r; td.textContent = Number.isNaN(r) ? '?' : r === null ? 'уточнит менеджер' : money(r); td.classList.toggle('mg-fix', v !== null); }
     const none = on.filter(p => (tier === 'partner' ? prices[p.sku] : p.effective[tier]) === null).length, b = $('[type=submit]', t), ch = dirty(t);
     b.textContent = c.status === 'approved' ? 'Сохранить уровень цен' : c.status === 'pending' ? 'Открыть цены' : 'Вернуть доступ'; b.hidden = c.status === 'approved' && !ch;
-    $('[data-hint]', t).textContent = (c.status === 'approved' ? ch ? 'Новые цены клиент увидит сразу, письмо не отправим.' : '' : 'Клиент получит письмо, что цены открыты.') + (none ? ` Без цены на этом уровне: ${plural(none, 'товар', 'товара', 'товаров')}. Вместо неё клиент увидит «Цену уточнит менеджер».` : '');
+    $('[data-hint]', t).textContent = (c.status === 'approved' ? ch ? 'Новые цены клиент увидит сразу. Если сменится уровень, он получит письмо.' : '' : 'Клиент получит письмо, что цены открыты.') + (none ? ` Без цены на этом уровне: ${plural(none, 'товар', 'товара', 'товаров')}. Вместо неё клиент увидит «Цену уточнит менеджер».` : '');
   }
   const p = $('[data-form=prices]', el);
   if (p) {

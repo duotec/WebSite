@@ -60,7 +60,12 @@
 mkdir -p /var/www/duotec && chown 1000:1000 /var/www/duotec
 ```
 
-В `.env` укажите `SITE_DIR=/var/www/duotec`, перезапустите магазин и включите в nginx второй блок из `nginx.conf.example`. Проверьте `siteUrl` и `basePath` в `new/data/config.json`: они должны совпадать с новым адресом сайта. Сервер собирает новую версию рядом и переключает на неё сайт, только если сборка прошла. Прежние версии лежат в `/var/www/duotec/releases`.
+1. В `.env` укажите `SITE_DIR=/var/www/duotec` и выполните `docker compose up -d` (команда `restart` не перечитывает `.env`).
+2. Магазин сам соберёт первую версию сайта. Через минуту проверьте: `ls /var/www/duotec/current/index.html`.
+3. Направьте домен сайта на этот сервер и получите для него сертификат: `certbot certonly --nginx --deploy-hook "systemctl reload nginx" -d duotec.ru`.
+4. Включите в nginx второй блок из `nginx.conf.example` и перезагрузите nginx.
+
+ Проверьте `siteUrl` и `basePath` в `new/data/config.json`: они должны совпадать с новым адресом сайта. Сервер собирает новую версию рядом и переключает на неё сайт, только если сборка прошла. Прежние версии лежат в `/var/www/duotec/releases`.
 
 Цены на статический сайт не попадают: их отдаёт магазин после входа.
 
