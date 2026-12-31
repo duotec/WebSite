@@ -1,8 +1,8 @@
 // Excel по шаблону владельца: чтение и запись .xlsx, выгрузка карточек, разбор загруженной книги. Один код для сервера и для демо в браузере.
 // Правится здесь: tools/build.mjs кладёт его в server/excel.mjs и assets/excel.js. Сжатие, crc32 и память под файл (alloc) дают
-// server/xlsx.mjs и src/shop-demo.js; inflate(кусок, предел) возвращает null, если распакованное больше предела.
+// server/xlsx.mjs и src/shop-demo.js; inflate(кусок, предел) возвращает null, если распакованное больше предела. wording: правила текста из server/content.mjs.
 // Умеет ровно то, что нужно шаблону DuoTEC: прочитать значения, заменить содержимое листов и сохранить оформление. Формулы не выполняет, только замечает
-export const excel = ({ inflate, deflate, crc32, alloc }) => {
+export const excel = ({ inflate, deflate, crc32, alloc, wording }) => {
 class XlsxError extends Error {}
 const no = m => { throw new XlsxError(m); };
 const MAX = { files: 300, part: 8 << 20, rows: 300, cols: 200, text: 32767 }; // text: предел ячейки в самом Excel
@@ -165,16 +165,10 @@ function editBook(buf) {
 }
 
 /* ---------- карточки ---------- */
-const STATE = { active: 'Актуальная', support: 'На поддержке', archive: 'Снята с производства' }, TEXT = 300; // TEXT: предел значения
+const { STATE, TEXT, SHORT, ABOUT, NAME, clean, area, slug, same } = wording;
 const SHEETS = { dtm: '1_Трекеры_DTM', dta: '2_Модули_DTA', places: '3_Карта_покрытия', old: '4_Поддержка_и_архив' };
-// Замены в тексте: те же и в том же порядке, что в tools/import_xlsx.py
-const FIX = [['подъема', 'подъёма'], ['DuoTec', 'DuoTEC'], ['X-Line', 'X series'], ['защиты и температуры', 'защиты и температура'], ['подъёма кузова, стрелы, угла', 'подъёма кузова и стрелы, угла наклона'], ['Беспроводной контроль топлива без кабеля', 'Контроль уровня топлива по Bluetooth, без кабеля'], ['Высокоточный контроль холодовой цепи', 'Точный контроль температуры в холодовой цепи'], ['Детекция помех GPS/ГЛОНАСС', 'Обнаружение помех GPS / ГЛОНАСС'], ['р/сут', 'раза в сутки'], ['2.4 ГГц', '2,4 ГГц']];
-// Служебные символы убираем: сборка сайта прячет в них знаки разметки
-const clean = s => FIX.reduce((x, [a, b]) => x.replaceAll(a, b), String(s ?? '').replace(/(?<! ) *[\u0000-\u001f\u007f\u2028\u2029\ue000-\uf8ff]+ */g, ' ').trim());
-const LAT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ы: 'y', э: 'e', ю: 'yu', я: 'ya' };
-const slug = s => s.toLowerCase().replace(/[а-яё]/g, c => LAT[c] ?? '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const NAME = { dtm: [/^DTM [A-Za-z0-9][A-Za-z0-9 .+-]{0,29}$/, 'Название начинается с «DTM», дальше латинские буквы и цифры, например DTM MT'], dta: [/^(DTA|ДУТ) [A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9 .+-]{0,29}$/, 'Название начинается с «DTA» или «ДУТ», дальше буквы и цифры, например DTA BWS'], special: [/^[^<>&"]{2,80}$/, 'Название от 2 до 80 знаков, без < > & и прямых кавычек'] };
-const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+// Последние строки каждого листа: описание для сайта. В старых книгах их нет, тогда описания не меняются
+const MORE = [['short', 'Кратко', SHORT, clean], ['about', 'Описание', ABOUT, area]];
 const head = x => clean(x?.v).split('(')[0].trim();
 // template: файл владельца, list(вид): карточки по порядку. Возвращает заполненную книгу, её осталось сохранить: save()
 function exportBook(template, list) {
@@ -194,7 +188,7 @@ function exportBook(template, list) {
         for (const [c, h] of cols) cells.push(!c ? { v: r[h]?.v ?? '', s: r[h]?.s ?? 0 } : y ? { v: c.data[y - 1], s: t.textStyle(r[from].s) } : { v: h, s: H[from].s });
         // высоту строк шаблона увеличиваем, только если текст в неё не помещается
         const lines = Math.max(1, ...cells.slice(from).map((x, i) => Math.ceil(String(x.v).length / (cols[i][2] || 24)))); return { ht: Math.max(g.ht[y] || 24, lines > 2 ? lines * 13.5 : 0), cells };
-      }),
+      }).concat(MORE.map(([key, title], k) => { const l = g.rows.at(-1); return { ht: 60, cells: [...l.slice(0, from).map((x, i) => ({ v: i === from - 1 ? title : i ? 'Описание для сайта' : g.rows.length + k, s: x.s })), ...cols.map(([c]) => ({ v: c?.[key] ?? '', s: t.textStyle(l[from].s) }))] }; })),
     };
   };
   const d1 = sheet(SHEETS.dtm, 3, act, c => c.series + '-серия'), d2 = sheet(SHEETS.dta, 2, list('dta'), c => c.data[0]);
@@ -209,10 +203,11 @@ function readImport(buf, { template, list, names }) {
   const find = n => book.sheets.find(s => same(s.trim(), n)), parts = [['dtm', SHEETS.dtm, 3], ['dtm', SHEETS.old, 3], ['dta', SHEETS.dta, 2]].filter(p => find(p[1]));
   if (!parts.length) throw new XlsxError(`В книге нет листов «${SHEETS.dtm}» и «${SHEETS.dta}». Скачайте шаблон кнопкой выгрузки и заполните его`);
   for (const [kind, sheet, from] of parts) {
-    const { rows } = book.sheet(find(sheet)), H = rows[0] || [], tab = `Лист «${sheet}»`, at = new Map(), cards = list(kind), before = out.errors.length;
+    const { rows } = book.sheet(find(sheet)), H = rows[0] || [], tab = `Лист «${sheet}»`, at = new Map(), more = new Map(), cards = list(kind), before = out.errors.length;
     if (!clean(H[from - 1]?.v).startsWith('Параметр')) { E(`${tab}: в первой строке нет столбца «Параметр». Не меняйте первые столбцы шаблона`); continue; }
     rows.slice(1).forEach((r, y) => {
       const l = clean(r[from - 1]?.v?.slice(0, TEXT)); if (!l) { if (r.some((x, i) => i >= from && x?.v.trim())) E(`${tab}, строка ${y + 2}: нет названия параметра`); return; }
+      const m = MORE.find(x => x[1] === l && !names[kind].some((_, i) => rowName(kind, i) === l)); if (m) { if (more.has(m)) E(`${tab}, строка ${y + 2}: «${l}» повторяется`); more.set(m, r); return; }
       const i = names[kind].findIndex((_, i) => rowName(kind, i) === l); if (i < 0) E(`${tab}, строка ${y + 2}: параметра «${l.slice(0, 80)}» нет в стандарте`); else if (at.has(i)) E(`${tab}, строка ${y + 2}: параметр «${l}» повторяется`); else at.set(i, r);
     });
     const lost = names[kind].map((_, i) => i).filter(i => !at.has(i)); if (lost.length) E(`${tab}: нет строк ${lost.slice(0, 5).map(i => `«${rowName(kind, i)}»`).join(', ')}${lost.length > 5 ? ` и ещё ${lost.length - 5}` : ''}`);
@@ -221,23 +216,24 @@ function readImport(buf, { template, list, names }) {
     for (let c = from; c < width; c++) {
       const h = clean(H[c]?.v?.slice(0, TEXT)), name = head({ v: h }), col = `${tab}, столбец ${colName(c)}`, cells = names[kind].map((_, i) => at.get(i)[c]);
       if (H[c]?.bad) { E(`${tab}, ячейка ${H[c].ref}: нужно название модели текстом`); continue; }
-      if (!name) { if (cells.some(x => x?.v.trim())) W(`${col}: нет названия модели, столбец пропущен`); continue; }
+      if (!name) { if ([...cells, ...[...more.values()].map(r => r[c])].some(x => x?.v.trim())) W(`${col}: нет названия модели, столбец пропущен`); continue; }
       if (kind === 'dtm' ? name.includes('/') : name.startsWith('Модуль №')) continue; // примеры в шаблоне
       const key = kind + name.toLowerCase(); if (seen.has(key)) { E(`${col}: «${name}» уже есть, ${seen.get(key)}`); continue; } seen.set(key, `столбец ${colName(c)} листа «${sheet}»`);
-      const wrong = cells.map(x => x?.bad ? `${tab}, ячейка ${x.ref}: ${{ formula: 'формула. Вставьте значение текстом', date: 'Excel превратил значение в дату. Задайте ячейке формат «Текстовый» и введите его ещё раз', error: 'ошибка формулы. Вставьте значение текстом' }[x.bad]}` : x?.v.length > TEXT ? `${tab}, ячейка ${x.ref}: текст длиннее ${TEXT} знаков` : '').filter(Boolean);
+      const bad = (x, max) => x?.bad ? `${tab}, ячейка ${x.ref}: ${{ formula: 'формула. Вставьте значение текстом', date: 'Excel превратил значение в дату. Задайте ячейке формат «Текстовый» и введите его ещё раз', error: 'ошибка формулы. Вставьте значение текстом' }[x.bad]}` : x?.v.length > max ? `${tab}, ячейка ${x.ref}: текст длиннее ${max} знаков` : '', wrong = [...cells.map(x => bad(x, TEXT)), ...[...more].map(([m, r]) => bad(r[c], m[2]))].filter(Boolean);
       if (wrong.length) { wrong.slice(0, 10).forEach(E); continue; }
-      const v = cells.map(x => clean(x?.v) || '—'), old = cards.find(x => same(x.name, name)), st = kind === 'dtm' && (v[0] === '—' ? 'active' : /^Актуальн/i.test(v[0]) ? 'active' : /поддержк/i.test(v[0]) ? 'support' : /снят|архив/i.test(v[0]) ? 'archive' : null);
+      const v = cells.map(x => clean(x?.v) || '—'), extra = Object.fromEntries([...more].map(([m, r]) => [m[0], m[3](r[c]?.v ?? '')])), old = cards.find(x => same(x.name, name)), st = kind === 'dtm' && (v[0] === '—' ? 'active' : /^Актуальн/i.test(v[0]) ? 'active' : /поддержк/i.test(v[0]) ? 'support' : /снят|архив/i.test(v[0]) ? 'archive' : null);
       if (st === null) { E(`${col}, ${name}: статус «${v[0].slice(0, 60)}» непонятен. Нужен «${Object.values(STATE).join('», «')}»`); continue; }
       if (!old) {
         if (st && st !== 'active') E(`${col}: новую модель «${name}» можно добавить только актуальной. Снять её с производства и выбрать замену можно потом в карточке`);
         else if (!NAME[kind][0].test(name)) E(`${col}: «${name.slice(0, 60)}». ${NAME[kind][1]}`); else if (v[1] === '—') E(`${col}, ${name}: заполните «${rowName(kind, 1)}»`);
-        else { fresh.push({ kind, name, series: kind === 'dtm' ? /\(([A-Z][A-Z0-9]?)-серия/.exec(h)?.[1] : undefined, values: v }); if (cards.some(x => x.status === 'active')) W(`${name}: такой карточки нет, будет создана новая. Если вы переименовали модель, меняйте название в карточке`); }
+        else { fresh.push({ kind, name, series: kind === 'dtm' ? /\(([A-Z][A-Z0-9]?)-серия/.exec(h)?.[1] : undefined, values: v, ...extra }); if (cards.some(x => x.status === 'active')) W(`${name}: такой карточки нет, будет создана новая. Если вы переименовали модель, меняйте название в карточке`); }
         continue;
       }
       if (v[1] === '—') { E(`${col}, ${name}: заполните «${rowName(kind, 1)}»`); continue; }
       const patch = { values: v.map((x, i) => x === clean(old.data[i]) ? old.data[i] : x) };
       if (kind === 'dtm') { patch.values[0] = old.data[0]; if (st !== old.status) { if (old.status === 'active') { E(`${name}: снять модель с производства можно в карточке, там выбирают замену`); continue; } patch.status = st; patch.values[0] = STATE[st]; } }
       const ch = patch.values.flatMap((x, i) => x === old.data[i] ? [] : [{ id: old.id, name: old.name, field: rowName(kind, i), from: old.data[i], to: x }]);
+      for (const [k, title] of MORE) if (k in extra && extra[k] !== old[k]) { patch[k] = extra[k]; ch.push({ id: old.id, name: old.name, field: title, from: old[k], to: extra[k] }); }
       if (ch.length) { out.changes.push(...ch); todo.push([old.id, patch]); }
     }
   }
@@ -254,5 +250,5 @@ function importCards(buf, { dry, fail, save, ...from }) {
   try { return { ...out, added: save(todo, fresh).map(({ id, name, kind }) => ({ id, name, kind })) }; } catch (e) { if (dry && e.status) return { ...out, errors: [e.message] }; throw e; }
 }
 
-return { XlsxError, colName, unzip, zip, readBook, editBook, exportBook, importCards, clean, slug, NAME, STATE, TEXT };
+return { XlsxError, colName, unzip, zip, readBook, editBook, exportBook, importCards };
 };

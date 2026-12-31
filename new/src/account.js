@@ -73,7 +73,7 @@ const sync = async () => {
   if (st.me && was !== JSON.stringify([st.me, st.orders, st.cat]) && !st.done && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { S.reload(); show(); }
   else if ($('.ah-u')) $('.ah-u').textContent = `Обновлено в ${new Date(st.seen).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
 };
-document.addEventListener('visibilitychange', sync); setInterval(() => { if (/home|orders/.test(cur())) sync(); }, 45e3);
+document.addEventListener('visibilitychange', sync); setInterval(() => { if (st.me && status() === 'pending' || /home|orders/.test(cur())) sync(); }, 45e3);
 
 /* ---------- вход ---------- */
 const WAIT = 60, pend = () => { try { const c = JSON.parse(S.keep('code')); return c && Date.now() - c.at < 6e5 ? c : null; } catch { return null; } };
@@ -103,7 +103,7 @@ function register(el) {
   lookup($('#r-inn'), { name: 'r-company', city: 'r-city' });
   submit($('form', el), async () => {
     const b = { inn: val('r-inn'), company: val('r-company'), city: val('r-city'), name: val('r-name'), phone: val('r-phone'), email: val('r-email'), webconf_id: val('r-wc'), consent: $('#r-ok').checked };
-    await S.api('POST', '/register', b); setPend({ login: b.email, reg: 1, at: Date.now() }); code(el, true);
+    await S.api('POST', '/register', b); window.DTGoal?.('registration'); setPend({ login: b.email, reg: 1, at: Date.now() }); code(el, true);
   });
 }
 // подсказка по ИНН: заполняем пустое и то, что подставили сами; введённое человеком не трогаем
@@ -173,7 +173,7 @@ async function order(f) {
   const items = lines().map(x => ({ sku: x.sku, qty: x.qty, price: x.it.price })), comment = val('o-comment');
   try {
     const { order: o } = await S.api('POST', '/orders', { key: orderKey(JSON.stringify([st.me.company.id, items.map(i => [i.sku, i.qty]), comment])), items, comment });
-    S.keep('order', null); S.keep('comment', null); forget('o-comment'); st.done = o; st.orders = [o, ...(st.orders || []).filter(x => x.id !== o.id)]; cart.clear(); show(true);
+    window.DTGoal?.('order'); S.keep('order', null); S.keep('comment', null); forget('o-comment'); st.done = o; st.orders = [o, ...(st.orders || []).filter(x => x.id !== o.id)]; cart.clear(); show(true);
   } catch (e) {
     if (!e.status) { e.message = 'Не дождались ответа сервера. Нажмите «Отправить заказ» ещё раз: повторно заказ не создастся.'; throw e; }
     if (!e.need && e.status !== 403) throw e;

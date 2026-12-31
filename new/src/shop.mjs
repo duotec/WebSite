@@ -2,8 +2,8 @@
 import { accountPage } from './shop/account.mjs';
 import { managerPage } from './shop/manager.mjs';
 
-export const scripts = ['shop-api', 'shop-demo', 'shop', 'shop-viz', 'account-home', 'account', 'manager', 'manager-prices', 'manager-cards', 'manager-home', 'manager-demo'];
-export const styles = ['src/shop.css', 'src/shop-viz.css', 'src/account.css', 'src/manager.css'];
+export const scripts = ['shop-api', 'shop-demo', 'shop', 'shop-viz', 'account-home', 'account', 'manager', 'manager-prices', 'manager-cards', 'manager-home', 'manager-setup', 'manager-grid', 'manager-history', 'manager-table', 'manager-notices'];
+export const styles = ['src/shop.css', 'src/shop-viz.css', 'src/account.css', 'src/manager.css', 'src/manager-table.css', 'src/manager-content.css'];
 export const sources = [...scripts.map(f => `src/${f}.js`), ...styles, 'src/excel.mjs', 'src/shop.mjs', 'src/shop/account.mjs', 'src/shop/manager.mjs'];
 
 // SKU присваивается один раз: по нему идут цены, заказы и обмен с 1С. У выпущенных моделей не менять.
@@ -19,7 +19,7 @@ export const headFlag = api => `try{var q=/[?&]demo=([^&]*)/.exec(location.searc
 // off: модель не выпускают, место появится, только если менеджер вернёт её в продажу
 export const buySlot = (id, c = '', off) => `<div class="buy${c ? ' ' + c : ''}" data-buy="${skuOf(id)}"${off ? ' hidden' : ''}></div>`;
 const cabinet = (href, cur, s, c) => `<a class="${c}" data-shop-ui href="${href('account/')}"${cur === 'account' ? ' aria-current="page"' : ''}>${s}</a>`;
-export const demoStrip = () => '<p class="demo-s" role="note"><span><b>Демо-магазин.</b> Данные остаются в этом браузере, цены вымышленные.</span><button type="button" data-guide>Что посмотреть</button><button type="button" data-enter="client@demo.ru"><i>Войти </i>как клиент</button><button type="button" data-enter="manager@demo.ru"><i>Войти </i>как менеджер</button><a href="?demo=0">Выйти<i> из демо</i></a></p>';
+export const demoStrip = () => '<p class="demo-s" role="note"><span><b>Демо-магазин.</b> Данные остаются в этом браузере, цены вымышленные.</span><button type="button" data-guide>Что посмотреть</button><button type="button" data-enter="client@demo.ru"><i>Войти </i>как клиент</button><button type="button" data-enter="manager@demo.ru"><i>Войти </i>как администратор</button><a href="?demo=0">Выйти<i> из демо</i></a></p>';
 export const loginButton = ({ href, icon, cur }) => cabinet(href, cur, `${icon('user')}<span>Вход<i> / Регистрация</i> B2B</span>`, 'b2b');
 export const cartButton = ({ href, icon }) => `<a class="ib cart" data-shop-ui href="${href('account/')}#cart" aria-label="Корзина">${icon('cart')}<b hidden></b></a>`;
 export const menuItem = ({ href, cur }) => `<li class="b2b-m" data-shop-ui>${cabinet(href, cur, 'Вход / Регистрация B2B', 'b2b-t')}</li>`;

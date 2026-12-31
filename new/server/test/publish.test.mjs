@@ -9,6 +9,7 @@ import vm from 'node:vm';
 import { openDb } from '../db.mjs';
 import { publisher } from '../publish.mjs';
 import { start, until } from './helpers.mjs';
+import { IMG } from './pictures.mjs';
 
 const SITE = new URL('../..', import.meta.url).pathname;
 const files = (d, p = '') => readdirSync(join(d, p), { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(d, join(p, e.name)) : join(p, e.name)).sort();
@@ -25,7 +26,7 @@ const open = async (t, env = {}) => {
 };
 
 test('карточки без правок: сайт байт в байт как после node tools/build.mjs', async t => {
-  const S = await open(t); assert.deepEqual(await S.state1(), { enabled: true, dirty: true, at: null, running: false, error: null, warnings: [] });
+  const S = await open(t); assert.deepEqual(await S.state1(), { enabled: true, dirty: true, at: null, running: false, error: null, warnings: [], diff: [] });
   const r = spawnSync(process.execPath, ['tools/build.mjs'], { cwd: S.src, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr);
   const p = await S.publish(); assert.deepEqual([p.dirty, p.error, p.warnings], [false, null, []]); assert.ok(p.at);
   const want = files(S.src).filter(f => !/^(src|data|tools|server)\/|\.md$/.test(f)); assert.deepEqual(files(S.live), want); assert.ok(want.length > 200);
@@ -89,8 +90,8 @@ test('сборка не видит файлы вне своей папки и н
 });
 
 test('перезапуск посреди публикации: состояние честное, мусор убран', t => {
-  const P = site(t), db = openDb(':memory:', []); t.after(() => db.close()); db.exec("CREATE TABLE publish_state (id INTEGER PRIMARY KEY, rev INTEGER NOT NULL DEFAULT 1, site_rev INTEGER, site_src TEXT, at TEXT, error TEXT, warnings TEXT NOT NULL DEFAULT '[]', running TEXT, running_rev INTEGER); INSERT INTO publish_state (id) VALUES (1)");
-  const get = (q, ...a) => db.prepare(q).get(...a), run = (q, ...a) => db.prepare(q).run(...a), make = () => publisher({ db, cfg: { siteSrc: P.src, siteOut: P.out }, get, run, now: () => new Date().toISOString(), ready: true, list: () => [] });
+  const P = site(t), db = openDb(':memory:', []); t.after(() => db.close()); db.exec(readFileSync(new URL('../cards.sql', import.meta.url), 'utf8'));
+  const get = (q, ...a) => db.prepare(q).get(...a), run = (q, ...a) => db.prepare(q).run(...a), make = () => publisher({ db, cfg: { siteSrc: P.src, siteOut: P.out }, get, run, now: () => new Date().toISOString(), ready: true, list: () => [], notices: () => [] });
   mkdirSync(join(P.out, 'releases/2026-a'), { recursive: true }); mkdirSync(join(P.out, '.work-2026-b/src'), { recursive: true }); symlinkSync('releases/2026-a', join(P.out, 'current'));
   run("UPDATE publish_state SET running = '2026-b', running_rev = 1"); let s = make().state(); assert.deepEqual([s.running, s.dirty], [false, true]); assert.match(s.error, /перезапуск/); assert.ok(!existsSync(join(P.out, '.work-2026-b')));
   // ссылка уже переключилась, не успели только записать это в базу
@@ -100,4 +101,31 @@ test('перезапуск посреди публикации: состояни
 
 test('без SITE_OUT публикация выключена', async t => {
   const S = await start(t, { SITE_SRC: SITE }), r = await S.call('POST', '/admin/publish', {}, { token: S.manager }); assert.equal(r.status, 409); assert.match(r.data.error, /SITE_OUT/); assert.equal((await S.state()).publish.enabled, false);
+});
+
+test('счётчик, коды и адрес заявок из панели попадают в config.json собираемого сайта', async t => {
+  const S = await open(t); await S.publish(); assert.equal((await S.state1()).dirty, false);
+  // Сборка сама показывает, какой config.json получила
+  writeFileSync(join(S.src, 'tools/build.mjs'), readFileSync(join(S.src, 'tools/build.mjs'), 'utf8') + "\nwriteFileSync(join(ROOT, 'config-seen.txt'), read('data/config.json'));\n");
+  await S.must('PATCH', '/integrations/site', { metrika: '12345678', verify_yandex: 'abcdef0123', form_endpoint: 'https://forms.test/x' }); assert.equal((await S.state1()).dirty, true); await S.publish(); assert.equal((await S.state1()).error, null);
+  const c = JSON.parse(S.page('config-seen.txt')), was = JSON.parse(readFileSync(join(S.src, 'data/config.json'), 'utf8')); assert.deepEqual(c, { ...was, metrika: '12345678', verifyYandex: 'abcdef0123', formEndpoint: 'https://forms.test/x' });
+});
+
+test('загруженные фото, описание и объявления попадают на сайт; лишнего там нет', async t => {
+  const S = await open(t), up = async b => (await S.call('POST', '/admin/photos', b, { token: S.manager, headers: { 'Content-Type': b === IMG.jpg ? 'image/jpeg' : 'image/webp' } })).data.id, a = await up(IMG.webp), b = await up(IMG.jpg), c = await up(IMG.webp2), pics = () => existsSync(join(S.live, 'assets/photos')) ? readdirSync(join(S.live, 'assets/photos')).sort() : [];
+  // чужой файл остаётся, старое фото с именем по образцу убирается
+  mkdirSync(join(S.src, 'assets/photos'), { recursive: true }); writeFileSync(join(S.src, `assets/photos/${'a'.repeat(32)}.webp`), 'старое'); writeFileSync(join(S.src, 'assets/photos/readme.txt'), 'x');
+  await S.must('PATCH', '/cards/dtm-mc', { short: 'Кратко <b>', about: 'Первый абзац\n\n- пункт', photos: [{ id: a, alt: 'Спереди "&' }, { id: 'dtm-mf-sim', alt: 'SIM' }] }); await S.must('PATCH', '/cards/dta-bws', { photos: [{ id: b, alt: '' }] });
+  for (const n of [{ title: 'Всем', enabled: true }, { title: 'Гостям', audience: 'guests', place: 'catalog', enabled: true, from: '2099-01-01T00:00' }, { title: 'Дилерам ТАЙНА', audience: 'dealer', enabled: true }, { title: 'Клиентам ТАЙНА', audience: 'clients', enabled: true }, { title: 'Черновик ТАЙНА' }, { title: 'Прошло ТАЙНА', enabled: true, to: '2020-01-01T00:00' }, { title: 'Кабинет ТАЙНА', place: 'account', enabled: true }]) await S.must('POST', '/notices', n);
+  writeFileSync(join(S.src, 'tools/build.mjs'), readFileSync(join(S.src, 'tools/build.mjs'), 'utf8') + "\nwriteFileSync(join(ROOT, 'notices-seen.txt'), read('data/notices.json'));\nwriteFileSync(join(ROOT, 'dtm-seen.txt'), read('data/dtm.json'));\n");
+  const p = await S.publish(); assert.equal(p.error, null); assert.deepEqual(pics(), [`${a}.webp`, `${b}.jpg`, 'readme.txt'].sort()); assert.equal(statSync(join(S.live, `assets/photos/${a}.webp`)).mode & 0o777, 0o644);
+  const m = JSON.parse(S.page('dtm-seen.txt')).models.find(x => x.id === 'dtm-mc'); assert.deepEqual([m.short, m.about, m.photos[0]], ['Кратко <b>', 'Первый абзац\n\n- пункт', { id: a, src: `assets/photos/${a}.webp`, w: 12, h: 8, alt: 'Спереди "&' }]); assert.equal(m.photos[1].builtin, true);
+  const page = S.page('catalog/dtm-mc/index.html'); assert.ok(page.includes(`assets/photos/${a}.webp`)); assert.ok(!page.includes('Кратко <b>')); assert.ok(page.includes('Первый абзац'));
+  assert.deepEqual(JSON.parse(S.page('notices-seen.txt')).map(n => n.title).sort(), ['Всем', 'Гостям']); for (const f of files(S.live)) if (/\.(html|js|json|txt)$/.test(f)) assert.ok(!S.page(f).includes('ТАЙНА'), f); assert.ok(!/created_by|views|clicks/.test(S.page('notices-seen.txt')));
+  // объявление не для файлов сайта публикации не требует, для всех требует: этот сайт собран без адреса сервера
+  await S.must('POST', '/notices', { title: 'x', audience: 'dealer', enabled: true }); assert.equal((await S.state1()).dirty, false); await S.must('POST', '/notices', { title: 'y', enabled: true }); assert.equal((await S.state1()).dirty, true);
+  // фото сняли с карточки: с сайта оно ушло
+  await S.must('PATCH', '/cards/dta-bws', { photos: [{ id: c, alt: '' }] }); assert.equal((await S.publish()).error, null); assert.deepEqual(pics(), [`${a}.webp`, `${c}.webp`, 'readme.txt'].sort());
+  // файл пропал с диска: на сайте прежняя версия и понятная ошибка
+  rmSync(join(S.dir, `photos/${c}.webp`)); await S.must('PATCH', '/cards/dta-bws', { sort: 1 }); assert.match((await S.publish()).error, /фото потерялся.*прежняя версия/); assert.ok(pics().includes(`${c}.webp`));
 });

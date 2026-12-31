@@ -14,6 +14,8 @@ export const PDF = Buffer.from('%PDF-1.4\n%%EOF\n');
 // Настоящие открытые реквизиты Сбербанка; расчётный счёт выдуман, контрольная цифра верная
 export const INN = '7707083893', INN2 = '7728168971', INN3 = '7736050003';
 export const REQ = { kpp: '773601001', ogrn: '1027700132195', legal_address: 'г. Москва, ул. Вавилова, д. 19', bank: 'ПАО Сбербанк', bik: '044525225', account: '40702810200000000001', corr_account: '30101810400000000225' };
+// Продавец для счетов, выдуман
+export const SELLER = { name: 'ООО «Тест Продавец»', inn: INN, kpp: '773601001', address: 'г. Москва, ул. Вавилова, д. 19', bank: 'ПАО Сбербанк', bik: '044525225', account: '40702810200000000001', corr_account: '30101810400000000225', director: 'Тестов Т. Т.', vat: '22', payment_days: '5', prefix: 'ДТ-' };
 const PRODUCTS = [['DTM-MB', 'dtm', 'M'], ['DTM-MC', 'dtm', 'M'], ['DTA-BCS', 'dta'], ['ASN-1', 'special']].map(([sku, kind, series]) => ({ sku, slug: sku.toLowerCase(), kind, series, category: series ? `${kind}:${series}` : kind, status: 'active', name: sku.replace('-', ' '), active: true }));
 
 export const listen = server => new Promise(ok => server.listen(0, '127.0.0.1', () => ok(server.address().port)));

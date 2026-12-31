@@ -4,6 +4,8 @@ const u = s => D.ui[s] || s, R = document.body.dataset.root, A = document.body.d
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const X = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>', DN = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>';
 const press = (list, on) => list.forEach(b => b.setAttribute('aria-pressed', b === on));
+// цели Яндекс Метрики: без счётчика (src/metrika.js) вызов ничего не делает
+window.DTGoal = window.DTGoal || (() => {});
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 
 /* меню */
@@ -151,7 +153,7 @@ $$('form.form').forEach(f => {
           c.replaceWith(t); t.focus(); t.select();
         }
       };
-      const w = document.createElement('span'); w.className = 'f-w'; w.append(c); [['Telegram', D.tg], ['MAX', D.max]].forEach(([n, h]) => { const a = document.createElement('a'); a.className = 'btn sm'; a.textContent = n; a.href = h; a.target = '_blank'; a.rel = 'noopener'; w.append(a); }); m.classList.add('wait'); m.append(w); m.scrollIntoView({ block: 'nearest' }); setTimeout(() => { busy = false; }, 1500);
+      const w = document.createElement('span'); w.className = 'f-w'; w.append(c); [['Telegram', D.tg], ['MAX', D.max]].forEach(([n, h]) => { const a = document.createElement('a'); a.className = 'btn sm'; a.textContent = n; a.href = h; a.target = '_blank'; a.rel = 'noopener'; w.append(a); }); m.classList.add('wait'); m.append(w); m.scrollIntoView({ block: 'nearest' }); setTimeout(() => { busy = false; }, 1500); window.DTGoal('lead_mail');
       return;
     }
     b.setAttribute('aria-disabled', 'true'); m.textContent = u('Отправляем…');
@@ -160,7 +162,7 @@ $$('form.form').forEach(f => {
       const r = await fetch(D.form, { method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ form: f.id, lang: document.documentElement.lang, subject: f.dataset.subject, topic: f.dataset.topic, page: location.href, fields: Object.fromEntries(all.filter(e => e.dataset.k && e.value.trim()).map(e => [e.dataset.k, e.value.trim()])), text: o }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.ok === false) throw 0;
-      f.reset(); m.textContent = u('Заявка отправлена. Ответим по телефону или на почту.');
+      window.DTGoal('lead'); f.reset(); m.textContent = u('Заявка отправлена. Ответим по телефону или на почту.');
     } catch { m.classList.add('err'); m.textContent = `${u('Не удалось отправить. Напишите на')} ${D.mail}`; }
     m.scrollIntoView({ block: 'nearest' }); clearTimeout(tm); b.removeAttribute('aria-disabled'); busy = false;
   });
@@ -313,7 +315,7 @@ if (cmp) {
   addEventListener('pageshow', () => { if ($('#diff').checked !== st.diff) { st.diff = $('#diff').checked; draw(); } });
   $('#diff').addEventListener('change', e => { st.diff = e.target.checked; draw(); url(); });
   $('#csv').addEventListener('click', () => {
-    const { C, L } = model(), sep = document.documentElement.lang === 'en' ? ',' : ';', c = s => `"${String(s).replace(/^[=+@\t]/, "'$&").replace(/\u2060/g, '').replace(/\u00a0/g, ' ').replace(/"/g, '""')}"`;
+    const { C, L } = model(), sep = document.documentElement.lang === 'en' ? ',' : ';', c = s => `"${String(s).replace(/\u2060/g, '').replace(/\u00a0/g, ' ').replace(/^\s*[=+@-]/, "'$&").replace(/"/g, '""')}"`;
     const s = [['', u('Параметр'), ...C.map(x => x.n)], ...L.filter(r => !st.diff || r.d).map(r => [r.g, r.n, ...r.c.map(txt)])].map(r => r.map(c).join(sep)).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + s], { type: 'text/csv;charset=utf-8' })); a.download = 'duotec-compare.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   });
@@ -356,7 +358,7 @@ if (need) {
 }
 
 /* галерея, разъём */
-$$('[data-gal]').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('[data-src]'); if (!b) return; press($$('[data-src]', g), b); const i = $('img', g), s = `${A}assets/${b.dataset.src}`; i.srcset = `${s}-640.webp 640w, ${b.dataset.src === 'dtm-mf-angle' ? `${s}-900.webp 900w, ` : ''}${s}-1300.webp 1300w`; i.src = `${s}-640.webp`; i.alt = b.getAttribute('aria-label'); }));
+$$('[data-gal]').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('[data-src]'); if (!b) return; press($$('[data-src]', g), b); const i = $('img', g), n = b.dataset.src, s = `${A}assets/${n}`; if (/\.\w+$/.test(n)) { i.removeAttribute('srcset'); i.src = s; } else { i.srcset = `${s}-640.webp 640w, ${n === 'dtm-mf-angle' ? `${s}-900.webp 900w, ` : ''}${s}-1300.webp 1300w`; i.src = `${s}-640.webp`; } i.alt = b.dataset.alt; }));
 $$('[data-pinout]').forEach(p => { const pins = $$('.pin', p), show = b => { press(pins, b); $('h3', p).textContent = b.textContent; $('.pd', p).textContent = b.dataset.d; $('.pu', p).textContent = b.dataset.u; }; pins.forEach(b => b.addEventListener('click', () => show(b))); show(pins.find(b => b.getAttribute('aria-pressed') === 'true') || pins[0]); });
 
 /* «Что внутри»: 3D грузится, когда блок близко */

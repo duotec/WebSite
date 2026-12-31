@@ -3,7 +3,7 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 export function openDb(dataDir, products) {
-  if (dataDir !== ':memory:') mkdirSync(join(dataDir, 'invoices'), { recursive: true });
+  if (dataDir !== ':memory:') for (const d of ['invoices', 'photos']) mkdirSync(join(dataDir, d), { recursive: true });
   const db = new DatabaseSync(dataDir === ':memory:' ? dataDir : join(dataDir, 'shop.db'));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));

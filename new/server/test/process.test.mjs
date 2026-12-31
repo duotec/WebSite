@@ -45,9 +45,16 @@ test('резервная копия на ходу: база целая, счет
   const db = new DatabaseSync(join(root, left[0], 'shop.db')), row = db.prepare('SELECT * FROM orders').get(); db.close(); assert.equal(row.number, o.number); assert.deepEqual(readFileSync(join(root, left[0], 'invoices', row.invoice_file)), PDF);
 });
 
-test('восстановление возвращает базу и счета, прежнюю базу откладывает', t => {
+test('восстановление возвращает базу, счета и фото, прежнюю базу откладывает', t => {
   const dir = mkdtempSync(join(tmpdir(), 'duotec-test-')); t.after(() => rmSync(dir, { recursive: true })); const run = (...a) => spawnSync(process.execPath, [file('backup.mjs'), ...a], { env: { ...process.env, DATA_DIR: dir }, encoding: 'utf8' });
   assert.equal(run().status, 1); const put = v => { const d = new DatabaseSync(join(dir, 'shop.db')); d.exec(`PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS x (v); DELETE FROM x; INSERT INTO x VALUES (${v})`); d.close(); }, get = () => { const d = new DatabaseSync(join(dir, 'shop.db')), v = d.prepare('SELECT v FROM x').get().v; d.close(); return v; };
-  mkdirSync(join(dir, 'invoices')); writeFileSync(join(dir, 'invoices', 'a.pdf'), PDF); put(1); assert.equal(run().status, 0); const [name] = readdirSync(join(dir, 'backups')); put(2); rmSync(join(dir, 'invoices', 'a.pdf'));
-  assert.equal(run('restore', 'нет').status, 1); assert.equal(get(), 2); const r = run('restore', name); assert.equal(r.status, 0, r.stderr); assert.equal(get(), 1); assert.ok(existsSync(join(dir, 'invoices', 'a.pdf'))); assert.ok(readdirSync(dir).some(x => x.startsWith('before-restore')));
+  mkdirSync(join(dir, 'invoices')); writeFileSync(join(dir, 'invoices', 'a.pdf'), PDF); mkdirSync(join(dir, 'photos')); writeFileSync(join(dir, 'photos', 'a.webp'), 'x'); put(1); assert.equal(run().status, 0); const [name] = readdirSync(join(dir, 'backups')); put(2); rmSync(join(dir, 'invoices', 'a.pdf')); rmSync(join(dir, 'photos'), { recursive: true });
+  assert.equal(run('restore', 'нет').status, 1); assert.equal(get(), 2); const r = run('restore', name); assert.equal(r.status, 0, r.stderr); assert.equal(get(), 1); for (const f of ['invoices/a.pdf', 'photos/a.webp']) assert.ok(existsSync(join(dir, f)), f); assert.ok(readdirSync(dir).some(x => x.startsWith('before-restore')));
+});
+
+test('dev.mjs: сайт, магазин и поддельные сервисы работают вместе', async t => {
+  const free = createServer(), port = await listen(free); await new Promise(ok => free.close(ok));
+  const p = spawn(process.execPath, [file('dev.mjs'), port], { stdio: 'ignore' }); t.after(() => p.kill('SIGKILL')); const site = `http://localhost:${port}`, api = `http://localhost:${port + 1}/api`;
+  await until(() => fetch(api + '/health').then(r => r.ok, () => false), 'запуск'); const co = await fetch(api + '/inn/7736050003').then(r => r.json()); assert.equal(co.found, true); assert.match(co.name, /Тестовая компания/);
+  await until(async () => (await fetch(site + '/dev/mocks').then(r => r.json())).calls.filter(c => c.path === '/webconf/companies').length === 4, 'компании в WebConfigurator'); assert.deepEqual((await fetch(site + '/dev/mocks?onec=503').then(r => r.json())).fail, { onec: 503 }); assert.deepEqual((await fetch(site + '/dev/mocks?onec=0').then(r => r.json())).fail, {});
 });

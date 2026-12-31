@@ -6,7 +6,7 @@ const q = new URLSearchParams(location.search).get('demo'); if (q !== null) ls.s
 const demo = !D.shop.api && ls.get('dt-demo') === '1', on = !!D.shop.api || demo, NS = demo ? 'dt-demo-' : 'dt-shop-';
 let demoReady;
 const loadDemo = () => demoReady ??= new Promise((ok, no) => { const s = document.createElement('script'); s.src = `${document.body.dataset.assets}assets/shop-demo.js?${D.shop.v}`; s.onload = () => ok(window.DTDemo); s.onerror = no; document.head.append(s); });
-class ApiError extends Error { constructor(status, d) { super(d.error || 'Не удалось связаться с сервером. Проверьте интернет и повторите.'); this.status = status; this.fields = d.fields || {}; this.need = d.need; } }
+class ApiError extends Error { constructor(status, d) { super(d.error || 'Не удалось связаться с сервером. Проверьте интернет и повторите.'); this.status = status; this.fields = d.fields || {}; this.need = d.need; this.data = d; } }
 const S = window.DTShop = {
   on, demo, ApiError,
   get token() { return ls.get(NS + 'token'); }, set token(v) { ls.set(NS + 'token', v); },

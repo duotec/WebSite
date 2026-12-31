@@ -10,7 +10,7 @@ export function orderView(db, o, { admin = false, prices = true } = {}) {
     total: items.some(i => i.price === null) ? null : items.reduce((s, i) => s + i.price * i.qty, 0),
     invoice: o.invoice_file && prices ? { number: o.invoice_number, at: o.invoice_at } : null, tracking: JSON.parse(o.tracking), events,
     ...(prices ? {} : { prices_hidden: true }),
-    ...(admin ? { company_id: o.company_id, buyer: JSON.parse(o.buyer), external_id: o.external_id } : {}),
+    ...(admin ? { company_id: o.company_id, buyer: JSON.parse(o.buyer), external_id: o.external_id, edo: o.edo_state } : {}),
   };
 }
 

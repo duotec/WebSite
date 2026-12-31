@@ -21,10 +21,10 @@ const col = (rows, name) => rows[0].findIndex(c => c.v.startsWith(name));
 
 test('первый запуск: все карточки сайта в базе, значения не изменились', async t => {
   const S = await open(t), c = await S.cards();
-  assert.deepEqual(c.dtm.rows, json('dtm.json').rows); assert.deepEqual(c.dta.rows, json('dta.json').rows);
+  assert.deepEqual(c.dtm.rows.map(({ group, name }) => ({ group, name })), json('dtm.json').rows); assert.deepEqual(c.dta.rows.map(r => r.name), json('dta.json').rows);
   for (const m of [...json('dtm.json').models, ...json('legacy.json'), ...json('dta.json').modules]) assert.deepEqual(c(m.id).values, m.values, m.id);
   assert.equal(c.dtm.cards.length, 24); assert.equal(c.special.cards.length, 2); assert.equal(c('dtm-x-series').sku, 'DTM-X'); assert.equal(c('asn').sku, 'ASN-BG24-M2'); assert.equal(c('dtm-l1').status, 'archive'); assert.equal(c('dtm-c4').replacement, 'dtm-sc');
-  assert.deepEqual(Object.keys(c('dtm-mb')), ['id', 'kind', 'sku', 'name', 'series', 'status', 'replacement', 'values', 'sort', 'updated_at']); assert.deepEqual(Object.keys(c('asn').special).sort(), ['badge', 'cert', 'docs', 'icon', 'name', 'tags', 'text', 'title']);
+  assert.deepEqual(Object.keys(c('dtm-mb')), ['id', 'kind', 'sku', 'name', 'series', 'status', 'replacement', 'values', 'short', 'about', 'photos', 'sort', 'rev', 'updated_at', 'product']); assert.deepEqual(Object.keys(c('asn').special).sort(), ['badge', 'cert', 'docs', 'icon', 'name', 'tags', 'text', 'title']);
   for (const [m, p] of [['GET', '/cards'], ['GET', '/cards.xlsx'], ['POST', '/cards'], ['POST', '/publish'], ['POST', '/cards/import']]) assert.equal((await S.call(m, '/admin' + p)).status, 401);
 });
 
@@ -83,8 +83,8 @@ test('Excel: выгрузка и загрузка без правок ничег
   assert.deepEqual({ ...await S.cards() }, { ...all }); assert.equal((await S.state()).publish.dirty, before);
   // вид шаблона: листы, порядок столбцов, ширины, стили; лист с городами нетронут
   const a = readBook(x.buf), b = readBook(TEMPLATE); assert.deepEqual(a.sheets, [...b.sheets, OLD]); assert.deepEqual(a.zip.get(a.path(b.sheets[2])), b.zip.get(b.path(b.sheets[2])));
-  for (const s of [DTM, DTA]) { const [p, q] = [a.sheet(s), b.sheet(s)]; assert.deepEqual(p.rows[0].map(c => c.v), q.rows[0].map(c => c.v)); assert.deepEqual(p.rows.map(r => r.length), q.rows.map(r => r.length)); q.ht.forEach((h, i) => assert.ok(p.ht[i] >= h)); assert.deepEqual(editBook(x.buf).widths(s), editBook(TEMPLATE).widths(s)); }
-  assert.equal(a.sheet(OLD).rows[0].length, 3 + 17); assert.equal(a.sheet(OLD).rows.length, 31);
+  for (const s of [DTM, DTA]) { const [p, q] = [a.sheet(s), b.sheet(s)]; assert.deepEqual(p.rows[0].map(c => c.v), q.rows[0].map(c => c.v)); assert.deepEqual(p.rows.slice(0, -2).map(r => r.length), q.rows.map(r => r.length)); assert.deepEqual(p.rows.slice(-2).map(r => r[s === DTM ? 2 : 1].v), ['Кратко', 'Описание']); q.ht.forEach((h, i) => assert.ok(p.ht[i] >= h)); assert.deepEqual(editBook(x.buf).widths(s), editBook(TEMPLATE).widths(s)); }
+  assert.equal(a.sheet(OLD).rows[0].length, 3 + 17); assert.equal(a.sheet(OLD).rows.length, 33);
 });
 
 test('Excel: правки, новая модель, архивный лист; пробный прогон ничего не пишет', async t => {

@@ -13,7 +13,7 @@ const active = () => st.orders.filter(o => V.live(o) && o.status !== 'shipped').
 function home(el) {
   const l = st.orders, now = active(), hid = status() !== 'approved', due = l.filter(V.due), got = V.models(l.filter(o => o.status === 'shipped')), pcs = got.reduce((s, x) => s + x.qty, 0), all = V.models(l), year = l.filter(o => Date.now() - new Date(o.created_at) < 365 * 864e5);
   const row = o => `<li><div class="ah-o"><a href="#orders/${o.id}">${esc(o.number)}</a><span>${many(o.items.reduce((s, i) => s + i.qty, 0), 'устройство', 'устройства', 'устройств')}</span><b>${hid || o.prices_hidden ? '' : o.total === null ? 'сумму уточнит менеджер' : money(o.total)}</b></div>${V.route(o)}<div class="ah-n"><p>${hid && ['new', 'processing', 'invoiced'].includes(o.status) ? 'Продолжим, когда откроется доступ.' : NEXT[o.status]}</p>${o.invoice ? `<button type="button" class="btn sm pri" data-inv="${o.id}">Скачать счёт</button>` : ''}</div><p class="f-msg" role="status"></p></li>`;
-  el.innerHTML = `<h2 id="ac-t" class="vh">Обзор</h2><section class="ah" aria-label="Заказы в работе"><div class="ah-h"><span class="dot"></span><h3>${now.length ? 'Заказы в работе' : l.length ? 'Сейчас всё отгружено' : 'Заказов пока нет'}</h3><span class="ah-u">Обновлено в ${new Date(st.seen).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span></div>
+  el.innerHTML = `<h2 id="ac-t" class="vh">Обзор</h2><div class="ah-nt"></div><section class="ah" aria-label="Заказы в работе"><div class="ah-h"><span class="dot"></span><h3>${now.length ? 'Заказы в работе' : l.length ? 'Сейчас всё отгружено' : 'Заказов пока нет'}</h3><span class="ah-u">Обновлено в ${new Date(st.seen).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span></div>
 ${now.length ? `<ul class="ah-l">${now.slice(0, 3).map(row).join('')}</ul>${now.length > 3 ? `<p class="ah-m"><a href="#orders">Ещё в работе: ${now.length - 3}</a></p>` : ''}` : `<p class="ah-e">${l.length ? 'Новый заказ появится здесь, и вы увидите каждый его шаг.' : 'Отправьте первый заказ, и здесь появится каждый его шаг: от проверки до трек-номера.'}</p><p class="ah-m"><a href="${R}catalog/">Открыть каталог</a></p>`}
 ${l.length ? `<dl class="ah-f">${hid ? '' : V.fig('К оплате', V.short(V.total(due)), due.length ? many(due.length, 'счёт', 'счёта', 'счетов') : 'неоплаченных счетов нет') + V.fig('Заказано за год', V.short(V.total(year)), many(year.filter(V.live).length, 'заказ', 'заказа', 'заказов'))}${V.fig('Получено устройств', pcs.toLocaleString('ru-RU'), got.length ? many(got.length, 'модель', 'модели', 'моделей') : '')}</dl>` : ''}</section>
 <div class="ah-g">${hid ? '' : `<section><h3 id="ah-c">Заказы по месяцам</h3><p class="note">Без отменённых и заказов без суммы.</p>${V.chart(l, 'ah-c')}</section>`}
@@ -23,7 +23,7 @@ ${l.length ? `<dl class="ah-f">${hid ? '' : V.fig('К оплате', V.short(V.t
     if (m) { cart.add(m.dataset.more, +m.dataset.n); m.textContent = `В корзине: ${cart.all()[m.dataset.more]}. Добавить ещё ${m.dataset.n}`; S.say(`${bySku(m.dataset.more).name}: добавлено, ${m.dataset.n} шт.`); }
     if (i) A.invoice(st.orders.find(o => o.id === +i.dataset.inv), i, i.closest('li').querySelector('.f-msg'));
   };
-  quick(el);
+  window.DTNotices?.account(el.querySelector('.ah-nt')); quick(el);
 }
 
 /* ---------- быстрый заказ ---------- */
@@ -32,7 +32,7 @@ const CYR = { А: 'A', В: 'B', Б: 'B', С: 'C', Е: 'E', Н: 'H', К: 'K', М:
 const norm = s => s.toUpperCase().replace(/[А-ЯЁ]/g, c => CYR[c] || c).replace(/[^A-ZА-ЯЁ0-9]/g, '');
 const keys = () => {
   const m = new Map(), put = (k, i) => { if (k.length > 1) m.set(k, m.has(k) && m.get(k) !== i ? null : i); };   // два товара на один ключ: не угадываем
-  for (const i of items()) for (const k of new Set([i.name, i.sku, i.name.replace(/^\S+ /, ''), i.name.replace(/ series$/i, '')].map(norm))) put(k, i);
+  for (const i of items()) for (const k of new Set([i.name, i.sku, i.name.replace(/^\S+ /, ''), i.name.replace(/ series$/i, ''), i.name.split(' ')[0]].map(norm))) put(k, i);
   return m;
 };
 const parse = text => {
@@ -53,7 +53,7 @@ function quick(el) {
   const t = el.querySelector('#z-t'), out = el.querySelector('.ah-p'); if (!t) return;
   const draw = () => {
     const l = parse(t.value), ok = l.filter(x => x.i && x.n > 0), sum = ok.reduce((s, x) => s === null || x.i.price == null ? null : s + x.i.price * x.n, 0);
-    out.innerHTML = !l.length ? '' : `<ul>${l.map(x => x.i && x.n ? `<li class="ok"><b>${esc(x.i.name)}</b><span>${x.n.toLocaleString('ru-RU')} шт.</span><span>${price(x.i)}</span></li>` : `<li class="no"><b>${esc(x.s.slice(0, 60))}</b><span>${x.i ? 'укажите количество' : 'не нашли такую модель'}</span></li>`).join('')}</ul>${ok.length ? `<button type="button" class="btn pri" data-z>Добавить в корзину: ${many(ok.length, 'позиция', 'позиции', 'позиций')}${status() === 'approved' && sum !== null ? `, ${money(sum)}` : ''}</button>` : ''}`;
+    out.innerHTML = !l.length ? '' : `<ul>${l.map(x => x.i && x.n ? `<li class="ok"><b>${esc(x.i.name)}</b><span>${x.n.toLocaleString('ru-RU')} шт.</span><span>${x.i.price ? money(x.i.price * x.n) : price(x.i)}</span></li>` : `<li class="no"><b>${esc(x.s.slice(0, 60))}</b><span>${x.i ? 'укажите количество' : 'не нашли такую модель'}</span></li>`).join('')}</ul>${ok.length ? `<button type="button" class="btn pri" data-z>Добавить в корзину: ${many(ok.length, 'позиция', 'позиции', 'позиций')}${status() === 'approved' && sum !== null ? `, ${money(sum)}` : ''}</button>` : ''}`;
     const b = out.querySelector('[data-z]'); if (b) b.onclick = () => { const bad = l.filter(x => !ok.includes(x)); ok.forEach(x => cart.add(x.i.sku, x.n)); t.value = st.draft['z-t'] = bad.map(x => x.s).join('\n'); st.note = `Добавили в корзину: ${many(ok.length, 'позиция', 'позиции', 'позиций')}.${bad.length ? ' Нераспознанные строки остались в «Быстром заказе».' : ''}`; go('cart'); };
   };
   t.addEventListener('input', draw); if (t.value) draw();

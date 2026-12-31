@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
-import { readdirSync, utimesSync } from 'node:fs';
+import { readFileSync, readdirSync, utimesSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { join } from 'node:path';
 import { createApp } from '../app.mjs';
@@ -184,4 +184,16 @@ test('часы сервера перевели назад: 1С всё равно
   const send = (m, p, h, b) => fetch(`http://127.0.0.1:${port}/api${p}`, { method: m, headers: h, body: b }).then(r => r.json());
   await send('POST', '/orders', { Authorization: 'Bearer ' + a.token }, JSON.stringify({ key: 'after-restart-0001', items: [{ sku: 'DTM-MB', qty: 1, price: 75000 }] }));
   assert.deepEqual((await send('GET', '/integration/orders?since=' + soon, { 'X-Api-Key': KEY })).orders.map(o => o.number), ['DT-00002']);
+});
+
+const source = f => readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8');
+test('панель открывается, какая бы отправка ни сломалась', () => {
+  const body = /const warnings = \(\) => \{([^]*?)\n\};/.exec(source('manager.js'))[1], kinds = /^const MAX = \{(.*)\};/m.exec(readFileSync(new URL('../outbox.mjs', import.meta.url), 'utf8'))[1].match(/\w+(?=:)/g); assert.ok(kinds.includes('edo'));
+  for (const kind of kinds) assert.match(new Function('can', 'D', 'esc', body)(() => true, { problems: [{ kind, n: 2, error: 'HTTP 503' }], services: {} }, x => x), /<li>[^<]+: 2\./, kind);
+});
+
+test('CSV сравнения: значение из карточки не станет формулой в Excel', () => {
+  const cell = new Function(`return ${/ c = (s => `"\$\{.*?\}"`);/.exec(source('site.js'))[1]}`)();
+  for (const s of ['=1+1', '+1', '-1+1', '@SUM(A1)', '\u2060=1+1', '\u00a0=1+1', '\t=1+1']) assert.match(cell(s), /^"'/, JSON.stringify(s));
+  assert.equal(cell('до\u00a08 "x"'), '"до 8 ""x"""'); assert.equal(cell('CAN\u2060-\u2060FD'), '"CAN-FD"');
 });
