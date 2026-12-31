@@ -3,7 +3,7 @@
    Письма, Telegram, 1С, WebConfigurator и ЭДО никуда не уходят: их точные тексты копятся в журнале s.log.
    Не имитируются: ответы 1С (/integration/*), публикация сайта и ограничение частоты запросов. Компании, цены, продавец и реквизиты выдуманы, карточки товаров настоящие, из data/*.json. window.DTDemo */
 (() => {
-const V = 5, NS = 'dt-demo-', KEY = NS + 'state', PDF = NS + 'pdf-', HINT = 'Демо: введите любые 6 цифр', MANAGER = 'manager@demo.ru';
+const V = 6, NS = 'dt-demo-', KEY = NS + 'state', PDF = NS + 'pdf-', HINT = 'Демо: введите любые 6 цифр', MANAGER = 'manager@demo.ru';
 // Сотрудники демо. Первый как в .env: его доступ в панели не изменить
 const STAFF = [[MANAGER, 'Администратор', 'admin', 'env'], ['sales@demo.ru', 'Менеджер', 'manager'], ['editor@demo.ru', 'Редактор', 'editor'], ['author@demo.ru', 'Автор', 'author']];
 const TIERS = { base: 'Базовый / РРЦ', installer: 'Монтажная организация', integrator: 'Интегратор', dealer: 'Дилер', partner: 'Партнёр / OEM' };
@@ -91,6 +91,65 @@ const picture = bytes => {
     return { type: 'image/webp', ext: 'webp', w, h, data: join([head, body]) };
   }
   return null;
+};
+
+// Загрузка фото: проверенная и очищенная картинка или ошибка
+const upload = (bytes, type, fail) => {
+  if (bytes.length > upload.MAX) fail(413, upload.BIG);
+  if (!['image/webp', 'image/jpeg'].includes(type)) fail(415, 'Подходят только фото WebP и JPEG');
+  const p = picture(bytes); if (!p) fail(422, 'Файл не похож на целую картинку WebP или JPEG'); if (p.type !== type) fail(415, 'Содержимое файла не совпадает с его типом');
+  if (p.w > 2000 || p.h > 2000) fail(422, `Фото ${p.w} × ${p.h} слишком большое. Длинная сторона: не больше 2000 точек`); return p;
+};
+upload.MAX = 1.5 * 2 ** 20; upload.BIG = 'Фото больше 1,5 МБ. Уменьшите его и загрузите ещё раз';
+
+/* ---------- объявления ----------
+   D: all(), one(id), add(n) → id, put(n), del(id), hit(id, 'views' | 'clicks'), touch() правка меняет файлы сайта, log(почта, строка).
+   Вид и правила одни для панели, сайта и файла data/notices.json */
+const notices = ({ D, fail, now, tiers }) => {
+  const { line } = wording, PLACE = ['top', 'catalog', 'account'], TONE = ['promo', 'info', 'warn'], KEYS = ['title', 'text', 'link', 'place', 'tone', 'audience', 'from', 'to', 'enabled', 'closable', 'sort'];
+  const NEW = { title: '', text: '', link: null, place: 'top', tone: 'info', audience: 'all', from: null, to: null, enabled: false, closable: true, sort: 0 }, HOLE = /\[[^\]]*\]/g, eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // https без логина в адресе или путь внутри сайта
+  const goodUrl = s => { if (/[\s"'<>\\]/.test(s)) return false; if (/^\/(?!\/)/.test(s)) return true; try { const u = new URL(s); return /^https:\/\//i.test(s) && !u.username && !u.password && u.hostname.includes('.'); } catch { return false; } };
+  // Время без пояса московское, храним UTC
+  const goodTime = v => { const m = typeof v === 'string' && /^(20\d\d-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?)(Z|[+-]\d\d:\d\d)?$/.exec(v.trim()), t = m ? Date.parse(m[1] + (m[2] || '+03:00')) : NaN; return isNaN(t) ? undefined : new Date(t).toISOString(); };
+  const good = n => {
+    const e = {}, o = { ...n }, t = (k, max, v) => { if (typeof v !== 'string') { e[k] = 'Нужен текст'; return ''; } const x = line(v).replace(/ {2,}/g, ' '); if (x.length > max) e[k] = `Не длиннее ${max} знаков, сейчас ${x.length}`; return x; };
+    o.title = t('title', 80, n.title ?? ''); o.text = t('text', 200, n.text ?? ''); if (!o.title && !o.text && !e.title && !e.text) e.title = 'Напишите заголовок или текст';
+    if (n.link == null) o.link = null; else if (typeof n.link !== 'object' || Array.isArray(n.link)) e.link = 'Ссылка: label и url';
+    else { const label = t('link', 40, n.link.label ?? ''), url = t('link', 300, n.link.url ?? ''); o.link = label || url ? { label, url } : null; if (o.link && !e.link) { if (!label) e.link = 'Напишите текст кнопки'; else if (!goodUrl(url.replace(HOLE, 'x.x'))) e.link = 'Ссылка: https://… или страница сайта, например /catalog/'; } }
+    if (!PLACE.includes(n.place)) e.place = 'Выберите место'; if (!TONE.includes(n.tone)) e.tone = 'Выберите характер'; if (!['all', 'guests', 'clients', ...tiers].includes(n.audience)) e.audience = 'Выберите, кому показать';
+    else if (n.place === 'account' && n.audience === 'guests') e.audience = 'В кабинете гостей не бывает. Выберите клиентов или другое место';
+    for (const k of ['from', 'to']) { o[k] = n[k] === null || n[k] === '' ? null : goodTime(n[k]); if (o[k] === undefined) e[k] = 'Дата и время вида 2026-01-31T09:00'; }
+    if (!e.from && !e.to && o.from && o.to && o.to <= o.from) e.to = 'Конец должен быть позже начала';
+    for (const k of ['enabled', 'closable']) if (typeof n[k] !== 'boolean') e[k] = 'Да или нет'; if (!Number.isSafeInteger(n.sort) || Math.abs(n.sort) > 1e6) e.sort = 'Важность: целое число';
+    // Подсказки шаблона «[дата]» можно хранить в черновике, но не показывать людям
+    if (n.enabled === true) for (const [k, v] of [['title', o.title], ['text', o.text], ['link', o.link && o.link.label + o.link.url]]) if (!e[k] && v && v.search(HOLE) >= 0) e[k] = 'Замените подсказки в квадратных скобках';
+    const l = Object.values(e); if (l.length) fail(422, l.length > 1 ? 'Проверьте выделенные поля' : l[0], { fields: e }); return o;
+  };
+  const state = (n, at = now()) => !n.enabled ? 'draft' : n.to && n.to <= at ? 'ended' : n.from && n.from > at ? 'planned' : 'live';
+  const view = n => ({ ...n, state: state(n) }), open = ({ id, rev, title, text, link, place, tone, from, to, closable, sort, updated_at }) => ({ id, rev, title, text, link, place, tone, from, to, closable, sort, updated_at });
+  const order = l => l.sort((a, b) => b.sort - a.sort || ((b.from || b.updated_at) > (a.from || a.updated_at) ? 1 : -1));
+  // Файлы сайта видят все, поэтому там только то, что и так показывают каждому или гостям
+  const still = n => n.enabled && ['all', 'guests'].includes(n.audience) && n.place !== 'account', touch = (...l) => { if (l.some(n => n && still(n))) D.touch(); };
+  const pick = b => { const odd = Object.keys(b).find(k => !KEYS.includes(k)); if (odd) fail(422, `Неизвестное поле ${odd.slice(0, 40)}`); return b; }, one = id => (/^\d{1,15}$/.test(id) && D.one(+id)) || fail(404, 'Объявление не найдено'), log = (who, n, what) => D.log(who.email, `Объявление «${n.title || n.text.slice(0, 60)}»: ${what}`);
+  return {
+    good, state, list: () => ({ notices: order(D.all()).map(view) }),
+    create(b, who) {
+      if (D.all().length >= 200) fail(409, 'Объявлений уже 200. Удалите старые'); const at = now(), n = { ...good({ ...NEW, ...pick(b) }), rev: 1, created_by: { email: who.email, name: who.name }, created_at: at, updated_at: at, views: 0, clicks: 0 };
+      n.id = D.add(n); touch(n); log(who, n, n.enabled ? 'создано и включено' : 'создано'); return { notice: view(D.one(n.id)) };
+    },
+    edit(id, { rev, ...b }, who) {
+      const old = one(id); if (!Number.isSafeInteger(rev)) fail(422, 'Нужна ревизия объявления rev'); if (rev !== old.rev) fail(409, 'Объявление уже изменил другой сотрудник', { notice: view(old) });
+      const n = good({ ...old, ...pick(b) }), ch = KEYS.filter(k => !eq(n[k], old[k])); if (!ch.length) return { notice: view(old) };
+      Object.assign(n, { rev: old.rev + 1, updated_at: now() }); D.put(n); touch(old, n); log(who, n, [...(ch.includes('enabled') ? [n.enabled ? 'включено' : 'выключено'] : []), ...(ch.some(k => k !== 'enabled') ? ['изменено'] : [])].join(' и ')); return { notice: view(D.one(n.id)) };
+    },
+    remove(id, who) { const n = one(id); D.del(n.id); touch(n); log(who, n, 'удалено'); return { ok: true }; },
+    // Посетитель: гость, клиент с компанией или сотрудник. Уровень цен считаем только у проверенной компании
+    shown: ({ user, company }) => ({ notices: order(D.all().filter(n => state(n) === 'live' && (n.audience === 'all' || (n.audience === 'guests' ? !user : !!company && (n.audience === 'clients' || company.status === 'approved' && company.tier === n.audience))))).map(open) }),
+    // Только счётчики. Ответ один и тот же, есть такое объявление или нет
+    hit(id, kind, count) { if (!['view', 'click'].includes(kind)) fail(422, 'kind: view или click'); const n = /^\d{1,15}$/.test(id) && D.one(+id); if (count && n && state(n) === 'live') D.hit(n.id, kind + 's'); return { ok: true }; },
+    files: () => order(D.all().filter(n => still(n) && state(n) !== 'ended')).map(n => ({ ...open(n), audience: n.audience, enabled: true })),
+  };
 };
 
 /* ---------- карточки ----------
@@ -531,8 +590,14 @@ const edits = s => {
   const l = s.cards.filter(c => c.kind === 'dtm' && c.status === 'active' && / · HUB$/.test(c.data[28])).slice(0, 3); if (!l.length) return;
   s.proposals.push({ id: ++s.seq.proposal, at: later(-DAY / 4), by: by(3), state: 'open', note: 'Назовём программу одинаково во всех карточках', answer: '', decided_by: null, decided_at: null, items: l.map(c => ({ id: c.id, name: c.name, changes: [{ field: 'cells', row: 28, from: c.data[28], to: c.data[28].replace(/ · HUB$/, ' · DuoTEC HUB') }] })), mailed: true });
 };
+// Одно объявление идёт сейчас, второе ждёт своего дня. Акций и дат от имени компании не выдумываем
+const posts = s => {
+  const add = (days, n) => { const at = later(-days * DAY); s.notices.push({ id: ++s.seq.notice, link: null, tone: 'info', audience: 'all', from: null, to: null, enabled: true, closable: true, sort: 0, rev: 1, created_by: { email: s.staff[2].email, name: s.staff[2].name }, created_at: at, updated_at: at, views: 0, clicks: 0, ...n }); };
+  add(2, { title: 'Так выглядит объявление.', text: 'Это пример из демо. Поменяйте текст или выключите его в панели, раздел «Объявления».', link: { label: 'Открыть каталог', url: '/catalog/' }, place: 'top', tone: 'promo' });
+  add(1, { title: 'Запланированное объявление', text: 'Пример из демо: через неделю оно само появится в каталоге и ещё через неделю уберётся.', place: 'catalog', from: later(7 * DAY), to: later(14 * DAY) });
+};
 const seed = files => {
-  const s = syncCards({ v: V, seq: { company: 0, user: 0, order: 0, log: 0, history: 0, proposal: 0, invoice: {} }, log: [], dirty: false, staff: STAFF.map(([email, name, role, source = 'panel']) => ({ email, name, role, active: true, source })), settings: { ...SETTINGS }, tests: {}, numbers: {}, history: [], proposals: [], photos: [], cards: [], products: [], rules: [], companies: [], users: [], orders: [], codes: {}, sessions: [] }, files); cur = s;
+  const s = syncCards({ v: V, seq: { company: 0, user: 0, order: 0, log: 0, history: 0, proposal: 0, notice: 0, invoice: {} }, log: [], dirty: false, staff: STAFF.map(([email, name, role, source = 'panel']) => ({ email, name, role, active: true, source })), settings: { ...SETTINGS }, tests: {}, numbers: {}, history: [], proposals: [], photos: [], notices: [], cards: [], products: [], rules: [], companies: [], users: [], orders: [], codes: {}, sessions: [] }, files); cur = s;
   // Своя только РРЦ, остальное считают формулы. Цену АСН оставляем пустой: видно, как работает «Цену уточнит менеджер»
   const sold = k => s.products.filter(p => p.active && p.kind === k), dtm = sold('dtm'), dta = sold('dta'), asn = sold('special');
   [...dtm, ...dta].forEach((p, i) => { p.price_base = 500000 + i * 50000; });
@@ -545,7 +610,7 @@ const seed = files => {
   [a, b, c].forEach(x => { const u = s.users.find(u => u.company_id === x.id); regSent(x, u, null, x.created_at); webconf(x, x.created_at); });
   if (dtm[0]) b.prices[dtm[0].sku] = 350000;
   for (const { email, name } of s.staff) s.users.push({ id: ++s.seq.user, company_id: null, email, name, phone: '', last_at: null });
-  edits(s);
+  edits(s); posts(s);
   const order = (days, list, statuses, comment = '', tracking = null) => {
     const t = i => later(-days * DAY + i * DAY / 3), items = list.filter(([p]) => p).map(([p, qty]) => ({ sku: p.sku, name: p.name, qty, price: priceFor(s, a, p) })), o = addOrder(s, a, s.users[0], { request_key: rnd(16), comment, items }, t(0)); orderSent(o, a, s.users[0], t(0)); fillOnec();
     statuses.forEach((x, i) => { if (x === 'invoiced') Object.assign(o, { invoice_file: 'demo', invoice_number: `ДЕМО-${o.id}`, invoice_at: t(i + 1) }); if (x === 'shipped') o.tracking = tracking; setStatus(o, x, t(i + 1)); fillOnec(); });
@@ -569,7 +634,7 @@ const put = (k, v) => { try { localStorage.setItem(k, v); return true; } catch {
 const read = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const drop = prefix => { try { Object.keys(localStorage).filter(k => k.startsWith(prefix)).forEach(k => localStorage.removeItem(k)); } catch {} };
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x), rows = (a, ok) => Array.isArray(a) && a.every(x => isObj(x) && ok(x));
-const valid = s => isObj(s) && s.v === V && isObj(s.codes) && isObj(s.rows) && isObj(s.settings) && isObj(s.tests) && isObj(s.numbers) && isObj(s.seq) && isObj(s.seq.invoice) && ['company', 'user', 'order', 'log', 'history', 'proposal'].every(k => Number.isInteger(s.seq[k])) && rows(s.log, x => x.kind) && rows(s.cards, c => c.id && c.sku && c.data && Number.isInteger(c.rev) && Array.isArray(c.photos)) && rows(s.staff, x => x.email && x.role) && rows(s.history, x => x.card && Array.isArray(x.changes)) && rows(s.proposals, x => x.by && Array.isArray(x.items)) && rows(s.photos, x => x.id) && rows(s.products, p => typeof p.sku === 'string') && rows(s.rules, r => r.category) && rows(s.companies, c => c.id && typeof c.inn === 'string' && isObj(c.prices)) && rows(s.users, u => u.id && typeof u.email === 'string' && typeof u.phone === 'string') && rows(s.sessions, x => x.token) && rows(s.orders, o => o.id && rows(o.items, i => i.sku) && rows(o.events, e => e.status) && isObj(o.buyer));
+const valid = s => isObj(s) && s.v === V && isObj(s.codes) && isObj(s.rows) && isObj(s.settings) && isObj(s.tests) && isObj(s.numbers) && isObj(s.seq) && isObj(s.seq.invoice) && ['company', 'user', 'order', 'log', 'history', 'proposal', 'notice'].every(k => Number.isInteger(s.seq[k])) && rows(s.log, x => x.kind) && rows(s.cards, c => c.id && c.sku && c.data && Number.isInteger(c.rev) && Array.isArray(c.photos)) && rows(s.staff, x => x.email && x.role) && rows(s.history, x => x.card && Array.isArray(x.changes)) && rows(s.proposals, x => x.by && Array.isArray(x.items)) && rows(s.photos, x => x.id) && rows(s.notices, x => x.place && x.audience) && rows(s.products, p => typeof p.sku === 'string') && rows(s.rules, r => r.category) && rows(s.companies, c => c.id && typeof c.inn === 'string' && isObj(c.prices)) && rows(s.users, u => u.id && typeof u.email === 'string' && typeof u.phone === 'string') && rows(s.sessions, x => x.token) && rows(s.orders, o => o.id && rows(o.items, i => i.sku) && rows(o.events, e => e.status) && isObj(o.buyer));
 const save = s => {
   const t = JSON.stringify(s); mem = null;
   if (put(KEY, t)) return;
@@ -592,6 +657,19 @@ const keepFile = bytes => {
 };
 const dropFile = id => { files.delete(id); try { localStorage.removeItem(PDF + id); } catch {} };
 const readFile = id => { if (files.has(id)) return files.get(id); try { const t = read(PDF + id); return t && Uint8Array.from(atob(t), c => c.charCodeAt(0)); } catch { return null; } };
+
+/* ---------- загруженные фото: файлы в IndexedDB, в localStorage только номер и размеры ---------- */
+// shots: номер → { blob, url } на время жизни страницы, null: файл потерялся. Нет IndexedDB: фото живут до перезагрузки
+const shots = new Map(), idb = (mode, fn) => new Promise((ok, no) => {
+  const o = indexedDB.open(NS + 'photos', 1); o.onupgradeneeded = () => o.result.createObjectStore('p'); o.onerror = () => no(o.error);
+  o.onsuccess = () => { const db = o.result, tr = db.transaction('p', mode), r = fn(tr.objectStore('p')); tr.oncomplete = () => { db.close(); ok(r?.result); }; tr.onerror = tr.onabort = () => { db.close(); no(tr.error); }; };
+});
+const keepShot = (id, blob) => shots.set(id, blob && { blob, url: URL.createObjectURL(blob) });
+const showPhotos = async () => {
+  const lost = (stored()?.photos || []).filter(p => !p.builtin && !shots.has(p.id)); if (!lost.length) return;
+  for (const { id } of lost) { const b = await idb('readonly', st => st.get(id)).catch(() => null); if (!shots.has(id)) keepShot(id, b); }
+};
+const hashOf = async b => { const h = crypto.subtle ? new Uint8Array(await crypto.subtle.digest('SHA-256', b)) : crypto.getRandomValues(new Uint8Array(32)); return Array.from(h, x => x.toString(16).padStart(2, '0')).join('').slice(0, 32); };
 
 /* ---------- демо-счёт: лист рисуется на canvas (так в PDF без встроенных шрифтов есть кириллица) ---------- */
 const demoPdf = o => {
@@ -845,7 +923,7 @@ const rulesOf = s => content({ fail, now, mail, panel: adminUrl(), D: {
   rows: kind => s.rows[kind], card: id => copy(cardOf(s, id)), cards: kind => listOf(s, kind).map(copy), hasSku: sku => !!bySku(s, sku), addCard: c => addCard(s, c),
   putCard(c, old) { const x = bySku(s, c.sku); Object.assign(cardOf(s, c.id), c); Object.assign(x, { name: c.name, series: c.series, category: category(c), status: c.status }); if (c.status !== old.status) x.active = c.status === 'active' ? 1 : 0; },
   product: c => { const p = bySku(s, c.sku); return { active: p.active, price_base: p.price_base, orders_open: s.orders.filter(o => !['shipped', 'cancelled'].includes(o.status) && o.items.some(i => i.sku === c.sku)).length }; },
-  photo: id => s.photos.find(p => p.id === id), touch: () => { s.dirty = true; },
+  photo: id => { const p = s.photos.find(p => p.id === id); return p && (p.builtin ? p : { ...p, src: shots.get(id)?.url || '' }); }, touch: () => { s.dirty = true; },
   addHistory: r => { s.history.push(copy({ id: ++s.seq.history, ...r })); if (s.history.length > 500) s.history.shift(); }, record: id => copy(s.history.find(r => r.id === id)),
   history: ({ card = null, before = null, after, limit = Infinity }) => { const l = s.history.filter(r => (!card || r.card === card) && (before === null || r.id < before) && (after === undefined || r.rev > after)).map(copy); return after === undefined ? l.reverse().slice(0, limit) : l; },
   addProposal: p => { s.proposals.push(copy({ id: ++s.seq.proposal, ...p })); return s.seq.proposal; }, putProposal: p => { Object.assign(s.proposals.find(x => x.id === p.id), copy(p)); }, proposal: id => copy(s.proposals.find(p => p.id === id)),
@@ -863,6 +941,25 @@ on(PROPOSE, 'GET', '/admin/proposals', ({ q, who, rules }) => rules.proposals(q,
 on('cards.edit', 'POST', '/admin/proposals/:id/accept', ({ p, b, who, rules }) => rules.accept(p.id, b, who));
 on('cards.edit', 'POST', '/admin/proposals/:id/reject', ({ p, b, who, rules }) => rules.reject(p.id, b, who));
 on(PROPOSE, 'POST', '/admin/proposals/:id/withdraw', ({ p, who, rules }) => rules.withdraw(p.id, who));
+on(PROPOSE, 'POST', '/admin/photos', ({ s, got, who, rules }) => {
+  if (got.error) throw got.error; const { id, pic } = got, blob = new Blob([pic.data], { type: pic.type }), old = s.photos.find(p => p.id === id && !p.builtin), week = later(-7 * DAY), used = rules.usedPhotos();
+  if (old) old.created_at = now(); else s.photos.push({ id, ext: pic.ext, w: pic.w, h: pic.h, created_at: now(), created_by: who.email }); if (!shots.get(id)) keepShot(id, blob);
+  const gone = s.photos.filter(p => !p.builtin && p.created_at < week && !used.has(p.id)).map(p => p.id); s.photos = s.photos.filter(p => !gone.includes(p.id)); save(s);
+  return idb('readwrite', st => { st.put(blob, id); gone.forEach(x => st.delete(x)); }).catch(() => {}).then(() => ({ id, src: shots.get(id).url, w: pic.w, h: pic.h }));
+}, async (raw, type) => { try { const pic = upload(raw, type, fail); return { pic, id: await hashOf(pic.data) }; } catch (error) { return { error }; } });
+on('any', 'GET', '/photos/:id', ({ s, p }) => { const x = s.photos.some(x => x.id === p.id && !x.builtin) && shots.get(p.id); if (!x) fail(404, 'Фото не найдено'); return x.blob; });
+
+/* ---------- объявления: хранилище для общих правил ---------- */
+const board = s => notices({ fail, now, tiers: TIER, D: {
+  all: () => s.notices.map(copy), one: id => copy(s.notices.find(n => n.id === id)), add: n => { s.notices.push(copy({ id: ++s.seq.notice, ...n })); return s.seq.notice; }, put: n => { Object.assign(s.notices.find(x => x.id === n.id), copy(n)); }, del: id => { s.notices = s.notices.filter(n => n.id !== id); },
+  hit: (id, k) => { s.notices.find(n => n.id === id)[k]++; }, touch: () => { s.dirty = true; }, log: (to, subject) => send('notice', { to, subject, text: subject }),
+} });
+on('notices', 'GET', '/admin/notices', ({ s }) => board(s).list());
+on('notices', 'POST', '/admin/notices', ({ s, b, who }) => board(s).create(b, who));
+on('notices', 'PATCH', '/admin/notices/:id', ({ s, p, b, who }) => board(s).edit(p.id, b, who));
+on('notices', 'DELETE', '/admin/notices/:id', ({ s, p, who }) => board(s).remove(p.id, who));
+on('any', 'GET', '/notices', ({ s, user, company }) => board(s).shown({ user, company }));
+on('any', 'POST', '/notices/:id/hit', ({ s, p, b, user }) => board(s).hit(p.id, b.kind, !staffOf(s, user?.email)));
 on('publish', 'POST', '/admin/publish', () => fail(501, 'В демо сайт не публикуется'));
 
 /* ---------- счёт, ЭДО, журнал, интеграции ---------- */
@@ -899,7 +996,7 @@ on('shop', 'POST', '/admin/orders/:id/edo', ({ s, p }) => {
 const EVENTS = { 'order.created': 'Новый заказ', 'order.updated': 'Изменён заказ', 'order.status': 'Статус заказа' }, hostOf = v => { try { return new URL(v).host; } catch { return ''; } };
 const logRow = (s, x) => ({ id: x.id, at: x.at, kind: x.kind, to: x.kind === 'mail' || x.kind === 'notice' ? x.to : x.kind === 'telegram' ? `чат ${s.settings['telegram.chat']}` : hostOf(s.settings[x.kind + '.url']), subject: x.kind === 'telegram' ? x.text.split('\n')[0] : x.kind === 'onec' ? `${EVENTS[x.subject]} ${JSON.parse(x.text).order.number}` : x.subject, state: 'sent', attempts: 1, error: null, text: x.text });
 on('shop', 'GET', '/admin/journal', ({ s, q }) => {
-  const kind = q.get('kind') || '', n = +(q.get('limit') || 100); if (kind && !['mail', 'telegram', 'webconf', 'onec', 'edo'].includes(kind)) fail(422, 'Неизвестный вид записи');
+  const kind = q.get('kind') || '', n = +(q.get('limit') || 100); if (kind && !['mail', 'telegram', 'webconf', 'onec', 'edo', 'notice'].includes(kind)) fail(422, 'Неизвестный вид записи');
   if (!Number.isInteger(n) || n < 1) fail(422, 'limit: целое число от 1 до 500');
   return { rows: s.log.filter(x => !kind || x.kind === kind).sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : b.id - a.id).slice(0, Math.min(n, 500)).map(x => logRow(s, x)) };
 });
@@ -947,7 +1044,7 @@ const handle = async (method, path, body, token) => {
     const url = new URL(path, 'http://x'), bin = typeof body?.arrayBuffer === 'function', raw = bin && body.size <= 10 << 20 ? new Uint8Array(await body.arrayBuffer()) : new Uint8Array();
     let r, m; for (const x of R) if (x.method === method && (m = x.re.exec(url.pathname))) { r = x; break; }
     if (!r) fail(404, 'Нет такого адреса');
-    await r.pre?.(); await ready(); // дальше без ожиданий, чтобы соседний запрос не вклинился между чтением и записью
+    const got = await r.pre?.(raw, bin ? String(body.type).split(';')[0] : ''); await ready(); await showPhotos(); // дальше без ожиданий, чтобы соседний запрос не вклинился между чтением и записью
     const s = cur = stored(), user = whoIs(s, token), who = staffOf(s, user?.email), company = user?.company_id ? byId(s.companies, user.company_id) : null;
     if (r.role !== 'any' && !user) fail(401, 'Войдите в кабинет');
     if (r.role === 'client' && !company) fail(403, 'Это раздел клиента');
@@ -956,7 +1053,7 @@ const handle = async (method, path, body, token) => {
     // Как по сети: undefined исчезает, объекты копируются
     const b = body && !bin ? JSON.parse(JSON.stringify(body)) : {}; if (!isObj(b)) fail(400, 'Неверный JSON');
     let p; try { p = Object.fromEntries(Object.entries(m.groups || {}).map(([k, v]) => [k, decodeURIComponent(v)])); } catch { fail(400, 'Неверный адрес'); }
-    const data = r.fn({ s, p, b, raw, q: url.searchParams, user, company, token, who, rules: rulesOf(s) });
+    const data = r.fn({ s, p, b, raw, q: url.searchParams, user, company, token, who, got, rules: rulesOf(s) });
     if (data instanceof Promise) return { status: 200, data: await data };   // Excel: сохраняет сам
     fillOnec(); if (method !== 'GET') save(s);
     return { status: 200, data };
@@ -978,7 +1075,8 @@ const CLIENT = 'client@demo.ru', STEPS = [['Как клиент', CLIENT, [
   ['manager/#companies/3', 'Новая компания', 'Проверьте заявку и назначьте уровень цен'],
   ['manager/#orders/7', 'Новый заказ', 'Укажите цену на АСН и прикрепите любой PDF как счёт'],
   ['manager/#products', 'Цены', 'Формулы «Дилер = РРЦ − 25%» и изменение на процент'],
-  ['manager/#cards', 'Карточки товаров', 'Параметры, статус с заменой, загрузка и выгрузка Excel'],
+  ['manager/#cards', 'Карточки товаров', 'Фото, описание, параметры, статус с заменой, Excel'],
+  ['manager/#notices', 'Объявления', 'Полоса над шапкой: включите, поставьте срок, посмотрите, как её увидят'],
   ['manager/#table', 'Характеристики', 'Все модели в одной таблице: правка как в Excel, история каждой ячейки'],
   ['manager/#review', 'Согласование', 'Предложение автора ждёт решения'],
   ['manager/#log', 'Отправки', 'Письма, Telegram и данные для 1С после каждого действия']]],
@@ -1004,6 +1102,6 @@ window.DTDemo = {
   accounts: [['client@demo.ru', 'Интегратор: свои цены, заказы и счёт. Можно войти по телефону +7 000 000-00-01'], ['partner@demo.ru', 'Партнёр: скидка 25 % и спеццена, реквизиты не заполнены'], ['new@demo.ru', 'Новая компания: на проверке, цены скрыты'], [MANAGER, 'Администратор: всё, а ещё доступ и интеграции'], ['sales@demo.ru', 'Менеджер: компании, заказы, цены и объявления'], ['editor@demo.ru', 'Редактор: карточки, согласование и объявления'], ['author@demo.ru', 'Автор: правки карточек уходят на согласование']],
   requisites: sample,   // requisites(инн): выдуманные реквизиты, которые проходят проверку
   // Начальное состояние: вместе с заказами уходят вход и корзина, после вызова страницу нужно перезагрузить
-  reset() { mem = null; files.clear(); drop(NS); },
+  reset() { mem = null; files.clear(); shots.clear(); drop(NS); try { indexedDB.deleteDatabase(NS + 'photos'); } catch {} },
 };
 })();

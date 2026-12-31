@@ -105,7 +105,7 @@ CREATE INDEX IF NOT EXISTS order_events_order ON order_events(order_id);
 -- Очередь писем, Telegram, WebConfigurator и 1С: сбой внешнего сервиса ничего не теряет
 CREATE TABLE IF NOT EXISTS outbox (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  kind TEXT NOT NULL CHECK (kind IN ('mail','telegram','webconf','onec','edo')),
+  kind TEXT NOT NULL CHECK (kind IN ('mail','telegram','webconf','onec','edo','notice')),
   company_id INTEGER REFERENCES companies(id) ON DELETE CASCADE,
   payload TEXT NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0,
@@ -134,3 +134,18 @@ CREATE TABLE IF NOT EXISTS invoice_numbers (
   number TEXT PRIMARY KEY, order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS invoice_seq (year INTEGER PRIMARY KEY, last INTEGER NOT NULL);
+
+-- Объявления на сайте. Время в UTC
+CREATE TABLE IF NOT EXISTS notices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL, text TEXT NOT NULL,
+  link TEXT,                            -- JSON { label, url } или NULL
+  place TEXT NOT NULL CHECK (place IN ('top','catalog','account')),
+  tone TEXT NOT NULL CHECK (tone IN ('promo','info','warn')),
+  audience TEXT NOT NULL,               -- all, guests, clients или уровень цен
+  "from" TEXT, "to" TEXT,
+  enabled INTEGER NOT NULL, closable INTEGER NOT NULL, sort INTEGER NOT NULL, rev INTEGER NOT NULL,
+  created_by TEXT NOT NULL,             -- JSON { email, name }
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  views INTEGER NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0
+);

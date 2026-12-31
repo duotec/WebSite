@@ -72,6 +72,65 @@ export const picture = bytes => {
   return null;
 };
 
+// Загрузка фото: проверенная и очищенная картинка или ошибка
+export const upload = (bytes, type, fail) => {
+  if (bytes.length > upload.MAX) fail(413, upload.BIG);
+  if (!['image/webp', 'image/jpeg'].includes(type)) fail(415, 'Подходят только фото WebP и JPEG');
+  const p = picture(bytes); if (!p) fail(422, 'Файл не похож на целую картинку WebP или JPEG'); if (p.type !== type) fail(415, 'Содержимое файла не совпадает с его типом');
+  if (p.w > 2000 || p.h > 2000) fail(422, `Фото ${p.w} × ${p.h} слишком большое. Длинная сторона: не больше 2000 точек`); return p;
+};
+upload.MAX = 1.5 * 2 ** 20; upload.BIG = 'Фото больше 1,5 МБ. Уменьшите его и загрузите ещё раз';
+
+/* ---------- объявления ----------
+   D: all(), one(id), add(n) → id, put(n), del(id), hit(id, 'views' | 'clicks'), touch() правка меняет файлы сайта, log(почта, строка).
+   Вид и правила одни для панели, сайта и файла data/notices.json */
+export const notices = ({ D, fail, now, tiers }) => {
+  const { line } = wording, PLACE = ['top', 'catalog', 'account'], TONE = ['promo', 'info', 'warn'], KEYS = ['title', 'text', 'link', 'place', 'tone', 'audience', 'from', 'to', 'enabled', 'closable', 'sort'];
+  const NEW = { title: '', text: '', link: null, place: 'top', tone: 'info', audience: 'all', from: null, to: null, enabled: false, closable: true, sort: 0 }, HOLE = /\[[^\]]*\]/g, eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // https без логина в адресе или путь внутри сайта
+  const goodUrl = s => { if (/[\s"'<>\\]/.test(s)) return false; if (/^\/(?!\/)/.test(s)) return true; try { const u = new URL(s); return /^https:\/\//i.test(s) && !u.username && !u.password && u.hostname.includes('.'); } catch { return false; } };
+  // Время без пояса московское, храним UTC
+  const goodTime = v => { const m = typeof v === 'string' && /^(20\d\d-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?)(Z|[+-]\d\d:\d\d)?$/.exec(v.trim()), t = m ? Date.parse(m[1] + (m[2] || '+03:00')) : NaN; return isNaN(t) ? undefined : new Date(t).toISOString(); };
+  const good = n => {
+    const e = {}, o = { ...n }, t = (k, max, v) => { if (typeof v !== 'string') { e[k] = 'Нужен текст'; return ''; } const x = line(v).replace(/ {2,}/g, ' '); if (x.length > max) e[k] = `Не длиннее ${max} знаков, сейчас ${x.length}`; return x; };
+    o.title = t('title', 80, n.title ?? ''); o.text = t('text', 200, n.text ?? ''); if (!o.title && !o.text && !e.title && !e.text) e.title = 'Напишите заголовок или текст';
+    if (n.link == null) o.link = null; else if (typeof n.link !== 'object' || Array.isArray(n.link)) e.link = 'Ссылка: label и url';
+    else { const label = t('link', 40, n.link.label ?? ''), url = t('link', 300, n.link.url ?? ''); o.link = label || url ? { label, url } : null; if (o.link && !e.link) { if (!label) e.link = 'Напишите текст кнопки'; else if (!goodUrl(url.replace(HOLE, 'x.x'))) e.link = 'Ссылка: https://… или страница сайта, например /catalog/'; } }
+    if (!PLACE.includes(n.place)) e.place = 'Выберите место'; if (!TONE.includes(n.tone)) e.tone = 'Выберите характер'; if (!['all', 'guests', 'clients', ...tiers].includes(n.audience)) e.audience = 'Выберите, кому показать';
+    else if (n.place === 'account' && n.audience === 'guests') e.audience = 'В кабинете гостей не бывает. Выберите клиентов или другое место';
+    for (const k of ['from', 'to']) { o[k] = n[k] === null || n[k] === '' ? null : goodTime(n[k]); if (o[k] === undefined) e[k] = 'Дата и время вида 2026-01-31T09:00'; }
+    if (!e.from && !e.to && o.from && o.to && o.to <= o.from) e.to = 'Конец должен быть позже начала';
+    for (const k of ['enabled', 'closable']) if (typeof n[k] !== 'boolean') e[k] = 'Да или нет'; if (!Number.isSafeInteger(n.sort) || Math.abs(n.sort) > 1e6) e.sort = 'Важность: целое число';
+    // Подсказки шаблона «[дата]» можно хранить в черновике, но не показывать людям
+    if (n.enabled === true) for (const [k, v] of [['title', o.title], ['text', o.text], ['link', o.link && o.link.label + o.link.url]]) if (!e[k] && v && v.search(HOLE) >= 0) e[k] = 'Замените подсказки в квадратных скобках';
+    const l = Object.values(e); if (l.length) fail(422, l.length > 1 ? 'Проверьте выделенные поля' : l[0], { fields: e }); return o;
+  };
+  const state = (n, at = now()) => !n.enabled ? 'draft' : n.to && n.to <= at ? 'ended' : n.from && n.from > at ? 'planned' : 'live';
+  const view = n => ({ ...n, state: state(n) }), open = ({ id, rev, title, text, link, place, tone, from, to, closable, sort, updated_at }) => ({ id, rev, title, text, link, place, tone, from, to, closable, sort, updated_at });
+  const order = l => l.sort((a, b) => b.sort - a.sort || ((b.from || b.updated_at) > (a.from || a.updated_at) ? 1 : -1));
+  // Файлы сайта видят все, поэтому там только то, что и так показывают каждому или гостям
+  const still = n => n.enabled && ['all', 'guests'].includes(n.audience) && n.place !== 'account', touch = (...l) => { if (l.some(n => n && still(n))) D.touch(); };
+  const pick = b => { const odd = Object.keys(b).find(k => !KEYS.includes(k)); if (odd) fail(422, `Неизвестное поле ${odd.slice(0, 40)}`); return b; }, one = id => (/^\d{1,15}$/.test(id) && D.one(+id)) || fail(404, 'Объявление не найдено'), log = (who, n, what) => D.log(who.email, `Объявление «${n.title || n.text.slice(0, 60)}»: ${what}`);
+  return {
+    good, state, list: () => ({ notices: order(D.all()).map(view) }),
+    create(b, who) {
+      if (D.all().length >= 200) fail(409, 'Объявлений уже 200. Удалите старые'); const at = now(), n = { ...good({ ...NEW, ...pick(b) }), rev: 1, created_by: { email: who.email, name: who.name }, created_at: at, updated_at: at, views: 0, clicks: 0 };
+      n.id = D.add(n); touch(n); log(who, n, n.enabled ? 'создано и включено' : 'создано'); return { notice: view(D.one(n.id)) };
+    },
+    edit(id, { rev, ...b }, who) {
+      const old = one(id); if (!Number.isSafeInteger(rev)) fail(422, 'Нужна ревизия объявления rev'); if (rev !== old.rev) fail(409, 'Объявление уже изменил другой сотрудник', { notice: view(old) });
+      const n = good({ ...old, ...pick(b) }), ch = KEYS.filter(k => !eq(n[k], old[k])); if (!ch.length) return { notice: view(old) };
+      Object.assign(n, { rev: old.rev + 1, updated_at: now() }); D.put(n); touch(old, n); log(who, n, [...(ch.includes('enabled') ? [n.enabled ? 'включено' : 'выключено'] : []), ...(ch.some(k => k !== 'enabled') ? ['изменено'] : [])].join(' и ')); return { notice: view(D.one(n.id)) };
+    },
+    remove(id, who) { const n = one(id); D.del(n.id); touch(n); log(who, n, 'удалено'); return { ok: true }; },
+    // Посетитель: гость, клиент с компанией или сотрудник. Уровень цен считаем только у проверенной компании
+    shown: ({ user, company }) => ({ notices: order(D.all().filter(n => state(n) === 'live' && (n.audience === 'all' || (n.audience === 'guests' ? !user : !!company && (n.audience === 'clients' || company.status === 'approved' && company.tier === n.audience))))).map(open) }),
+    // Только счётчики. Ответ один и тот же, есть такое объявление или нет
+    hit(id, kind, count) { if (!['view', 'click'].includes(kind)) fail(422, 'kind: view или click'); const n = /^\d{1,15}$/.test(id) && D.one(+id); if (count && n && state(n) === 'live') D.hit(n.id, kind + 's'); return { ok: true }; },
+    files: () => order(D.all().filter(n => still(n) && state(n) !== 'ended')).map(n => ({ ...open(n), audience: n.audience, enabled: true })),
+  };
+};
+
 /* ---------- карточки ----------
    D: rows(вид), card(id), cards(вид?), addCard(c), putCard(c, прежняя), hasSku(sku), product(c), photo(id), touch(),
    addHistory(r), record(id), history({ card, before, after, limit }), addProposal(p), putProposal(p), proposal(id), proposals({ state, by }), judges() почты, active(почта).

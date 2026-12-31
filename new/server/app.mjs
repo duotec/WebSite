@@ -7,11 +7,12 @@ import { deflateSync } from 'node:zlib';
 import * as check from './checks.mjs';
 import { hide } from './config.mjs';
 import { registerCards } from './cards.mjs';
-import { access } from './content.mjs';
+import { access, upload } from './content.mjs';
 import { commerceml } from './commerceml.mjs';
 import { invoice as pdf } from './invoice.mjs';
 import { STATUS, orderExport, orderView } from './orders.mjs';
 import { ROUND, TIERS, TIER_NAMES, badPercent, effective, percentOf, priceFor } from './prices.mjs';
+import { registerNotices } from './notices.mjs';
 import { settings } from './settings.mjs';
 import { staff } from './staff.mjs';
 
@@ -396,7 +397,7 @@ export function createApp({ db, cfg, box }) {
     return { ok: true, edo: 'queued' };
   });
   on('shop', 'GET', '/admin/journal', ({ q }) => {
-    const kind = q.get('kind') || '', n = +(q.get('limit') || 100); if (kind && !['mail', 'telegram', 'webconf', 'onec', 'edo'].includes(kind)) fail(422, 'Неизвестный вид записи');
+    const kind = q.get('kind') || '', n = +(q.get('limit') || 100); if (kind && !['mail', 'telegram', 'webconf', 'onec', 'edo', 'notice'].includes(kind)) fail(422, 'Неизвестный вид записи');
     if (!Number.isInteger(n) || n < 1) fail(422, 'limit: целое число от 1 до 500');
     return { rows: box.journal(kind, Math.min(n, 500)) };
   });
@@ -439,7 +440,8 @@ export function createApp({ db, cfg, box }) {
     db.tx(() => { run('DELETE FROM price_rules'); for (const r of b.rules) run('INSERT INTO price_rules (category, tier, percent, round_to) VALUES (?,?,?,?)', r.category, r.tier, r.percent, r.round_to); });
     return { ok: true };
   });
-  const cards = registerCards(on, { db, cfg, fail, run, get, all, now, mail, adminUrl, team });
+  const notices = registerNotices(on, { db, fail, run, get, all, now, box, team, over, tiers: TIERS, touch: () => cards.touch('notices') });
+  const cards = registerCards(on, { db, cfg, fail, run, get, all, now, mail, adminUrl, team, limit, notices: notices.files });
 
   /* ---------- 1С / ЭДО, ключ в заголовке X-Api-Key ---------- */
   const orderByNo = p => get('SELECT * FROM orders WHERE number = ?', p.number) || fail(404, 'Заказ не найден');
@@ -476,9 +478,9 @@ export function createApp({ db, cfg, box }) {
   for (const m of ['GET', 'POST']) on('exchange', m, '/1c/exchange', exchange);
 
   /* ---------- HTTP ---------- */
-  const body = (req, max) => new Promise((ok, no) => {
+  const body = (req, max, msg = 'Файл или запрос слишком большой') => new Promise((ok, no) => {
     const parts = []; let n = 0;
-    req.on('data', d => { n += d.length; if (n > max) { no(new Fail(413, 'Файл или запрос слишком большой')); req.pause(); } else parts.push(d); });
+    req.on('data', d => { n += d.length; if (n > max) { no(new Fail(413, msg)); req.pause(); } else parts.push(d); });
     req.on('end', () => ok(Buffer.concat(parts))); req.on('error', () => no(new Fail(400, 'Запрос прерван')));
   });
   let warned = false;
@@ -499,9 +501,9 @@ export function createApp({ db, cfg, box }) {
       if (!user.last_at || user.last_at < later(-36e5)) run('UPDATE users SET last_at = ? WHERE id = ?', now(), user.id);
     };
     allow();
-    const file = /\/(invoice|cards\/import)$/.test(url.pathname) && !(r.role === 'shop' && req.method === 'POST' && url.pathname.endsWith('/invoice')), raw = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await body(req, file ? 10 << 20 : ['any', 'user', 'client'].includes(r.role) ? 100 << 10 : 2 << 20) : null;
+    const file = /\/(invoice|cards\/import)$/.test(url.pathname) && !(r.role === 'shop' && req.method === 'POST' && url.pathname.endsWith('/invoice')), photo = url.pathname === '/api/admin/photos', raw = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await body(req, photo ? upload.MAX : file ? 10 << 20 : ['any', 'user', 'client'].includes(r.role) ? 100 << 10 : 2 << 20, photo ? upload.BIG : undefined) : null;
     if (raw) allow(); // пока шло тело запроса, доступ могли закрыть, а роль сменить
-    let b = {}; if (raw && !file && raw.length) { try { b = JSON.parse(raw); } catch { fail(400, 'Неверный JSON'); } if (!b || typeof b !== 'object' || Array.isArray(b)) fail(400, 'Неверный JSON'); }
+    let b = {}; if (raw && !file && !photo && raw.length) { try { b = JSON.parse(raw); } catch { fail(400, 'Неверный JSON'); } if (!b || typeof b !== 'object' || Array.isArray(b)) fail(400, 'Неверный JSON'); }
     let p; try { p = Object.fromEntries(Object.entries(m.groups || {}).map(([k, v]) => [k, decodeURIComponent(v)])); } catch { fail(400, 'Неверный адрес'); }
     return r.fn({ req, p, b, raw, q: url.searchParams, ip: net(ip), user, company, who });
   };
@@ -526,6 +528,7 @@ export function createApp({ db, cfg, box }) {
     // Заменённые счета и файлы от прерванных загрузок
     const dir = join(cfg.dataDir, 'invoices'), used = new Set(all('SELECT invoice_file f FROM orders WHERE invoice_file IS NOT NULL').map(x => x.f));
     for (const f of readdirSync(dir)) if (!used.has(f) && statSync(join(dir, f)).mtimeMs < t - DAY) unlinkSync(join(dir, f));
+    cards.clean();
   };
   return { server, clean, firstPublish: cards.first, stopPublish: cards.stop };
 }

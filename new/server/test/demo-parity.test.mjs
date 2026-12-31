@@ -15,6 +15,7 @@ import { createApp } from '../app.mjs';
 import { editBook, readBook, zip } from '../xlsx.mjs';
 import { access } from '../content.mjs';
 import { pasted } from './sync.mjs';
+import { IMG } from './pictures.mjs';
 
 const bin = p => readFileSync(new URL(p, import.meta.url)), file = p => bin(p).toString(), products = JSON.parse(file('../products.json'));
 const JPG = '/9j/4AAQSkZJRgABAQ==';
@@ -37,7 +38,7 @@ const rowsOf = r => r.map(x => Object.keys(x).filter(k => k !== 'text').sort().j
 const plain = async r => ({ status: r.status, data: r.data instanceof Blob ? r.data : JSON.parse(JSON.stringify(r.data)) });
 
 // Общий вид: время и ключ входа у каждого свои; подсказка «Демо: …» есть только в демо
-const norm = x => typeof x === 'string' ? (/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(x) ? '<время>' : x.replace(/\.? Демо: .*$/, '').replace(/\.$/, '')) : Array.isArray(x) ? x.map(norm) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'token' ? '<ключ>' : k === 'services' || k === 'publish' && 'enabled' in v ? [Object.keys(v).sort(), v.diff] : k === 'edo' && v === 'signed' ? 'sent' : norm(v)])) : x;
+const norm = x => typeof x === 'string' ? (/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(x) ? '<время>' : x.replace(/\.? Демо: .*$/, '').replace(/\.$/, '')) : Array.isArray(x) ? x.map(norm) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'token' ? '<ключ>' : k === 'services' || k === 'publish' && 'enabled' in v ? [Object.keys(v).sort(), v.diff] : k === 'edo' && v === 'signed' ? 'sent' : k === 'src' && /^(blob:|\/photos\/)/.test(v) ? '<фото>' : norm(v)])) : x;
 
 async function realServer(t, state, demo) {
   const dir = mkdtempSync(join(tmpdir(), 'duotec-parity-')), codes = {};
@@ -53,6 +54,7 @@ async function realServer(t, state, demo) {
   const ep = await listen(ext), cfg = config({ DEV: '1', DATA_DIR: dir, SITE_URL: 'http://x', TRUST_PROXY: '1', MANAGER_EMAILS: 'manager@demo.ru', DADATA_TOKEN: 't', DADATA_BASE: `http://127.0.0.1:${ep}`, WEBCONF_KEY: 'k', WEBCONF_URL: `http://127.0.0.1:${ep}/wc` });
   const sent = [], db = openDb(dir, products), box = outbox(db, cfg, { log() {}, error: console.error }), add = box.add; t.after(async () => { await box.stop(); db.close(); rmSync(dir, { recursive: true }); }); writeFileSync(join(dir, 'invoices/demo'), '%PDF-1.4');
   box.add = (kind, p, id, till) => { const w = kind === 'onec' ? { event: p.event, order: p.order_id } : kind === 'webconf' ? { check: !!p.check, id } : p; if (!till) sent.push({ kind, ...w }); const m = kind === 'mail' && /Код для входа: (\d{6})/.exec(p.text); if (m) codes[p.to] = m[1]; add(kind, p, id, till); };
+  const note = box.note; box.note = (kind, to, subject, ...a) => { sent.push({ kind, to, subject }); note(kind, to, subject, ...a); };
   const insert = (t, o) => db.prepare(`INSERT INTO ${t} (${Object.keys(o)}) VALUES (${Object.keys(o).map(() => '?')})`).run(...Object.values(o));
   for (const p of state.products) db.prepare('UPDATE products SET price_base = ?, price_dealer = ? WHERE sku = ?').run(p.price_base, p.price_dealer, p.sku);
   for (const x of state.rules) insert('price_rules', x);
@@ -61,6 +63,7 @@ async function realServer(t, state, demo) {
   for (const [i, x] of state.staff.entries()) if (i) insert('staff', { email: x.email, name: x.name, role: x.role, active: 1, created_at: '0' + i, created_by: 'демо' });
   for (const { items, events, buyer, edo, edo_at, ...o } of state.orders) { insert('orders', { ...o, tracking: JSON.stringify(o.tracking), buyer: JSON.stringify(buyer), updated_at: o.created_at }); for (const i of items) insert('order_items', { order_id: o.id, ...i }); for (const e of events) insert('order_events', { order_id: o.id, ...e }); }
   const { server } = createApp({ db, cfg, box });
+  for (const { created_by, link, enabled, closable, ...n } of state.notices) insert('notices', { ...Object.fromEntries(Object.entries(n).map(([k, v]) => [`"${k}"`, v])), created_by: JSON.stringify(created_by), link: link && JSON.stringify(link), enabled: +enabled, closable: +closable });
   for (const c of state.cards) db.prepare('UPDATE cards SET rev = ?, site_rev = ?, updated_at = ? WHERE id = ?').run(c.rev, c.site_rev, c.updated_at, c.id);
   for (const { by, decided_by, changes, ...r } of state.history) insert('history', { ...r, by_email: by.email, by_name: by.name, changes: JSON.stringify(changes), decided_by: JSON.stringify(decided_by) });
   for (const { by, decided_by, items, mailed, ...p } of state.proposals) insert('proposals', { ...p, by_email: by.email, by_name: by.name, items: JSON.stringify(items), decided_by: JSON.stringify(decided_by), mailed: mailed ? 1 : 0 });
@@ -74,7 +77,7 @@ async function realServer(t, state, demo) {
     edo: () => Object.assign(cfg, { edoUrl: `http://127.0.0.1:${ep}/edo`, edoKey: 'k', edoParticipant: 'DEMO-0000' }),
     async handle(method, path, body, token) {
       const bin = body instanceof Blob, r = await fetch(`http://127.0.0.1:${port}/api${path}`, { method, headers: { 'X-Forwarded-For': `10.0.0.${++n % 250}`, ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body && !bin ? JSON.stringify(body) : body });
-      return { status: r.status, data: /pdf|spreadsheetml/.test(r.headers.get('content-type')) ? await r.blob() : await r.json() };
+      return { status: r.status, data: /pdf|spreadsheetml|image/.test(r.headers.get('content-type')) ? await r.blob() : await r.json() };
     },
   };
 }
@@ -89,16 +92,16 @@ test('демо отвечает как сервер', { timeout: 60000 }, async 
     const [t1, t2] = tok[who] || [], a = await real.handle(method, path, body, t1); await real.idle();
     const b = await plain(await demo.handle(method, path, body, t2)), at = `${who} ${method} ${path} ${body instanceof Blob ? 'файл' : JSON.stringify(body)?.slice(0, 200) ?? ''}`;
     assert.equal(b.status, status, `${at}: демо ${JSON.stringify(b.data)}`); assert.equal(a.status, status, `${at}: сервер ${JSON.stringify(a.data)}`);
-    if (a.data instanceof Blob) { assert.ok(b.data instanceof Blob, at); assert.equal(b.data.type, 'application/pdf'); if (path !== seedInvoice && !made) assert.deepEqual(await b.data.bytes?.() ?? new Uint8Array(await b.data.arrayBuffer()), new Uint8Array(await a.data.arrayBuffer()), at); }
+    if (a.data instanceof Blob) { assert.ok(b.data instanceof Blob, at); assert.equal(b.data.type, a.data.type); if (path !== seedInvoice && !made) assert.deepEqual(await b.data.bytes?.() ?? new Uint8Array(await b.data.arrayBuffer()), new Uint8Array(await a.data.arrayBuffer()), at); }
     else if (path.startsWith('/admin/journal') && status === 200) assert.deepEqual([...new Set(rowsOf(b.data.rows))], [...new Set(rowsOf(a.data.rows))], at);
     else if (a.data.groups) assert.deepEqual(norm(groups(b.data.groups)), norm(groups(a.data.groups)), at);
     else assert.deepEqual(norm(b.data), norm(a.data), at);
-    journal(at);     seen.add(method + ' ' + path.split('?')[0].replace(/\/(\d+|[A-Z]+-[\w-]+|(?<=cards\/)(?!import)[\w-]+|(?<=(?:staff|integrations)\/)[^/]+)(?=\/|$)/g, '/:x')); return b.data;
+    journal(at);     seen.add(method + ' ' + path.split('?')[0].replace(/\/(\d+|[A-Z]+-[\w-]+|(?<=cards\/)(?!import)[\w-]+|(?<=(?:staff|integrations)\/)[^/]+|[0-9a-f]{32})(?=\/|$)/g, '/:x')); return b.data;
   };
   // Журнал демо: те же письма, сообщения и тела запросов, что ставит в очередь сервер. Письма с кодами входа не показываем
   const journal = at => {
     const a = real.sent().map(x => x.kind === 'onec' ? { kind: x.kind, event: x.event, order: norm(real.order(x.order)) } : x.kind === 'edo' ? { kind: x.kind } : x.kind === 'webconf' ? (c => ({ kind: x.kind, body: x.check ? { id: c.webconf_id } : { name: c.name, inn: c.inn, city: c.city, contact: c.person, phone: c.phone, email: c.email } }))(real.company(x.id)) : x);
-    const b = demo.log().filter(x => x.id > logged).map(({ kind, to, subject, text }) => { if (kind === 'onec') { const { event, order } = JSON.parse(text); return { kind, event, order: norm(order) }; } return kind === 'edo' ? { kind } : kind === 'webconf' ? { kind, body: JSON.parse(text) } : kind === 'mail' ? { kind, to, subject, text } : { kind, text }; });
+    const b = demo.log().filter(x => x.id > logged).map(({ kind, to, subject, text }) => { if (kind === 'onec') { const { event, order } = JSON.parse(text); return { kind, event, order: norm(order) }; } return kind === 'edo' ? { kind } : kind === 'webconf' ? { kind, body: JSON.parse(text) } : kind === 'notice' ? { kind, to, subject } : kind === 'mail' ? { kind, to, subject, text } : { kind, text }; });
     const by = l => Array.from(l, x => JSON.stringify(x)).sort(); assert.deepEqual(by(b), by(JSON.parse(JSON.stringify(a))), `журнал: ${at}`); compared += a.length; logged = Math.max(logged, ...demo.log().map(x => x.id));
   };
   const code = async (who, email) => {
@@ -286,7 +289,18 @@ test('демо отвечает как сервер', { timeout: 60000 }, async 
   await both('client', 'POST', '/logout'); await both('client', 'GET', '/me', undefined, 401); await both('client', 'POST', '/logout', undefined, 401);
 
   // каждый адрес сервера, кроме /integration, проверен
-  const all = [...file('../app.mjs').matchAll(/ on\('(?!api|exchange)[\w.|]+', '(\w+)', '([^']+)'/g), ...file('../cards.mjs').matchAll(/ m\((?:'[\w.|]+'|PROPOSE), '(\w+)', '([^']+)'/g)].map(m => `${m[1]} ${m[2].replace(/:\w+/g, ':x')}`); assert.ok(all.length > 20); assert.deepEqual(all.filter(x => !seen.has(x)), []);
+  // фото: ответы, отказы, карточка и предложение с фото
+  await login('client', 'client@demo.ru'); await login('partner', 'partner@demo.ru');
+  const pic = (b, type = 'image/webp') => new Blob([b], { type }), UP = '/admin/photos'; { const p = await both('editor', 'POST', UP, pic(IMG.webp)); await both('author', 'POST', UP, pic(IMG.webp)); await both('author', 'POST', UP, pic(IMG.jpg, 'image/jpeg'));
+    for (const [b, type, code] of [[IMG.png, 'image/webp', 422], [IMG.png, 'image/png', 415], [IMG.jpg, 'image/webp', 415], [IMG.wide, 'image/webp', 422], [new Uint8Array(1.5 * 2 ** 20 + 1), 'image/webp', 413]]) await both('editor', 'POST', UP, pic(b, type), code);
+    await both('client', 'POST', UP, pic(IMG.webp), 403); await both('none', 'GET', '/photos/' + p.id); await both('none', 'GET', '/photos/' + 'f'.repeat(32), undefined, 404); await both('editor', 'PATCH', '/admin/cards/dtm-sa', { photos: [{ id: p.id, alt: ' Спереди ' }] }); await both('author', 'PATCH', '/admin/cards/dtm-sa', { photos: [] }); await both('editor', 'GET', '/admin/cards'); await both('author', 'GET', '/admin/history'); await both('author', 'GET', '/admin/proposals'); }
+  // объявления
+  const N = '/admin/notices', faces = async () => { for (const who of ['none', 'client', 'partner', 'fresh', 'editor']) await both(who, 'GET', '/notices'); }; await faces(); { const l = await both('editor', 'GET', N); assert.deepEqual(l.notices.map(n => [n.place, n.state]).sort(), [['catalog', 'planned'], ['top', 'live']]); } await both('author', 'GET', N, undefined, 403); await both('client', 'POST', N, {}, 403);
+  const a1 = (await both('editor', 'POST', N, { title: ' Для  интеграторов ', audience: 'integrator', place: 'account', enabled: true })).notice, a2 = (await both('sales', 'POST', N, { title: 'Скидка [сколько] %', link: { label: 'Запись', url: 'https://[адрес]' }, to: '2099-01-31T10:00' })).notice; assert.equal(a2.to, '2099-01-31T07:00:00.000Z'); await faces();
+  for (const b of [{}, { title: 'x', enabled: 'да' }, { title: 'я'.repeat(81) }, { title: 'x', link: { label: 'a', url: 'javascript:alert(1)' } }, { title: 'x', link: { label: '', url: '/a' } }, { title: 'x', from: '2026-02-01', sort: 1.5 }, { title: 'x', views: 5 }, { title: 'x', place: 'account', audience: 'guests' }, { title: '[x]', enabled: true }]) await both('editor', 'POST', N, b, 422);
+  await both('editor', 'PATCH', `${N}/${a2.id}`, { rev: 1, enabled: true }, 422); await both('editor', 'PATCH', `${N}/${a2.id}`, { rev: 1, title: 'Скидка', link: null, enabled: true, audience: 'guests' }); await both('sales', 'PATCH', `${N}/${a2.id}`, { rev: 1, title: 'Поздно' }, 409); await both('sales', 'PATCH', `${N}/${a2.id}`, { title: 'x' }, 422); await both('sales', 'PATCH', `${N}/${a2.id}`, { rev: 2 }); await faces();
+  for (const [who, id, kind, code] of [['none', a1.id, 'view'], ['client', a1.id, 'click'], ['editor', a1.id, 'view'], ['none', 999, 'view'], ['none', a1.id, 'x', 422], ['none', 2, 'view']]) await both(who, 'POST', `/notices/${id}/hit`, { kind }, code); await both('editor', 'GET', N); await both('editor', 'DELETE', `${N}/${a1.id}`); await both('editor', 'DELETE', `${N}/${a1.id}`, undefined, 404); await both('sales', 'GET', '/admin/journal?kind=notice'); await faces();
+  const all = [...file('../app.mjs').matchAll(/ on\('(?!api|exchange)[\w.|]+', '(\w+)', '([^']+)'/g), ...file('../notices.mjs').matchAll(/ on\('[\w.|]+', '(\w+)', '([^']+)'/g), ...file('../cards.mjs').matchAll(/ (?:m|on)\((?:'[\w.|]+'|PROPOSE), '(\w+)', '([^']+)'/g)].map(m => `${m[1]} ${m[2].replace(/:\w+/g, ':x')}`); assert.ok(all.length > 20); assert.deepEqual(all.filter(x => !seen.has(x)), []);
 });
 
 test('хранилище: порча, другая версия, нехватка места, сброс', { timeout: 60000 }, async () => {

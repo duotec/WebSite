@@ -1,13 +1,15 @@
 // Карточки товаров: хранение и маршруты. Правила: content.mjs, Excel: excel.mjs, публикация сайта: publish.mjs
-import { existsSync, readFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, statSync, unlinkSync } from 'node:fs';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { content } from './content.mjs';
+import { content, upload } from './content.mjs';
 import { exportBook, importCards } from './xlsx.mjs';
 import { publisher } from './publish.mjs';
 
 const XLSX = 'DuoTEC_Data_Standard_2026.xlsx', J = JSON.stringify;
 
-export function registerCards(on, { db, cfg, fail, run, get, all, now, mail, adminUrl, team }) {
+export function registerCards(on, { db, cfg, fail, run, get, all, now, mail, adminUrl, team, limit, notices }) {
   db.exec(readFileSync(new URL('./cards.sql', import.meta.url), 'utf8'));
   const src = f => join(cfg.siteSrc, 'data', f), json = f => JSON.parse(readFileSync(src(f), 'utf8'));
   const ready = ['dtm.json', 'dta.json', 'legacy.json', 'specials.json', XLSX].every(f => existsSync(src(f)));
@@ -36,7 +38,7 @@ export function registerCards(on, { db, cfg, fail, run, get, all, now, mail, adm
       if (c.status !== old.status) run('UPDATE products SET active = ? WHERE sku = ?', c.status === 'active' ? 1 : 0, c.sku);
     },
     product: c => get("SELECT active, price_base, (SELECT count(*) FROM order_items i JOIN orders o ON o.id = i.order_id WHERE i.sku = p.sku AND o.status NOT IN ('shipped','cancelled')) orders_open FROM products p WHERE sku = ?", c.sku),
-    photo: id => { const p = get('SELECT * FROM photos WHERE id = ?', id); return p && { ...p, builtin: !!p.builtin }; },
+    photo: id => { const p = get('SELECT * FROM photos WHERE id = ?', id); return p && { ...p, src: p.builtin ? p.src : `/photos/${p.id}`, builtin: !!p.builtin }; },
     touch: () => site.touch(),
     addHistory: r => run('INSERT INTO history (at, by_email, by_name, card, name, kind, note, changes, rev, decided_by) VALUES (?,?,?,?,?,?,?,?,?,?)', r.at, r.by.email, r.by.name, r.card, r.name, r.kind, r.note, J(r.changes), r.rev, J(r.decided_by)),
     record: id => past(get('SELECT * FROM history WHERE id = ?', id)),
@@ -62,7 +64,7 @@ export function registerCards(on, { db, cfg, fail, run, get, all, now, mail, adm
     for (const m of json('dta.json').modules) add('dta', m, m.status || 'active', m.values);
     for (const { id, product, status, sku, short, about, photos, ...s } of json('specials.json')) add('special', { id, product, sku, short, about, photos }, status || 'active', { cert: null, docs: '', ...s });
   });
-  const site = publisher({ db, cfg, get, run, now, ready, list, photo: D.photo }), rules = content({ D, fail, now, mail, panel: adminUrl });
+  const site = publisher({ db, cfg, get, run, now, ready, list, photo: D.photo, notices }), rules = content({ D, fail, now, mail, panel: adminUrl });
 
   /* ---------- маршруты ---------- */
   const m = (role, method, path, fn) => on(role, method, path, async x => { need(); return fn(x); }), PROPOSE = 'cards.edit|cards.propose', tx = fn => x => db.tx(() => fn(x));
@@ -83,7 +85,28 @@ export function registerCards(on, { db, cfg, fail, run, get, all, now, mail, adm
   m('cards.edit', 'POST', '/admin/proposals/:id/accept', tx(({ p, b, who }) => rules.accept(p.id, b, who)));
   m('cards.edit', 'POST', '/admin/proposals/:id/reject', tx(({ p, b, who }) => rules.reject(p.id, b, who)));
   m(PROPOSE, 'POST', '/admin/proposals/:id/withdraw', tx(({ p, who }) => rules.withdraw(p.id, who)));
+  /* ---------- фото: файлы в DATA_DIR/photos, имя это начало SHA-256 очищенной картинки ---------- */
+  const dir = join(cfg.dataDir, 'photos'), nameOf = p => join(dir, `${p.id}.${p.ext}`), WEEK = 7 * 864e5;
+  m(PROPOSE, 'POST', '/admin/photos', async ({ req, raw, user, who }) => {
+    limit('photo ' + user.id, 100, 3600e3); const x = upload(raw, String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase(), fail), id = createHash('sha256').update(x.data).digest('hex').slice(0, 32), to = nameOf({ id, ext: x.ext });
+    const tmp = `${to}.${randomBytes(6).toString('hex')}`; await writeFile(tmp, x.data, { flag: 'wx', flush: true }); await rename(tmp, to);
+    // Та же картинка второй раз: срок хранения начинается заново
+    run("INSERT INTO photos (id, src, ext, w, h, created_at, created_by) VALUES (?,'',?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET created_at = excluded.created_at WHERE builtin = 0", id, x.ext, x.w, x.h, now(), who.email);
+    const p = D.photo(id); return { id, src: p.src, w: p.w, h: p.h };
+  });
+  on('any', 'GET', '/photos/:id', async ({ p }) => {
+    const x = /^[0-9a-f]{32}$/.test(p.id) && get('SELECT * FROM photos WHERE id = ? AND builtin = 0', p.id), file = x && await readFile(nameOf(x)).catch(() => null); if (!file) fail(404, 'Фото не найдено');
+    return { file, type: x.ext === 'webp' ? 'image/webp' : 'image/jpeg', headers: { 'Cache-Control': 'public, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; sandbox" } };
+  });
+  // Неделю фото ждёт, пока его сохранят в карточке. Дальше держат карточки, история и открытые предложения
+  const clean = () => {
+    const old = new Date(Date.now() - WEEK).toISOString(), used = rules.usedPhotos();
+    db.tx(() => { for (const { id } of all('SELECT id FROM photos WHERE builtin = 0 AND created_at < ?', old)) if (!used.has(id)) run('DELETE FROM photos WHERE id = ?', id); });
+    const known = new Set(all('SELECT id, ext FROM photos WHERE builtin = 0').map(nameOf)); for (const f of readdirSync(dir)) { const x = join(dir, f); if (!known.has(x) && statSync(x).mtimeMs < Date.now() - 864e5) unlinkSync(x); }
+  };
   m('publish', 'POST', '/admin/publish', () => { if (!site.enabled) fail(409, 'Публикация не настроена. Администратору: задайте SITE_OUT'); if (!site.start()) fail(409, 'Сайт уже публикуется'); return { ok: true, publish: site.state() }; });
   const publish = () => ({ ...site.state(), diff: ready ? rules.unpublished(c => c.site_rev) : [] });
-  return { publish, touch: site.touch, first: site.first, stop: site.stop, count: who => ready ? rules.count(who) : 0 };
+  // Объявления попадают в файлы сайта, только если сайт работает без сервера
+  const still = !ready || !json('config.json').shopApi, touch = what => { if (what !== 'notices' || still) site.touch(); };
+  return { publish, touch, clean, first: site.first, stop: site.stop, count: who => ready ? rules.count(who) : 0 };
 }
