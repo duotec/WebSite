@@ -10,7 +10,7 @@ const KEEP = 5, PRIVATE = ['src', 'data', 'tools', 'server'], skip = n => n === 
 const TIMEOUT = 180e3, HASHED = /^[0-9a-f]{32}\.(webp|jpg)$/;
 class Told extends Error {} // текст для менеджера
 
-export function publisher({ db, cfg, get, run, now, ready, list, photo, notices }) {
+export function publisher({ db, cfg, get, run, now, ready, list, photo, notices, news }) {
   const root = cfg.siteOut, enabled = !!root && ready && existsSync(join(cfg.siteSrc, 'tools/build.mjs')), work = n => join(root, '.work-' + n), cur = join(root, 'current');
   const own = new Map(JSON.parse(readFileSync(new URL('./products.json', import.meta.url), 'utf8')).map(p => [p.slug, p.sku]));
   const live = () => { try { return basename(readlinkSync(cur)); } catch { return null; } };
@@ -42,6 +42,7 @@ export function publisher({ db, cfg, get, run, now, ready, list, photo, notices 
       'legacy.json': dtm.filter(c => !on(c)).map(c => ({ id: c.id, name: c.name, series: c.series, replacement: c.replacement, price: c.price, values: c.data, ...sku(c), ...more(c), status: c.status })),
       'dta.json': { rows: read('dta.json'), modules: list('dta').map(c => ({ id: c.id, name: c.name, values: c.data, ...sku(c), ...more(c), ...old(c) })) },
       'notices.json': notices(),
+      ...(news ? { 'journal.json': news() } : {}),
       'specials.json': list('special').map(c => ({ id: c.id, product: c.name, ...special(c.data), ...sku(c), ...more(c), ...old(c) })),
     };
   };

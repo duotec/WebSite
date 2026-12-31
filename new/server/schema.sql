@@ -149,3 +149,13 @@ CREATE TABLE IF NOT EXISTS notices (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
   views INTEGER NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0
 );
+-- Журнал обновлений на странице «О компании»
+CREATE TABLE IF NOT EXISTS news (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tag TEXT NOT NULL, date TEXT NOT NULL, -- 31.01.2026, 2026 или пусто
+  title TEXT NOT NULL, text TEXT NOT NULL,
+  link TEXT,                             -- JSON { label, url } или NULL
+  enabled INTEGER NOT NULL, rev INTEGER NOT NULL,
+  created_by TEXT NOT NULL,              -- JSON { email, name }
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);

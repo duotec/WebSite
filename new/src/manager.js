@@ -100,7 +100,7 @@ const logout = async () => { try { await S.api('POST', '/logout'); } catch {} S.
 // Раздел: название и право, без которого его не видно. Права проверяет сервер, здесь только вид
 const GROUPS = {
   'Продажи': { home: ['Обзор', 'shop'], companies: ['Компании', 'shop'], orders: ['Заказы', 'shop'], products: ['Цены', 'prices'], log: ['Журнал', 'shop'] },
-  'Сайт': { cards: ['Карточки', 'cards.read'], table: ['Характеристики', 'cards.read'], review: ['Согласование', 'cards.read'], notices: ['Объявления', 'notices'] },
+  'Сайт': { cards: ['Карточки', 'cards.read'], table: ['Характеристики', 'cards.read'], review: ['Согласование', 'cards.read'], notices: ['Объявления', 'notices'], news: ['Журнал обновлений', 'notices'] },
   'Настройки': { staff: ['Доступ', 'staff'], integrations: ['Интеграции', 'integrations'] },
 };
 const SEC = {}, cards = new Map();

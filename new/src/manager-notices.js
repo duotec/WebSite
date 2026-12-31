@@ -71,7 +71,7 @@ F.notice = f => {
   });
 };
 M.root.addEventListener('click', e => { const b = e.target.closest('[data-form=notice] [type=submit]'); if (b) b.form._on = b.dataset.on; }, true);
-M.root.addEventListener('input', e => { const el = e.target.closest('.mn-e article'); if (el) { live(el); say(el, ''); } });
+M.root.addEventListener('input', e => { const el = e.target.closest('[data-sec=notices] .mn-e article'); if (el) { live(el); say(el, ''); } });
 W.nwide = b => { wide = !!b.dataset.w; const el = b.closest('article'); $$('[data-act=nwide]', el).forEach(x => x.setAttribute('aria-pressed', !!x.dataset.w === wide)); live(el); };
 const start = o => { const el = eds.get('new'); el?.remove(); eds.delete('new'); base = { ...NEW, ...o, enabled: false, from: null, to: null, id: undefined, state: undefined }; if (cur() === 'new') paint(); else location.hash = '#notices/new'; const a = () => { const n = eds.get('new'); if (n) n._dirty = !!o; }; setTimeout(a); };
 W.nnew = b => start(T[b.dataset.k]?.[1]); W.ncopy = b => { const n = byId(b.dataset.id); start({ ...n, title: n.title }); };
