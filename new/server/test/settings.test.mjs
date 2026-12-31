@@ -6,7 +6,8 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { outbox } from '../outbox.mjs';
 import { createApp } from '../app.mjs';
-import { goodUrl, post } from '../http.mjs';
+import { goodUrl } from '../groups.mjs';
+import { post } from '../http.mjs';
 import { KEYS, mocks } from '../mocks.mjs';
 import { start, listen, until, INN, INN2, KEY, MANAGER, SELLER } from './helpers.mjs';
 

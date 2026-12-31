@@ -17,7 +17,7 @@ if (process.argv[2] === 'restore') {
   // Нынешнюю базу не удаляем, а откладываем
   const old = join(data, 'before-restore-' + stamp()); mkdirSync(old);
   for (const x of ['', '-wal', '-shm']) if (existsSync(file + x)) renameSync(file + x, join(old, 'shop.db' + x));
-  cpSync(join(root, name, 'shop.db'), file); for (const d of ['invoices', 'photos']) cpSync(join(root, name, d), join(data, d), { recursive: true });
+  cpSync(join(root, name, 'shop.db'), file); for (const d of ['invoices', 'photos']) if (existsSync(join(root, name, d))) cpSync(join(root, name, d), join(data, d), { recursive: true });
   console.log(`Восстановлено из ${name}. Прежняя база: ${old}`);
 } else {
   const keep = +process.argv[2] || 14, name = stamp(), tmp = join(root, '.tmp');
@@ -26,7 +26,7 @@ if (process.argv[2] === 'restore') {
   const db = new DatabaseSync(file); db.exec('PRAGMA busy_timeout = 5000'); db.prepare('VACUUM INTO ?').run(join(tmp, 'shop.db')); db.close();
   if (!whole(join(tmp, 'shop.db'))) die('Копия базы повреждена');
   // Счета и фото после базы: лишние файлы сервер удаляет не раньше чем через сутки, поэтому копия цельная
-  for (const d of ['invoices', 'photos']) cpSync(join(data, d), join(tmp, d), { recursive: true });
+  for (const d of ['invoices', 'photos']) if (existsSync(join(data, d))) cpSync(join(data, d), join(tmp, d), { recursive: true });
   renameSync(tmp, join(root, name));
   list().slice(0, -keep).forEach(x => rmSync(join(root, x), { recursive: true }));
   console.log('Копия готова:', join(root, name));
