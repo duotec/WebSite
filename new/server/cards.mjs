@@ -79,10 +79,10 @@ export function registerCards(on, { db, cfg, fail, str, run, get, all, now }) {
   const link = s => { try { const u = new URL(s); return ['http:', 'https:'].includes(u.protocol) && !/[\s"'<>\\]/.test(s) && !u.username; } catch { return false; } };
   const checkSpecial = s => {
     if (!s || typeof s !== 'object' || Array.isArray(s)) fail(422, 'Заполните карточку спецпроекта');
-    const t = (k, max) => clean(str(s[k], max)), e = {}, o = { icon: /^[a-z0-9]{0,20}$/.test(s.icon ?? '') ? s.icon ?? '' : '', title: t('title', 60), name: t('name', 150), badge: t('badge', 80), text: t('text', 800), tags: [], cert: null, docs: t('docs', 500) };
+    const e = {}, t = (k, max) => { const x = typeof s[k] === 'string' ? clean(s[k]) : ''; if (x.length > max) e[k] = `Не длиннее ${max} знаков`; return x; }, o = { icon: /^[a-z0-9]{0,20}$/.test(s.icon ?? '') ? s.icon ?? '' : '', title: t('title', 80), name: t('name', 200), badge: t('badge', 120), text: t('text', 2000), tags: [], cert: null, docs: t('docs', 500) };
     if (!o.title) e.title = 'Заполните это поле'; if (!o.name) e.name = 'Заполните это поле'; if (!o.text) e.text = 'Заполните это поле';
     if (s.tags != null) { if (!Array.isArray(s.tags) || s.tags.length > 12 || s.tags.some(x => typeof x !== 'string' || x.length > 60)) e.tags = 'До 12 меток, каждая до 60 знаков'; else o.tags = s.tags.map(clean).filter(Boolean); }
-    if (s.cert != null) { const c = Array.isArray(s.cert) ? s.cert.map(x => clean(str(x, 300))) : []; if (c.length !== 2 || !c[0] !== !c[1]) e.cert = 'Заполните название документа и его номер или оставьте оба поля пустыми'; else if (c[0]) o.cert = c; }
+    if (s.cert != null) { const c = Array.isArray(s.cert) ? s.cert.map(x => typeof x === 'string' ? clean(x) : '') : []; if (c.some(x => x.length > 300)) e.cert = 'Не длиннее 300 знаков'; else if (c.length !== 2 || !c[0] !== !c[1]) e.cert = 'Заполните название документа и его номер или оставьте оба поля пустыми'; else if (c[0]) o.cert = c; }
     if (o.docs && !link(o.docs)) e.docs = 'Ссылка должна начинаться с https://';
     if (Object.keys(e).length) fail(422, 'Проверьте выделенные поля', { fields: e });
     return o;

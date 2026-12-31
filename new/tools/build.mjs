@@ -449,5 +449,5 @@ out('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${cfg.siteUrl}sitemap.xml\n
 console.log(`Страниц: ${urls.length + 1}`);
 // приборы, названные в готовых текстах главной и «Экосистемы»: сняв такой, тексты надо поправить руками
 const said = ['dtm-mf', 'dtm-mc', 'dtm-mb', 'dtm-sc', 'dtm-sb', 'dtm-x-series', 'dta-bcs', 'dta-jsd', 'dta-bts-v5', 'dta-bts-v6', 'dut-hls', 'dut-bls', 'dta-bws'].map(id => byId[id] || modById[id]).filter(m => !on(m)).map(m => m.name);
-if (process.argv.includes('--publish')) console.log('WARNINGS ' + JSON.stringify([...[...missing.keys()].map(s => `Нет перевода, на EN, ES и KZ останется по-русски: ${s}`), ...said.map(n => `${n} больше не выпускается, но упоминается в готовых текстах сайта. Попросите разработчика их поправить`)]));
+if (process.argv.includes('--publish')) console.log('WARNINGS ' + JSON.stringify([...missing.keys(), ...said.map(n => `${n} больше не выпускается, но упоминается в готовых текстах сайта. Попросите разработчика их поправить`)]));
 else if (missing.size) { console.error(`\nНет перевода (${missing.size}):\n` + [...missing].map(([s, o]) => o ? `ЗНАЧЕНИЕ: ${s} => ${o}` : s).join('\n')); process.exitCode = 1; }
