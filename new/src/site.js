@@ -394,19 +394,37 @@ if (bar) {
 /* один день машины */
 const dayEl = $('#day');
 if (dayEl) {
-  const P = JSON.parse(dayEl.dataset.prog), F = JSON.parse(dayEl.dataset.fuel), r = $('#day-r'), rt = $('.rt', dayEl), len = rt.getTotalLength(), V = k => $(`[data-v=${k}]`, dayEl);
-  const at = (a, x) => { let i = 1; while (i < a.length - 1 && a[i][0] < x) i++; const [x0, y0] = a[i - 1], [x1, y1] = a[i]; return y0 + (y1 - y0) * Math.min(1, Math.max(0, (x - x0) / (x1 - x0))); };
+  const T = JSON.parse(dayEl.dataset.trip), r = $('#day-r'), rt = $('.rt', dayEl), len = rt.getTotalLength(), V = k => $(`[data-v=${k}]`, dayEl), dec = document.documentElement.lang === 'en' ? '.' : ',';
+  const at = h => { let i = 1; while (i < T.length - 1 && T[i][0] < h) i++; const p = T[i - 1], q = T[i], k = Math.min(1, Math.max(0, (h - p[0]) / (q[0] - p[0]))); return p.map((x, n) => x + (q[n] - x) * k); };
   const hm = h => { const m = Math.round(h * 60); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
   const set = h => {
-    const f = at(P, h), p = rt.getPointAtLength(len * f), go = at(P, Math.min(h + .05, 19)) > f && f < 1, sp = !go ? 0 : Math.abs(h - 9.5) < .15 ? 96 : Math.round(68 + 14 * Math.sin(h * 3));
-    $('.me', dayEl).setAttribute('cx', p.x); $('.me', dayEl).setAttribute('cy', p.y); $('.rt2', dayEl).style.strokeDasharray = `${f} 2`;
-    V('t').textContent = hm(h); V('s').textContent = sp; V('f').textContent = Math.round(at(F, h)); $('.day-g i', dayEl).style.left = (h - 7) / 12 * 100 + '%'; r.setAttribute('aria-valuetext', `${hm(h)}, ${sp} ${u('км/ч')}, ${Math.round(at(F, h))} ${u('л')}`);
+    const [, f, s, l, c] = at(h), p = rt.getPointAtLength(len * f), sp = Math.round(s), fu = Math.round(l);
+    $('.me', dayEl).setAttribute('transform', `translate(${p.x} ${p.y})`); $('.rt2', dayEl).setAttribute('stroke-dasharray', `${f} 2`);
+    V('t').textContent = hm(h); V('s').textContent = sp; V('f').textContent = fu; V('c').textContent = c.toFixed(1).replace('.', dec).replace('-', '−'); $('.day-g i', dayEl).style.left = (h - 7) / 12 * 100 + '%'; r.setAttribute('aria-valuetext', `${hm(h)}, ${sp} ${u('км/ч')}, ${fu} ${u('л')}`);
     $$('.day-e button', dayEl).forEach(b => b.setAttribute('aria-pressed', Math.abs(b.dataset.h - h) < .03));
   };
   r.addEventListener('input', () => set(+r.value));
   $$('.day-e button', dayEl).forEach(b => b.addEventListener('click', () => { r.value = b.dataset.h; set(+b.dataset.h); }));
   set(+r.value); addEventListener('pageshow', () => set(+r.value));
 }
+/* экраны Monitor и шаги телеметрии */
+$$('[data-vw]').forEach(w => {
+  const B = $$('.vw-l button', w), F = $$('.vw-f', w), nav = $$('[data-step]', w), id = b => `${w.dataset.vw}-${b.dataset.k}`, say = $('.vw-n [role=status]', w);
+  let cur = 0;
+  const load = n => F[n] && $$('img', F[n]).forEach(i => { if (!i.closest(document.documentElement.dataset.theme === 'dark' ? '.on-light' : '.on-dark')) i.loading = 'eager'; });
+  const go = n => {
+    cur = n; B.forEach((b, i) => b.setAttribute('aria-pressed', i === n)); F.forEach((f, i) => f.classList.toggle('on', i === n));
+    const l = B[n].parentNode; if (l.scrollWidth > l.clientWidth) l.scrollLeft = B[n].offsetLeft - l.offsetLeft - 24;
+    nav.forEach(b => { b.disabled = b.dataset.step < 0 ? !n : n === B.length - 1; });
+  };
+  const pick = n => { load(n); go(n); history.replaceState(history.state, '', '#' + id(B[n])); };
+  B.forEach((b, i) => { b.addEventListener('click', () => pick(i)); ['pointerenter', 'focus'].forEach(e => b.addEventListener(e, () => load(i))); });
+  nav.forEach(b => b.addEventListener('click', () => { const d = +b.dataset.step; pick(Math.min(B.length - 1, Math.max(0, cur + d))); load(cur + d); if (say) say.textContent = $('h3', F[cur]).textContent; if (b.disabled) nav.find(x => x !== b).focus(); }));
+  $$('.scr', w).forEach(a => a.addEventListener('click', () => { const s = $('img', a).currentSrc; if (s.endsWith('-m.webp')) a.href = s; }));
+  const at = () => B.findIndex(b => '#' + id(b) === location.hash);
+  go(Math.max(0, at()));
+  addEventListener('hashchange', () => { const n = at(); if (n >= 0) { go(n); F[n].scrollIntoView(); } else if (!location.hash) go(0); });
+});
 /* комплект на технике */
 const k2 = $('#k2');
 if (k2) {
