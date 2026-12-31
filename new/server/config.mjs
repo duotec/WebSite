@@ -2,7 +2,7 @@ const list = s => (s || '').split(',').map(x => x.trim()).filter(Boolean);
 export function config(env = process.env) {
   const c = {
     port: +env.PORT || 8080, dataDir: env.DATA_DIR || './data', siteUrl: (env.SITE_URL || '').replace(/\/?$/, '/'),
-    origins: list(env.ALLOWED_ORIGINS), trustProxy: env.TRUST_PROXY === '1', dev: env.DEV === '1',
+    origins: list(env.ALLOWED_ORIGINS).map(x => x.replace(/\/$/, '')), trustProxy: env.TRUST_PROXY === '1', dev: env.DEV === '1',
     managers: list(env.MANAGER_EMAILS).map(x => x.toLowerCase()), notifyEmail: env.NOTIFY_EMAIL || 'sales@duotec.ru',
     smtpUrl: env.SMTP_URL || '', mailFrom: env.MAIL_FROM || '',
     tgToken: env.TELEGRAM_BOT_TOKEN || '', tgChat: env.TELEGRAM_CHAT_ID || '', tgBase: (env.TELEGRAM_API_BASE || 'https://api.telegram.org').replace(/\/$/, ''),
@@ -15,7 +15,8 @@ export function config(env = process.env) {
     if (!env.SITE_URL) miss.push('SITE_URL'); if (!c.origins.length) miss.push('ALLOWED_ORIGINS'); if (!c.managers.length) miss.push('MANAGER_EMAILS');
     if (!c.smtpUrl) miss.push('SMTP_URL'); if (!c.mailFrom) miss.push('MAIL_FROM');
   }
-  if (c.onecUrl && !c.onecSecret) miss.push('ONEC_WEBHOOK_SECRET');
+  if (c.onecUrl && c.onecSecret.length < 32) miss.push('ONEC_WEBHOOK_SECRET (не короче 32 символов)');
+  if (c.webconfUrl && !c.webconfKey) miss.push('WEBCONF_KEY');
   if (c.tgToken && !c.tgChat) miss.push('TELEGRAM_CHAT_ID');
   if (c.integrationKey && c.integrationKey.length < 32) miss.push('INTEGRATION_KEY (не короче 32 символов)');
   if (miss.length) throw new Error('Не заданы настройки: ' + miss.join(', ') + '. Описание в .env.example');

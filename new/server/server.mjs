@@ -4,10 +4,17 @@ import { openDb } from './db.mjs';
 import { outbox } from './outbox.mjs';
 import { createApp } from './app.mjs';
 
+process.umask(0o077); // база и счета доступны только пользователю сервера
 const cfg = config(), db = openDb(cfg.dataDir, JSON.parse(readFileSync(new URL('./products.json', import.meta.url), 'utf8')));
 const box = outbox(db, cfg), { server, clean } = createApp({ db, cfg, box });
 const tick = () => { box.sweep(); box.run(); };
-clean(); tick(); setInterval(tick, 30e3); setInterval(clean, 3600e3);
+box.wake(); clean(); tick();
+const timers = [setInterval(tick, 30e3), setInterval(clean, 3600e3)];
 server.listen(cfg.port, () => console.log(`Магазин DuoTEC: порт ${cfg.port}`));
-const stop = () => { server.close(() => box.run().finally(() => { db.close(); process.exit(0); })); setTimeout(() => process.exit(0), 8000).unref(); };
+let stopping = false;
+const stop = () => {
+  if (stopping) return; stopping = true;
+  timers.forEach(clearInterval); setTimeout(() => process.exit(0), 8000).unref();
+  server.close(async () => { await box.stop(); db.close(); process.exit(0); });
+};
 process.on('SIGTERM', stop); process.on('SIGINT', stop);

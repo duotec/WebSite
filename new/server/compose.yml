@@ -1,0 +1,19 @@
+name: duotec
+services:
+  shop:
+    build: .
+    image: duotec-shop
+    restart: unless-stopped
+    env_file: .env
+    environment: { PORT: 8080, DATA_DIR: /data }
+    # Только для nginx на этом же сервере. Снаружи порт закрыт, иначе X-Forwarded-For можно подделать
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["data:/data"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 15s
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+volumes:
+  data:

@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   phone TEXT NOT NULL DEFAULT ''
 );
+CREATE INDEX IF NOT EXISTS users_company ON users(company_id);
 CREATE TABLE IF NOT EXISTS codes (
   email TEXT PRIMARY KEY, hash TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, expires_at TEXT NOT NULL
 );
@@ -75,6 +76,7 @@ CREATE TABLE IF NOT EXISTS order_events (
   order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   status TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS order_events_order ON order_events(order_id);
 -- Очередь писем, Telegram, WebConfigurator и 1С: сбой внешнего сервиса ничего не теряет
 CREATE TABLE IF NOT EXISTS outbox (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -84,5 +86,7 @@ CREATE TABLE IF NOT EXISTS outbox (
   attempts INTEGER NOT NULL DEFAULT 0,
   failed INTEGER NOT NULL DEFAULT 0,
   error TEXT,
-  next_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  next_at TEXT NOT NULL,
+  expires_at TEXT                       -- письма с кодом входа после этого времени удаляются
 );
