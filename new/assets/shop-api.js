@@ -20,6 +20,8 @@ const S = window.DTShop = {
     if (!r.ok) throw new ApiError(r.status, await r.json().catch(() => ({})));
     return o.blob ? r.blob() : r.json();
   },
+  /* мелочи этого магазина в браузере (черновики, ключ заказа): keep(имя) читает, keep(имя, строка) пишет, keep(имя, null) удаляет */
+  keep: (k, v) => v === undefined ? ls.get(NS + k) : ls.set(NS + k, v),
   esc: s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
   money: k => (k / 100).toLocaleString('ru-RU', { minimumFractionDigits: k % 100 ? 2 : 0, maximumFractionDigits: 2 }) + '\u00a0₽',
   date: s => new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }),
