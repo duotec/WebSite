@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { createServer } from 'node:net';
+import { config, hide } from '../config.mjs';
 import { start, fake, listen, until, PDF, KEY, SECRET, MANAGER, INN2 } from './helpers.mjs';
 
 // Наступило время повтора
@@ -134,4 +135,13 @@ test('DaData: реквизиты по ИНН, сбой не мешает рег�
   assert.equal(d.calls[0].headers.authorization, 'Token dt'); assert.equal(d.calls[0].url, '/findById/party'); assert.equal(d.calls[0].body.query, '7707083893');
   for (r of [{ status: 403 }, { body: { suggestions: [] } }, { body: null }, { body: { suggestions: [{ value: 'x' }] } }]) assert.deepEqual(await get(), { found: false });
   assert.equal((await S.call('GET', '/inn/7707083894')).status, 422); const st = []; for (let i = 0; i < 21; i++) st.push((await S.call('GET', '/inn/7707083893', undefined, { ip: '5.5.5.5' })).status); assert.equal(st.at(-1), 429);
+});
+
+test('в журнал и панель не попадают ключи, пароли, почта и телефоны', async t => {
+  const c = { tgToken: '1:TG', webconfKey: 'WCKEY', dadataToken: '', integrationKey: '', onecSecret: '' };
+  assert.equal(hide('Headers.append: "Bearer WCKEY\nx" is an invalid header value.', c), 'Headers.append: "Bearer ***\nx" is an invalid header value.');
+  assert.equal(hide('Failed: https://user:pa$s@1c.local/hs', c), 'Failed: https://***@1c.local/hs'); assert.equal(hide('550 <ivan@a.test> no such user, +7 (900) 123-45-67', c), '550 <***@a.test> no such user, +***');
+  const wc = await fake(t, x => ({ status: 422, body: { bad: x.body } })), S = await start(t, { WEBCONF_URL: wc.url, WEBCONF_KEY: 'WCKEY' }); await S.register('ivan@a.test'); await until(() => S.errors.length, 'ошибка WebConfigurator');
+  const all = S.errors.join() + JSON.stringify((await S.state()).problems); assert.match(all, /HTTP 422/); assert.ok(!/ivan@|\+7|WCKEY/.test(all), all);
+  for (const url of ['https://user:pass@1c.test/hs', 'file:///etc/passwd', 'мусор']) assert.throws(() => config({ DEV: '1', ONEC_WEBHOOK_URL: url, ONEC_WEBHOOK_SECRET: 's'.repeat(32) }), e => /ONEC_WEBHOOK_URL/.test(e.message) && !/pass@/.test(e.message));
 });

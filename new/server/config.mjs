@@ -1,6 +1,8 @@
 import { fileURLToPath } from 'node:url';
 
 const list = s => (s || '').split(',').map(x => x.trim()).filter(Boolean);
+// Для журнала и панели: без ключей, паролей из адресов, почты и телефонов
+export const hide = (s, c) => [c.tgToken, c.webconfKey, c.dadataToken, c.integrationKey, c.onecSecret].filter(Boolean).reduce((x, k) => x.replaceAll(k, '***'), String(s).slice(0, 2000)).replace(/(?<![^\s<>"'\/])[^\s<>"'\/@]+@/g, '***@').replace(/\+\d[\d ()-]{8,}\d/g, '+***');
 export function config(env = process.env) {
   const c = {
     port: +env.PORT || 8080, dataDir: env.DATA_DIR || './data', siteUrl: (env.SITE_URL || '').replace(/\/?$/, '/'),
@@ -24,6 +26,7 @@ export function config(env = process.env) {
   if ((c.onecUrl || c.integrationKey) && !env.API_URL && !c.dev) miss.push('API_URL');
   if (c.tgToken && !c.tgChat) miss.push('TELEGRAM_CHAT_ID');
   if (c.integrationKey && c.integrationKey.length < 32) miss.push('INTEGRATION_KEY (не короче 32 символов)');
+  for (const [k, v] of [['WEBCONF_URL', c.webconfUrl], ['WEBCONF_CHECK_URL', c.webconfCheckUrl], ['ONEC_WEBHOOK_URL', c.onecUrl]]) { const u = v && URL.canParse(v) ? new URL(v) : null; if (v && (!u || !/^https?:$/.test(u.protocol) || u.username || u.password)) miss.push(k + ' (адрес вида https://…, без логина и пароля внутри)'); }
   if (miss.length) throw new Error('Не заданы настройки: ' + miss.join(', ') + '. Описание в .env.example');
   return c;
 }

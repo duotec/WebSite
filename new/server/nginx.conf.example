@@ -49,6 +49,9 @@ server {
 #  root /var/www/duotec/current;
 #  index index.html;
 #  error_page 404 /404.html;
+#  # Чужой сайт не сможет показать кабинет или панель менеджера внутри своей страницы
+#  add_header Content-Security-Policy "frame-ancestors 'self'" always;
+#  add_header X-Content-Type-Options nosniff always;
 #  gzip on;
 #  gzip_types text/css text/javascript application/javascript image/svg+xml;
 #}

@@ -29,5 +29,5 @@ createServer(async (q, r) => {
   const p = decodeURIComponent(new URL(q.url, site).pathname);
   if (p === '/dev/mail') { r.setHeader('Content-Type', 'application/json; charset=utf-8'); return r.end(JSON.stringify(mails.slice(-20))); }
   try { let b = await readFile(join(ROOT, normalize(p), p.endsWith('/') ? 'index.html' : '')); if (p.endsWith('/data.ru.js') && !process.env.NO_API) b = String(b).replace('"shop":{"api":""', `"shop":{"api":"http://localhost:${port + 1}"`); r.setHeader('Content-Type', T[extname(p) || '.html'] || 'application/octet-stream'); r.end(b); } catch { r.writeHead(404).end('404'); }
-}).listen(port, () => console.log(`${site}  клиент client@duotec.test, менеджер manager@duotec.test (${site}/manager/), коды: ${site}/dev/mail`));
-server.listen(port + 1);
+}).listen(port, '127.0.0.1', () => console.log(`${site}  клиент client@duotec.test, менеджер manager@duotec.test (${site}/manager/), коды: ${site}/dev/mail`));
+server.listen(port + 1, '127.0.0.1');

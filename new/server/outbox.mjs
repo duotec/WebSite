@@ -2,6 +2,7 @@
 // Доставка «хотя бы один раз»: если сервер упал сразу после отправки, задание уйдёт повторно.
 import { createHmac } from 'node:crypto';
 import nodemailer from 'nodemailer';
+import { hide } from './config.mjs';
 import { orderExport } from './orders.mjs';
 
 // Пауза растёт от 1 минуты до 6 часов: 12 попыток занимают сутки, 36 попыток неделю
@@ -56,7 +57,7 @@ export function outbox(db, cfg, log = console) {
   };
   const failed = (row, e) => {
     const n = row.attempts + 1, dead = n >= MAX[row.kind] ? 1 : 0;
-    let msg = String(e.cause?.code || e.message); if (cfg.tgToken) msg = msg.replaceAll(cfg.tgToken, '***');
+    const msg = hide(e.cause?.code || e.message, cfg);
     db.prepare('UPDATE outbox SET attempts = ?, failed = ?, error = ?, next_at = ? WHERE id = ?').run(n, dead, msg.slice(0, 300), new Date(Date.now() + Math.min(2 ** (n - 1) * 60e3, 6 * 3600e3)).toISOString(), row.id);
     if (dead && row.kind === 'webconf') db.prepare("UPDATE companies SET webconf_state = 'failed' WHERE id = ? AND webconf_id IS NULL").run(row.company_id);
     log.error(`[${row.kind}] попытка ${n}: ${msg.slice(0, 300)}`);

@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
 import { readdirSync, utimesSync } from 'node:fs';
+import { Readable } from 'node:stream';
 import { join } from 'node:path';
-import { start, until, PDF, INN2, KEY, SITE, MANAGER } from './helpers.mjs';
+import { createApp } from '../app.mjs';
+import { start, until, listen, PDF, INN2, KEY, SITE, MANAGER } from './helpers.mjs';
 
 const wrong = c => String((+c + 1) % 1e6).padStart(6, '0');
 
@@ -162,4 +164,24 @@ test('вход по телефону не выдаёт, что номер ест
   assert.deepEqual(known, await seen('+7 900 765-43-21'), 'неподтверждённая регистрация тоже не видна');
   // предел по телефону исчерпан, но по почте ответ прежний: связь номера и почты не видна. Писем при этом не больше 10 в час
   assert.equal((await S.call('POST', '/login', { login: 'a@a.test' })).status, 200); await S.box.run(); assert.ok(S.mails.filter(m => m.to === 'a@a.test').length <= 10);
+});
+
+test('код готовится после ответа, а отказ без кода стоит одной записи, как и неверный код', async t => {
+  const S = await start(t); await S.register('a@a.test'); const writes = async (path, b) => { const n = S.db.prepare('SELECT total_changes() n'), was = n.get().n; await S.call('POST', path, b); return n.get().n - was; };
+  // запись в базу в той же задаче, что и ответ, видна по времени ответа
+  const real = S.db.tx; let busy = false, during = 0; S.db.tx = fn => { if (busy) during++; return real(fn); };
+  const { server } = createApp({ db: S.db, cfg: S.cfg, box: S.box }), sent = []; const res = { setHeader() {}, writeHead() { return this; }, end(x) { busy = false; sent.push(x); } };
+  const req = Object.assign(Readable.from([Buffer.from('{"login":"a@a.test"}')]), { method: 'POST', url: '/api/login', headers: {}, socket: { remoteAddress: '1.1.1.1' } });
+  busy = true; server.emit('request', req, res); await until(() => sent.length, 'ответ'); assert.equal(sent[0], '{"ok":true}'); assert.equal(during, 0); S.db.tx = real;
+  await S.code('a@a.test', S.mails.length - 1); await S.box.run();
+  assert.equal(await writes('/code', { login: 'a@a.test', code: '-' }), 1); assert.equal(await writes('/code', { login: 'none@a.test', code: '-' }), 1);
+});
+
+test('часы сервера перевели назад: 1С всё равно увидит новый заказ', async t => {
+  const S = await start(t); await S.prices(); const a = await S.client('a@a.test'); await S.order(a.token); const soon = new Date(Date.now() + 3600e3).toISOString(); S.db.prepare('UPDATE orders SET updated_at = ?').run(soon);
+  // новый запуск на той же базе
+  const { server } = createApp({ db: S.db, cfg: S.cfg, box: S.box }), port = await listen(server); t.after(() => { server.closeAllConnections(); server.close(); });
+  const send = (m, p, h, b) => fetch(`http://127.0.0.1:${port}/api${p}`, { method: m, headers: h, body: b }).then(r => r.json());
+  await send('POST', '/orders', { Authorization: 'Bearer ' + a.token }, JSON.stringify({ key: 'after-restart-0001', items: [{ sku: 'DTM-MB', qty: 1, price: 75000 }] }));
+  assert.deepEqual((await send('GET', '/integration/orders?since=' + soon, { 'X-Api-Key': KEY })).orders.map(o => o.number), ['DT-00002']);
 });

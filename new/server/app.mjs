@@ -4,6 +4,7 @@ import { readdirSync, statSync, unlinkSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as check from './checks.mjs';
+import { hide } from './config.mjs';
 import { registerCards } from './cards.mjs';
 import { STATUS, orderExport, orderView } from './orders.mjs';
 import { ROUND, TIERS, TIER_NAMES, badPercent, effective, percentOf, priceFor } from './prices.mjs';
@@ -84,7 +85,7 @@ export function createApp({ db, cfg, box }) {
   // Клиенту не говорим, что такой ИНН уже есть: иначе по чужому ИНН можно узнать, кто у нас покупает
   const companyView = c => ({ id: c.id, inn: c.inn, name: c.name, city: c.city, status: c.status, webconf_id: c.webconf_id, webconf_state: c.webconf_state === 'duplicate' ? 'pending' : c.webconf_state, ...(c.status === 'approved' ? { tier: c.tier, tier_name: TIER_NAMES[c.tier] } : {}), requisites: Object.fromEntries(REQ.map(k => [k, c[k] || ''])), requisites_ok: !Object.keys(check.requisites(c, c.inn)).length });
   // Метка изменения строго растёт: 1С по ней забирает новые заказы и не должна пропустить два в одну миллисекунду
-  let last = 0; const stamp = () => new Date(last = Math.max(Date.now(), last + 1)).toISOString();
+  let last = Date.parse(get('SELECT max(updated_at) t FROM orders').t) || 0; const stamp = () => new Date(last = Math.max(Date.now(), last + 1)).toISOString();
   const toOnec = (event, id) => box.add('onec', { event, order_id: id });
   const mailBuyer = (o, subject, body) => { const u = get('SELECT email FROM users WHERE id = ?', o.user_id); if (u) mail(u.email, `заказ ${o.number}: ${subject}`, body); };
   const trackText = t => `Доставка: ${t.carrier}, номер отправления ${t.number}.${t.url ? `\nОтследить: ${t.url}` : ''}`;
@@ -166,7 +167,7 @@ export function createApp({ db, cfg, box }) {
       const d = (await r.json()).suggestions?.[0]; if (!d) return { found: false };
       const a = d.data.address?.data;
       return { found: true, name: d.value, city: a?.city || a?.settlement || a?.region_with_type || '', closed: ['LIQUIDATED', 'LIQUIDATING', 'BANKRUPT'].includes(d.data.state?.status), kpp: d.data.kpp || '', ogrn: d.data.ogrn || '', legal_address: d.data.address?.unrestricted_value || d.data.address?.value || '' };
-    } catch (e) { console.error('[dadata]', e.message); return { found: false }; }
+    } catch (e) { console.error('[dadata]', hide(e.message, cfg)); return { found: false }; }
   });
 
   on('any', 'POST', '/register', ({ b, ip }) => {
@@ -192,7 +193,9 @@ export function createApp({ db, cfg, box }) {
   on('any', 'POST', '/login', ({ b, ip }) => {
     const login = loginOf(b), msg = 'Укажите почту или телефон из регистрации';
     if (!login) fail(422, msg, { fields: { login: msg } });
-    limit('login ' + ip, 20, 3600e3); limitCode(login, ip); sendCode(emailOf(login));
+    limit('login ' + ip, 20, 3600e3); limitCode(login, ip);
+    // Код готовим после ответа: иначе по времени ответа видно, есть ли такой адрес в базе
+    setImmediate(() => { try { sendCode(emailOf(login)); } catch (e) { console.error(e); } });
     return { ok: true };
   });
 
@@ -201,7 +204,8 @@ export function createApp({ db, cfg, box }) {
     const email = emailOf(loginOf(b)), c = get('SELECT * FROM codes WHERE email = ? AND expires_at > ?', email, now());
     // Ответ один на все случаи: по нему нельзя узнать, есть ли такой адрес в базе
     const no = () => fail(401, 'Код неверный или устарел. Проверьте его или запросите новый.');
-    if (!c || c.tries >= 5) no();
+    // Пустая строка пишется, чтобы отказ без кода занимал столько же времени, сколько неверный код
+    if (!c || c.tries >= 5) { run("INSERT INTO codes (email, hash, tries, expires_at) VALUES ('', '', 1, '') ON CONFLICT(email) DO UPDATE SET tries = tries + 1"); no(); }
     run('UPDATE codes SET tries = tries + 1 WHERE email = ?', email);
     if (!same(c.hash, sha(email + str(b.code).replace(/\s/g, '')))) no();
     const u = get('SELECT * FROM users WHERE email = ?', email); if (!u) no();
