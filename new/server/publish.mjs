@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, readlinkSync, rmSync } from 'node:fs';
 import { chmod, cp, mkdir, open, readdir, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 const KEEP = 5, PRIVATE = ['src', 'data', 'tools', 'server'], skip = n => n === 'server' || n === 'node_modules' || n.startsWith('.');
 const TIMEOUT = 180e3;
@@ -15,7 +15,7 @@ export function publisher({ db, cfg, get, run, now, ready, list }) {
   const own = new Map(JSON.parse(readFileSync(new URL('./products.json', import.meta.url), 'utf8')).map(p => [p.slug, p.sku]));
   const live = () => { try { return basename(readlinkSync(cur)); } catch { return null; } };
   // Метка исходников: после обновления сайта разработчиком панель тоже предложит публикацию
-  const srcHash = () => { const h = createHash('md5'); const go = d => { for (const e of readdirSync(join(cfg.siteSrc, d), { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) { const f = d + '/' + e.name; if (e.isDirectory()) go(f); else h.update(f).update(readFileSync(join(cfg.siteSrc, f))); } }; ['src', 'tools', 'data', 'assets'].forEach(go); return h.digest('hex'); };
+  const srcHash = () => { const h = createHash('md5'); const go = d => { for (const e of readdirSync(join(cfg.siteSrc, d), { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) { const f = d + '/' + e.name; if (e.isDirectory()) go(f); else h.update(f).update(readFileSync(join(cfg.siteSrc, f))); } }; ['src', 'tools', 'data', 'assets'].filter(d => existsSync(join(cfg.siteSrc, d))).forEach(go); return h.digest('hex'); };
   const src = enabled ? srcHash() : null;
   const S = () => get('SELECT * FROM publish_state WHERE id = 1');
   const done = (s, warnings) => run('UPDATE publish_state SET site_rev = ?, site_src = ?, at = ?, error = NULL, warnings = ?, running = NULL WHERE id = 1', s.running_rev, src, now(), JSON.stringify(warnings));
@@ -53,24 +53,27 @@ export function publisher({ db, cfg, get, run, now, ready, list }) {
   const flush = async d => { const h = await open(d, 'r'); try { await h.sync(); } finally { await h.close(); } };
 
   async function go(s, data, pages) {
-    const tmp = work(s.running), rel = join(root, 'releases'); await mkdir(rel, { recursive: true });
+    const tmp = work(s.running), rel = join(root, 'releases');
+    let end; // итог пишем последним, когда папка уже прибрана и можно публиковать снова
     try {
-      await cp(cfg.siteSrc, tmp, { recursive: true, dereference: true, filter: f => f === cfg.siteSrc || !skip(basename(f)) });
+      if (await mkdir(rel, { recursive: true })) await chmod(root, 0o755).catch(() => {});
+      const from = resolve(cfg.siteSrc); await cp(from, tmp, { recursive: true, dereference: true, filter: f => f === from || !skip(basename(f)) });
       await mkdir(join(tmp, 'data'), { recursive: true }); for (const [f, x] of Object.entries(data)) await writeFile(join(tmp, 'data', f), JSON.stringify(x));
       const warnings = await build(await realpath(tmp));
       for (const f of ['index.html', 'sitemap.xml', 'en/index.html', ...pages]) if (!existsSync(join(tmp, f))) throw new Told(`Сайт собрался не полностью, нет файла ${f}`);
       for (const f of await readdir(tmp)) if (PRIVATE.includes(f) || f.endsWith('.md')) await rm(join(tmp, f), { recursive: true });
-      await settle(tmp); if (stopped) return;
+      await settle(tmp); if (stopped) throw new Told('остановлено');
       await rename(tmp, join(rel, s.running)); await chmod(rel, 0o755); await flush(rel);
-      const next = cur + '.new'; await rm(next, { force: true }); await symlink(join('releases', s.running), next); await rename(next, cur); await flush(root);
-      if (!stopped) done(s, warnings);
+      const next = cur + '.new'; await rm(next, { force: true }); await symlink(join('releases', s.running), next); await rename(next, cur); end = () => done(s, warnings);
+      await flush(root);
       const all = (await readdir(rel)).sort(), keep = new Set([...all.slice(-KEEP), live()]); for (const f of all) if (!keep.has(f)) await rm(join(rel, f), { recursive: true, force: true });
     } catch (e) {
-      if (stopped) return;
-      if (!(e instanceof Told)) console.error('[публикация]', e);
+      if (!stopped && !(e instanceof Told)) console.error('[публикация]', e);
       // ссылка могла уже смениться, а сбой случился при уборке старых версий
-      if (live() !== s.running) failed(`${e instanceof Told ? e.message : `Не удалось опубликовать: ${e.code || e.message}`}. На сайте прежняя версия`);
-    } finally { await rm(tmp, { recursive: true, force: true }).catch(() => {}); }
+      if (live() !== s.running) end = () => failed(`${e instanceof Told ? e.message : `Не удалось опубликовать: ${e.code || e.message}`}. На сайте прежняя версия`);
+    }
+    await rm(tmp, { recursive: true, force: true }).catch(() => {});
+    if (!stopped) end();
   }
   return {
     enabled,
@@ -79,7 +82,7 @@ export function publisher({ db, cfg, get, run, now, ready, list }) {
     start() {
       if (busy || S().running) return false;
       const data = files(); run('UPDATE publish_state SET running = ?, running_rev = rev, error = NULL WHERE id = 1', now().replace(/[:.]/g, '-'));
-      busy = go(S(), data, [...data['dtm.json'].models, ...data['legacy.json'], ...data['dta.json'].modules].map(c => `catalog/${c.id}/index.html`)).finally(() => { busy = null; });
+      busy = go(S(), data, [...data['dtm.json'].models, ...data['legacy.json'], ...data['dta.json'].modules].map(c => `catalog/${c.id}/index.html`)).catch(e => console.error('[публикация]', e)).finally(() => { busy = null; });
       return true;
     },
     // Перед закрытием базы: сборку прерываем, на сайте остаётся прежняя версия

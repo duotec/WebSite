@@ -10,7 +10,7 @@ const TEXT = 300;
 // Замены в тексте: те же и в том же порядке, что в tools/import_xlsx.py
 const FIX = [['подъема', 'подъёма'], ['DuoTec', 'DuoTEC'], ['X-Line', 'X series'], ['защиты и температуры', 'защиты и температура'], ['подъёма кузова, стрелы, угла', 'подъёма кузова и стрелы, угла наклона'], ['Беспроводной контроль топлива без кабеля', 'Контроль уровня топлива по Bluetooth, без кабеля'], ['Высокоточный контроль холодовой цепи', 'Точный контроль температуры в холодовой цепи'], ['Детекция помех GPS/ГЛОНАСС', 'Обнаружение помех GPS / ГЛОНАСС'], ['р/сут', 'раза в сутки'], ['2.4 ГГц', '2,4 ГГц']];
 // Служебные символы убираем: сборка сайта прячет в них знаки разметки
-export const clean = s => FIX.reduce((x, [a, b]) => x.replaceAll(a, b), String(s ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029\ue000-\uf8ff]+/g, ' ').trim());
+export const clean = s => FIX.reduce((x, [a, b]) => x.replaceAll(a, b), String(s ?? '').replace(/ *[\u0000-\u001f\u007f\u2028\u2029\ue000-\uf8ff]+ */g, ' ').trim());
 const LAT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ы: 'y', э: 'e', ю: 'yu', я: 'ya' };
 export const slug = s => s.toLowerCase().replace(/[а-яё]/g, c => LAT[c] ?? '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const seriesOf = name => { const k = name.replace('DTM ', '').toUpperCase(); return k.startsWith('X') ? 'X' : k[0]; };
@@ -23,7 +23,7 @@ export function registerCards(on, { db, cfg, fail, str, run, get, all, now }) {
   db.exec(readFileSync(new URL('./cards.sql', import.meta.url), 'utf8'));
   const src = f => join(cfg.siteSrc, 'data', f), json = f => JSON.parse(readFileSync(src(f), 'utf8'));
   const ready = ['dtm.json', 'dta.json', 'legacy.json', 'specials.json', XLSX].every(f => existsSync(src(f)));
-  if (!ready) console.error(`[карточки] нет файлов сайта в ${cfg.siteSrc}, задайте SITE_SRC. Карточки и публикация выключены`);
+  if (!ready && !cfg.dev) console.error(`[карточки] нет файлов сайта в ${cfg.siteSrc}, задайте SITE_SRC. Карточки и публикация выключены`);
   const names = ready ? { dtm: json('dtm.json').rows, dta: json('dta.json').rows } : { dtm: [], dta: [] };
   const need = () => { if (!ready) fail(409, 'Сервер не нашёл файлы сайта. Администратору: проверьте настройку SITE_SRC'); };
 
@@ -34,7 +34,7 @@ export function registerCards(on, { db, cfg, fail, str, run, get, all, now }) {
   const category = c => c.kind === 'dtm' ? 'dtm:' + c.series : c.kind;
   const insert = c => {
     // Товар мог уже прийти из products.json: тогда его цены и продажа остаются как есть
-    run('INSERT INTO products (sku, slug, kind, category, series, status, name, active) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(sku) DO NOTHING', c.sku, c.id, c.kind, category(c), c.series, c.status, c.name, c.status === 'active' ? 1 : 0);
+    run('INSERT INTO products (sku, slug, kind, category, series, status, name, active) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(sku) DO NOTHING', c.sku, c.id, c.kind, category(c), c.series, c.status, c.name, c.active ?? (c.status === 'active' ? 1 : 0));
     run('INSERT INTO cards (id, kind, sku, name, series, status, replacement, data, price, sort, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)', c.id, c.kind, c.sku, c.name, c.series, c.status, c.replacement, JSON.stringify(c.data), c.price || '', c.sort, now());
   };
   const save = (c, old) => {
@@ -46,10 +46,11 @@ export function registerCards(on, { db, cfg, fail, str, run, get, all, now }) {
   const lastSort = kind => get('SELECT max(sort) n FROM cards WHERE kind = ?', kind).n ?? 0;
   // Первый запуск: карточки из файлов сайта. Потом файлы только добавляют то, чего в базе нет
   if (ready) db.tx(() => {
+    const known = new Map(JSON.parse(readFileSync(new URL('./products.json', import.meta.url), 'utf8')).map(p => [p.slug, p]));
     const add = (kind, x, status, data) => {
       if (get('SELECT 1 FROM cards WHERE id = ?', x.id)) return;
-      const sku = x.sku || get('SELECT sku FROM products WHERE slug = ?', x.id)?.sku || x.id.toUpperCase(); if (get('SELECT 1 FROM cards WHERE sku = ?', sku)) { console.error(`[карточки] ${x.id}: артикул ${sku} занят, пропущена`); return; }
-      insert({ id: x.id, kind, sku, name: kind === 'special' ? x.product : x.name, series: x.series ?? null, status, replacement: x.replacement || null, data, price: x.price, sort: lastSort(kind) + 100 });
+      const own = known.get(x.id), sku = x.sku || own?.sku || x.id.toUpperCase(); if (get('SELECT 1 FROM cards WHERE sku = ?', sku)) { console.error(`[карточки] ${x.id}: артикул ${sku} занят, пропущена`); return; }
+      insert({ id: x.id, kind, sku, name: kind === 'special' ? x.product : x.name, series: x.series ?? null, status, replacement: x.replacement || null, data, price: x.price, sort: lastSort(kind) + 100, active: own && (own.active ? 1 : 0) });
     };
     for (const m of json('dtm.json').models) add('dtm', m, 'active', m.values);
     for (const m of json('legacy.json')) add('dtm', m, m.status, m.values);
@@ -145,7 +146,7 @@ export function registerCards(on, { db, cfg, fail, str, run, get, all, now }) {
           const cells = r.slice(0, from).map((x, i) => ({ v: !i && y ? y : x.v, s: x.s }));
           for (const [c, h] of cols) cells.push(!c ? { v: r[h]?.v ?? '', s: r[h]?.s ?? 0 } : y ? { v: c.data[y - 1], s: t.textStyle(r[from].s) } : { v: h, s: H[from].s });
           // высоту строк шаблона увеличиваем, только если текст в неё не помещается
-          const lines = Math.max(1, ...cells.slice(from).map((x, i) => Math.ceil(String(x.v).length * 1.1 / (cols[i][2] || 24)))); return { ht: Math.max(g.ht[y] || 24, lines > 2 ? lines * 13.5 : 0), cells };
+          const lines = Math.max(1, ...cells.slice(from).map((x, i) => Math.ceil(String(x.v).length / (cols[i][2] || 24)))); return { ht: Math.max(g.ht[y] || 24, lines > 2 ? lines * 13.5 : 0), cells };
         }),
       };
     };

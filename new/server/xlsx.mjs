@@ -41,7 +41,7 @@ function unzip(buf) {
     },
   };
 }
-function zip(files) {
+export function zip(files) {
   const body = [], dir = []; let at = 0;
   for (const [name, data] of files) {
     const n = Buffer.from(name), z = deflateRawSync(data), h = Buffer.alloc(26);

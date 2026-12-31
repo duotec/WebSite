@@ -47,5 +47,5 @@ test('загрузка прайса: предпросмотр, новые кол
 });
 
 test('модули сервера подключаются через on: файл с русским именем и двоичное тело', async t => {
-  const S = await start(t), f = await S.call('GET', '/admin/cards.xlsx', undefined, M(S)); assert.equal(f.status, 200); assert.match(f.headers.get('content-type'), /spreadsheetml/); assert.match(f.headers.get('content-disposition'), /^attachment; filename\*=UTF-8''\S+\.xlsx$/);
+  const S = await start(t, { SITE_SRC: new URL('../..', import.meta.url).pathname }), f = await S.call('GET', '/admin/cards.xlsx', undefined, M(S)); assert.equal(f.status, 200); assert.match(f.headers.get('content-type'), /spreadsheetml/); assert.match(f.headers.get('content-disposition'), /^attachment; filename\*=UTF-8''\S+\.xlsx$/);
 });

@@ -33,7 +33,7 @@ export async function fake(t, reply = () => ({})) {
 
 export async function start(t, env = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'duotec-test-')), mails = [], errors = [];
-  const cfg = config({ DEV: '1', DATA_DIR: dir, SITE_URL: SITE, API_URL: 'https://api.test/', ALLOWED_ORIGINS: SITE + '/', MANAGER_EMAILS: MANAGER, NOTIFY_EMAIL: 'sales@duotec.test', INTEGRATION_KEY: KEY, TRUST_PROXY: '1', ...env });
+  const cfg = config({ DEV: '1', DATA_DIR: dir, SITE_URL: SITE, API_URL: 'https://api.test/', ALLOWED_ORIGINS: SITE + '/', MANAGER_EMAILS: MANAGER, NOTIFY_EMAIL: 'sales@duotec.test', INTEGRATION_KEY: KEY, TRUST_PROXY: '1', SITE_SRC: dir, ...env });
   const db = openDb(dir, PRODUCTS), box = outbox(db, cfg, { log: m => { const [, to, subject, text] = /^\[письмо\] (\S+): (.*)\n([^]*)$/.exec(m); mails.push({ to, subject, text }); }, error: m => errors.push(m) });
   const { server, clean } = createApp({ db, cfg, box }), base = `http://127.0.0.1:${await listen(server)}`;
   t.after(async () => { server.closeAllConnections(); server.close(); await box.stop(); db.close(); rmSync(dir, { recursive: true }); });
