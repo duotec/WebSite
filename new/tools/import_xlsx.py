@@ -22,6 +22,14 @@ def grid(name):
 def dump(name, obj):
     (ROOT / "data" / name).write_text(json.dumps(obj, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
+def keep(name, key, items):
+    """Описание, фото и SKU в Excel нет: берём их из прежнего файла"""
+    p = ROOT / "data" / name
+    was = {m["id"]: m for m in json.loads(p.read_text(encoding="utf-8"))[key]} if p.exists() else {}
+    for m in items:
+        m.update({k: x for k, x in was.get(m["id"], {}).items() if k not in m})
+    return items
+
 def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
@@ -38,7 +46,7 @@ for c, head in enumerate(g[0][3:], 3):
     models.append({"id": slug(name), "name": name, "series": series, "values": [r[c] or "—" for r in g[1:]]})
 if len(rows) != 30:
     sys.exit(f"В листе трекеров {len(rows)} строк, по стандарту должно быть 30")
-dump("dtm.json", {"rows": rows, "models": models})
+dump("dtm.json", {"rows": rows, "models": keep("dtm.json", "models", models)})
 
 # --- Модули ---
 g = grid("2_Модули_DTA")
@@ -48,7 +56,7 @@ for c, head in enumerate(g[0][2:], 2):
     if not name or name.startswith("Модуль №"):   # незаполненный резервный столбец
         continue
     mods.append({"id": slug(name.replace("ДУТ", "dut")), "name": name, "values": [r[c] or "—" for r in g[1:]]})
-dump("dta.json", {"rows": [r[1] for r in g[1:]], "modules": mods})
+dump("dta.json", {"rows": [r[1] for r in g[1:]], "modules": keep("dta.json", "modules", mods)})
 
 # --- Карта ---
 coords = json.loads((ROOT / "data/coords.json").read_text(encoding="utf-8"))

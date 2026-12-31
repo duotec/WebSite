@@ -358,7 +358,7 @@ if (need) {
 }
 
 /* галерея, разъём */
-$$('[data-gal]').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('[data-src]'); if (!b) return; press($$('[data-src]', g), b); const i = $('img', g), s = `${A}assets/${b.dataset.src}`; i.srcset = `${s}-640.webp 640w, ${b.dataset.src === 'dtm-mf-angle' ? `${s}-900.webp 900w, ` : ''}${s}-1300.webp 1300w`; i.src = `${s}-640.webp`; i.alt = b.getAttribute('aria-label'); }));
+$$('[data-gal]').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('[data-src]'); if (!b) return; press($$('[data-src]', g), b); const i = $('img', g), n = b.dataset.src, s = `${A}assets/${n}`; if (/\.\w+$/.test(n)) { i.removeAttribute('srcset'); i.src = s; } else { i.srcset = `${s}-640.webp 640w, ${n === 'dtm-mf-angle' ? `${s}-900.webp 900w, ` : ''}${s}-1300.webp 1300w`; i.src = `${s}-640.webp`; } i.alt = b.dataset.alt; }));
 $$('[data-pinout]').forEach(p => { const pins = $$('.pin', p), show = b => { press(pins, b); $('h3', p).textContent = b.textContent; $('.pd', p).textContent = b.dataset.d; $('.pu', p).textContent = b.dataset.u; }; pins.forEach(b => b.addEventListener('click', () => show(b))); show(pins.find(b => b.getAttribute('aria-pressed') === 'true') || pins[0]); });
 
 /* «Что внутри»: 3D грузится, когда блок близко */
