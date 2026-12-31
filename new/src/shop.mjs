@@ -15,7 +15,14 @@ export const products = (models, modules) => [
   { sku: skuOf('asn'), slug: 'asn', kind: 'asn', name: 'АСН БГ24-АСН-М2', active: true },
 ];
 
-// Всё ниже скрыто, пока shop.js не узнает, что магазин подключён
-export const buySlot = (id, c = '') => /^uveos$/.test(id) ? '' : `<div class="buy${c ? ' ' + c : ''}" data-buy="${skuOf(id)}" hidden></div>`;
-export const headerTools = ({ href, icon, cur }) => `<a class="b2b" data-shop-ui hidden href="${href('account/')}"${cur === 'account' ? ' aria-current="page"' : ''}>${icon('user')}<span>Вход / Регистрация B2B</span></a><a class="ib cart" data-shop-ui hidden href="${href('account/')}#cart" aria-label="Корзина">${icon('cart')}<b hidden></b></a>`;
+// Всё ниже скрыто стилями (src/shop.css), пока на <html> нет класса shop. Его ставит скрипт в <head> (headFlag), чтобы страница не прыгала
+export const headFlag = api => `try{var q=/[?&]demo=([^&]*)/.exec(location.search);if(${!!api}||(q?q[1]!='0':localStorage.getItem('dt-demo')=='1'))document.documentElement.className+=' shop${api ? '' : ' demo'}'}catch(e){}`;
+// off: модель не выпускают, место появится, только если менеджер вернёт её в продажу
+export const buySlot = (id, c = '', off) => /^uveos$/.test(id) ? '' : `<div class="buy${c ? ' ' + c : ''}" data-buy="${skuOf(id)}"${off ? ' hidden' : ''}></div>`;
+const cabinet = (href, cur, s, c) => `<a class="${c}" data-shop-ui href="${href('account/')}"${cur === 'account' ? ' aria-current="page"' : ''}>${s}</a>`;
+export const demoStrip = () => '<p class="demo-s" role="note"><span><b>Демо-магазин.</b> Данные остаются в этом браузере, цены вымышленные.</span><a href="?demo=0">Выйти из демо</a></p>';
+export const loginButton = ({ href, icon, cur }) => cabinet(href, cur, `${icon('user')}<span>Вход<i> / Регистрация</i> B2B</span>`, 'b2b');
+export const cartButton = ({ href, icon }) => `<a class="ib cart" data-shop-ui href="${href('account/')}#cart" aria-label="Корзина">${icon('cart')}<b hidden></b></a>`;
+export const menuItem = ({ href, cur }) => `<li class="b2b-m" data-shop-ui>${cabinet(href, cur, 'Вход / Регистрация B2B', 'b2b-t')}</li>`;
+export const footerLink = ({ href }) => cabinet(href, '', 'Кабинет партнёра B2B', '');
 export const pages = o => [accountPage(o), managerPage(o)];
