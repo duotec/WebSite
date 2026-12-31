@@ -77,7 +77,7 @@ const KIND = { mail: 'Письма', telegram: 'Telegram', onec: '1С', webconf:
 const ONE = { ...KIND, mail: 'Письмо', notice: 'Объявление' }, SENT = { sent: ['ok', 'Отправлено'], waiting: ['mid', 'В очереди'], failed: ['new', 'Не ушло'] };
 let rows = null, logErr = '', flt = '', seq = 0;
 const item = x => {
-  const [c, t] = x.kind === 'notice' ? ['ok', 'Сделано'] : SENT[x.state] || ['mid', x.state], head = `<span class="mg-lk">${ONE[x.kind]}</span><b>${esc(String(x.subject).replace('DuoTEC: ', ''))}</b><span class="mut">${esc(x.to)}</span><span class="mg-st ${c}">${t}</span><time>${when(x.at)}</time>`;
+  const [c, t] = x.kind === 'notice' ? ['ok', 'Сделано'] : SENT[x.state] || ['mid', x.state], head = `<span class="mg-lk">${ONE[x.kind]}</span><b>${esc(String(x.subject).replace('DuoTEC: ', '').replace(/^./, c => c.toUpperCase()))}</b><span class="mut">${esc(x.to)}</span><span class="mg-st ${c}">${t}</span><time>${when(x.at)}</time>`;
   return x.text || x.error ? `<details data-fold="log${x.id}"><summary>${head}</summary>${x.error ? `<p class="mg-hl">${esc(x.error)}. Попыток: ${x.attempts}</p>` : ''}${x.text ? `<pre tabindex="0">${esc(x.text)}</pre>` : ''}</details>` : `<div class="mg-lr">${head}</div>`;
 };
 const drawLog = () => {

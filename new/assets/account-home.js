@@ -32,7 +32,7 @@ const CYR = { А: 'A', В: 'B', Б: 'B', С: 'C', Е: 'E', Н: 'H', К: 'K', М:
 const norm = s => s.toUpperCase().replace(/[А-ЯЁ]/g, c => CYR[c] || c).replace(/[^A-ZА-ЯЁ0-9]/g, '');
 const keys = () => {
   const m = new Map(), put = (k, i) => { if (k.length > 1) m.set(k, m.has(k) && m.get(k) !== i ? null : i); };   // два товара на один ключ: не угадываем
-  for (const i of items()) for (const k of new Set([i.name, i.sku, i.name.replace(/^\S+ /, ''), i.name.replace(/ series$/i, '')].map(norm))) put(k, i);
+  for (const i of items()) for (const k of new Set([i.name, i.sku, i.name.replace(/^\S+ /, ''), i.name.replace(/ series$/i, ''), i.name.split(' ')[0]].map(norm))) put(k, i);
   return m;
 };
 const parse = text => {
@@ -53,7 +53,7 @@ function quick(el) {
   const t = el.querySelector('#z-t'), out = el.querySelector('.ah-p'); if (!t) return;
   const draw = () => {
     const l = parse(t.value), ok = l.filter(x => x.i && x.n > 0), sum = ok.reduce((s, x) => s === null || x.i.price == null ? null : s + x.i.price * x.n, 0);
-    out.innerHTML = !l.length ? '' : `<ul>${l.map(x => x.i && x.n ? `<li class="ok"><b>${esc(x.i.name)}</b><span>${x.n.toLocaleString('ru-RU')} шт.</span><span>${price(x.i)}</span></li>` : `<li class="no"><b>${esc(x.s.slice(0, 60))}</b><span>${x.i ? 'укажите количество' : 'не нашли такую модель'}</span></li>`).join('')}</ul>${ok.length ? `<button type="button" class="btn pri" data-z>Добавить в корзину: ${many(ok.length, 'позиция', 'позиции', 'позиций')}${status() === 'approved' && sum !== null ? `, ${money(sum)}` : ''}</button>` : ''}`;
+    out.innerHTML = !l.length ? '' : `<ul>${l.map(x => x.i && x.n ? `<li class="ok"><b>${esc(x.i.name)}</b><span>${x.n.toLocaleString('ru-RU')} шт.</span><span>${x.i.price ? money(x.i.price * x.n) : price(x.i)}</span></li>` : `<li class="no"><b>${esc(x.s.slice(0, 60))}</b><span>${x.i ? 'укажите количество' : 'не нашли такую модель'}</span></li>`).join('')}</ul>${ok.length ? `<button type="button" class="btn pri" data-z>Добавить в корзину: ${many(ok.length, 'позиция', 'позиции', 'позиций')}${status() === 'approved' && sum !== null ? `, ${money(sum)}` : ''}</button>` : ''}`;
     const b = out.querySelector('[data-z]'); if (b) b.onclick = () => { const bad = l.filter(x => !ok.includes(x)); ok.forEach(x => cart.add(x.i.sku, x.n)); t.value = st.draft['z-t'] = bad.map(x => x.s).join('\n'); st.note = `Добавили в корзину: ${many(ok.length, 'позиция', 'позиции', 'позиций')}.${bad.length ? ' Нераспознанные строки остались в «Быстром заказе».' : ''}`; go('cart'); };
   };
   t.addEventListener('input', draw); if (t.value) draw();

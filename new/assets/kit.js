@@ -23,7 +23,7 @@ const TASKS = [
 const LIMIT = { tanks: 4, temps: 6, tilts: 4, lines: 3, dins: 4, n: 100000 };
 const DEF = { type: 'truck', tasks: ['fuel', 'can', 'eco'], fuelBy: 'ble', canBy: 'bcs', tanks: 1, temps: 1, tilts: 1, lines: 1, dins: 1, v48: false, ip67: false, n: 1 };
 // Таблица и руководство расходятся: такую модель под эту задачу сами не предлагаем
-const DOUBT = { 'dtm-mb': { bus: 'В таблице характеристик у DTM MB есть линия CAN, в руководстве M series её нет. Уточните у инженера.' } };
+const DOUBT = { 'dtm-mb': { bus: 'Подключение DTM MB к шине CAN подтвердите у инженера до заказа.' } };
 
 const clamp = (v, max) => Math.min(max, Math.max(1, Math.floor(+v) || 1));
 const norm = o => {
@@ -115,7 +115,7 @@ const kit = (input, data) => {
   out.others = fit.slice(1).map(b => ({ model: b, why: gain(b).slice(0, 3).join(', ') })).filter(o => o.why).slice(0, 2);
   const g2 = board.find(b => !need[0][2](b) && ok(b, 'net')); if (g2) out.others.push({ model: g2, why: `связь только ${g2.values[I.net]}` });
   if (bus) for (const b of board) if (DOUBT[b.id]?.bus && lines(b) >= x.lines && need.every(r => r[0] === 'bus' || r[2](b))) out.notes.push(DOUBT[b.id].bus);
-  if (x.v48 && m.series === 'M') out.notes.push('Для сети 48 В подтвердите исполнение у инженера: в таблице характеристик 9–90 В, в руководстве M series 8–50 В.');
+  if (x.v48 && m.series === 'M') out.notes.push('Для сети 48 В подтвердите исполнение у инженера до заказа.');
   if (x.ip67 && /опц/.test(m.values[I.ip])) out.notes.push('Корпус IP67 делают по заказу, укажите это в запросе.');
   if (x.type === 'tanker' && on('fuel')) out.notes.push('Датчик в комплекте считает топливо в баке самой машины. В характеристиках ДУТ нет взрывозащиты, поэтому измерение в цистерне обсудите с инженером.');
   return out;

@@ -14,7 +14,7 @@ html:not(.shop) :is([data-shop-ui],.buy),html:not(.demo) .demo-s{display:none!im
 @media(min-width:621px) and (max-width:700px){.shop .top .m-hide{display:none}}
 .shop .top a:not(.b2b){flex:none;white-space:nowrap}
 @media(max-width:900px){.shop .top .warr{display:none}.top .b2b{margin-left:auto}}
-@media(max-width:620px){.shop .hdr .tools{margin-right:0}.demo-s{gap:0 15px;font-size:13px}.demo-s span{flex-basis:100%}.demo-s :is([data-enter]:not([hidden])+[data-enter],a) i{display:none}.demo-s :is(a,button){min-height:32px;line-height:32px}}
+@media(max-width:620px){.shop .hdr .tools{margin-right:0}.demo-s{gap:0 9px;padding-inline:8px;font-size:13px}.demo-s span{flex-basis:100%}.demo-s :is([data-enter]:not([hidden])+[data-enter],[data-enter]:has(+[data-enter]:not([hidden])),a) i{display:none}.demo-s [data-enter]::first-letter{text-transform:uppercase}.demo-s :is(a,button){min-height:32px;line-height:32px}}
 @media(max-width:430px){.shop .hdr :is(.ib,.srch){width:37px;padding:0;justify-content:center}.shop .hdr .wm{height:15px}.shop .lang>button{padding:0 2px}}
 @media(max-width:380px){.shop .hdr .wm{height:14px}.shop .hdr .logo{gap:5px}}
 @media(max-width:374px){.shop .hdr :is(.ib,.srch){width:36px}.shop .hdr .wm{height:12px}.shop .hdr .logo{gap:5px}.shop .lang>button{padding:0 2px}}

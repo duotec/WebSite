@@ -73,7 +73,7 @@ const sync = async () => {
   if (st.me && was !== JSON.stringify([st.me, st.orders, st.cat]) && !st.done && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { S.reload(); show(); }
   else if ($('.ah-u')) $('.ah-u').textContent = `Обновлено в ${new Date(st.seen).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
 };
-document.addEventListener('visibilitychange', sync); setInterval(() => { if (/home|orders/.test(cur())) sync(); }, 45e3);
+document.addEventListener('visibilitychange', sync); setInterval(() => { if (st.me && status() === 'pending' || /home|orders/.test(cur())) sync(); }, 45e3);
 
 /* ---------- вход ---------- */
 const WAIT = 60, pend = () => { try { const c = JSON.parse(S.keep('code')); return c && Date.now() - c.at < 6e5 ? c : null; } catch { return null; } };

@@ -2,7 +2,7 @@
 (() => {
 const P = window.DTPay, root = document.querySelector('#pb'); if (!root || !P) return;
 const $ = (s, r = root) => r.querySelector(s), form = $('form'), inp = k => form.elements[k], own = P.parse(location.search), ex = P.example();
-const show = s => { const v = P.read('eq', s); return v === null || s === '' ? s : (v > 9999 ? v.toLocaleString('ru-RU', { maximumFractionDigits: 6 }) : String(v)).replace('.', ',').replace(/\s/g, '\u00a0'); };
+const show = s => { const v = P.read('eq', s); return v === null || s === '' ? s : (v > 999 ? v.toLocaleString('ru-RU', { maximumFractionDigits: 6 }) : String(v)).replace('.', ',').replace(/\s/g, '\u00a0'); };
 let res, sayT, done = false;
 const mark = (k, bad) => { const i = inp(k), id = `pb-${k}-e`; let p = document.getElementById(id); if (!bad) { p?.remove(); i.removeAttribute('aria-invalid'); if ($(`#pb-${k}-h`)) i.setAttribute('aria-describedby', `pb-${k}-h`); else i.removeAttribute('aria-describedby'); return; } if (!p) { p = document.createElement('p'); p.id = id; p.className = 'fe'; i.parentNode.after(p); } p.textContent = k === 'n' ? 'Нужно целое число машин' : `Число от 0 до ${P.F[k][3].toLocaleString('ru-RU')}`; i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', id); };
 const draw = user => {
