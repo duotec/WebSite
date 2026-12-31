@@ -466,7 +466,7 @@ html:not(.shop) :is([data-shop-ui],.buy),html:not(.demo) .demo-s{display:none!im
 @media(min-width:1240px){#nav .b2b-m{display:none}}
 @media(max-width:1239px){#nav .b2b-m a{color:var(--link);font-weight:600}}
 @media(max-width:620px){.shop .top a[href^=mailto]{display:none}.top .b2b{margin-left:auto;margin-right:-16px;padding-right:16px}.b2b.in span{max-width:none}}
-@media(max-width:374px){.b2b i{display:none}}
+@media(max-width:374px){.b2b i{display:none}.demo-s.demo-s{gap:0 10px;padding-inline:8px;font-size:12px}}
 @media(min-width:621px) and (max-width:700px){.shop .top .m-hide{display:none}}
 .shop .top a:not(.b2b){flex:none;white-space:nowrap}
 @media(max-width:900px){.shop .top .warr{display:none}.top .b2b{margin-left:auto}}
@@ -496,7 +496,7 @@ html:not(.shop) :is([data-shop-ui],.buy),html:not(.demo) .demo-s{display:none!im
 
 /* ---------- кабинет партнёра ---------- */
 .shop .ac-off{display:none}.ac-page h1{margin-bottom:22px}.ac-off .acts{margin-top:24px}
-#account{min-height:420px}@media(max-width:620px){#account{min-height:90vh}}.ac-sk{display:grid;gap:14px}.ac-sk .sk{height:52px;width:min(560px,100%)}.ac-sk .sk:last-child{height:220px;width:100%}
+#account{min-height:90vh}.ac-sk{display:grid;gap:14px}.ac-sk .sk{height:52px;width:min(560px,100%)}.ac-sk .sk:last-child{height:220px;width:100%}
 .ac-h{display:flex;flex-wrap:wrap;gap:4px 22px;color:var(--mut);margin-bottom:18px}.ac-h b{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
 .ac-n{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;background:var(--alt);border:1px solid var(--line);border-radius:var(--rc);max-width:100%}.ac-n a{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:6px 18px;border-radius:var(--r);color:var(--ink);text-decoration:none;font-weight:500;line-height:1.2;text-align:center}.ac-n a:not([aria-current]):hover{color:var(--link)}.ac-n [aria-current]{background:var(--ink);color:var(--bg)}
 .ac-n b{min-width:22px;padding:0 6px;border-radius:11px;background:var(--blue);color:#fff;font:600 13px/22px "Golos Text","Golos fb",sans-serif;font-variant-numeric:tabular-nums}
@@ -532,7 +532,7 @@ html:not(.shop) :is([data-shop-ui],.buy),html:not(.demo) .demo-s{display:none!im
 
 /* ---------- панель менеджера ---------- */
 body:has(.mg) :is(.top,.f-main){display:none}body:has(.mg) .ftr{padding-block:0 20px}
-.mg.ph{padding-top:24px}.mg h1{font-size:26px;letter-spacing:-.02em}.mg :is(h2,h3){letter-spacing:-.01em}.mg h3{font-size:16px;line-height:1.3}.mg .mut{color:var(--mut)}.mg .note{margin:0}.mg-gate .form{max-width:520px}.mg-gate>.lead{margin-top:20px}
+.shop #manager{min-height:90vh}.mg.ph{padding-top:24px}.mg h1{font-size:26px;letter-spacing:-.02em}.mg :is(h2,h3){letter-spacing:-.01em}.mg h3{font-size:16px;line-height:1.3}.mg .mut{color:var(--mut)}.mg .note{margin:0}.mg-gate .form{max-width:520px}.mg-gate>.lead{margin-top:20px}
 .mg-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 24px;margin-top:10px;border-bottom:1px solid var(--line)}
 .mg-tabs{display:flex;gap:4px 28px}.mg-tabs a{display:flex;align-items:center;gap:8px;min-height:48px;color:var(--mut);text-decoration:none;font-weight:500}.mg-tabs a:hover{color:var(--link)}.mg-tabs a[aria-current]{color:var(--ink);box-shadow:inset 0 -2px var(--link)}
 .mg-tabs b{min-width:24px;padding:3px 7px;border-radius:12px;background:var(--tint);color:var(--link);font-size:13px;line-height:18px;text-align:center}

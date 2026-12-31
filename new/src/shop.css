@@ -10,7 +10,7 @@ html:not(.shop) :is([data-shop-ui],.buy),html:not(.demo) .demo-s{display:none!im
 @media(min-width:1240px){#nav .b2b-m{display:none}}
 @media(max-width:1239px){#nav .b2b-m a{color:var(--link);font-weight:600}}
 @media(max-width:620px){.shop .top a[href^=mailto]{display:none}.top .b2b{margin-left:auto;margin-right:-16px;padding-right:16px}.b2b.in span{max-width:none}}
-@media(max-width:374px){.b2b i{display:none}}
+@media(max-width:374px){.b2b i{display:none}.demo-s.demo-s{gap:0 10px;padding-inline:8px;font-size:12px}}
 @media(min-width:621px) and (max-width:700px){.shop .top .m-hide{display:none}}
 .shop .top a:not(.b2b){flex:none;white-space:nowrap}
 @media(max-width:900px){.shop .top .warr{display:none}.top .b2b{margin-left:auto}}
