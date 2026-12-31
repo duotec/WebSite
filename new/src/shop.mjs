@@ -7,18 +7,17 @@ export const styles = ['src/shop.css', 'src/account.css', 'src/manager.css'];
 export const sources = [...scripts.map(f => `src/${f}.js`), ...styles, 'src/shop.mjs', 'src/shop/account.mjs', 'src/shop/manager.mjs'];
 
 // SKU присваивается один раз: по нему идут цены, заказы и обмен с 1С. У выпущенных моделей не менять.
-const SKU = { 'dtm-x-series': 'DTM-X', asn: 'ASN-BG24-M2' };
+// Сборка добавляет сюда SKU новых карточек из панели, если он не равен id
+export const SKU = { 'dtm-x-series': 'DTM-X', asn: 'ASN-BG24-M2' };
 export const skuOf = id => SKU[id] || id.toUpperCase();
-export const products = (models, modules) => [
-  ...models.map(m => ({ sku: skuOf(m.id), slug: m.id, kind: 'dtm', name: m.name, active: m.status === 'active' })),
-  ...modules.map(m => ({ sku: skuOf(m.id), slug: m.id, kind: 'dta', name: m.name, active: true })),
-  { sku: skuOf('asn'), slug: 'asn', kind: 'asn', name: 'АСН БГ24-АСН-М2', active: true },
-];
+// category: по ней магазин считает цены формулой и меняет их массово. УВЭОС включает в продажу менеджер
+const row = (x, kind, active = true) => { const status = x.status || 'active'; return { sku: skuOf(x.id), slug: x.id, kind, category: kind === 'dtm' ? 'dtm:' + x.series : kind, ...(kind === 'dtm' ? { series: x.series } : {}), status, name: x.product || x.name, active: active && status === 'active' }; };
+export const products = (models, modules, specials) => [...models.map(m => row(m, 'dtm')), ...modules.map(m => row(m, 'dta')), ...specials.map(x => row(x, 'special', x.id !== 'uveos'))];
 
 // Всё ниже скрыто стилями (src/shop.css), пока на <html> нет класса shop. Его ставит скрипт в <head> (headFlag), чтобы страница не прыгала
 export const headFlag = api => `try{var q=/[?&]demo=([^&]*)/.exec(location.search);if(${!!api}||(q?q[1]!='0':localStorage.getItem('dt-demo')=='1'))document.documentElement.className+=' shop${api ? '' : ' demo'}'}catch(e){}`;
 // off: модель не выпускают, место появится, только если менеджер вернёт её в продажу
-export const buySlot = (id, c = '', off) => /^uveos$/.test(id) ? '' : `<div class="buy${c ? ' ' + c : ''}" data-buy="${skuOf(id)}"${off ? ' hidden' : ''}></div>`;
+export const buySlot = (id, c = '', off) => `<div class="buy${c ? ' ' + c : ''}" data-buy="${skuOf(id)}"${off ? ' hidden' : ''}></div>`;
 const cabinet = (href, cur, s, c) => `<a class="${c}" data-shop-ui href="${href('account/')}"${cur === 'account' ? ' aria-current="page"' : ''}>${s}</a>`;
 export const demoStrip = () => '<p class="demo-s" role="note"><span><b>Демо-магазин.</b> Данные остаются в этом браузере, цены вымышленные.</span><a href="?demo=0">Выйти из демо</a></p>';
 export const loginButton = ({ href, icon, cur }) => cabinet(href, cur, `${icon('user')}<span>Вход<i> / Регистрация</i> B2B</span>`, 'b2b');

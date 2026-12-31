@@ -3,6 +3,9 @@
   "sku": "DTM-SA",
   "slug": "dtm-sa",
   "kind": "dtm",
+  "category": "dtm:S",
+  "series": "S",
+  "status": "active",
   "name": "DTM SA",
   "active": true
  },
@@ -10,6 +13,9 @@
   "sku": "DTM-SB",
   "slug": "dtm-sb",
   "kind": "dtm",
+  "category": "dtm:S",
+  "series": "S",
+  "status": "active",
   "name": "DTM SB",
   "active": true
  },
@@ -17,6 +23,9 @@
   "sku": "DTM-SC",
   "slug": "dtm-sc",
   "kind": "dtm",
+  "category": "dtm:S",
+  "series": "S",
+  "status": "active",
   "name": "DTM SC",
   "active": true
  },
@@ -24,6 +33,9 @@
   "sku": "DTM-MB",
   "slug": "dtm-mb",
   "kind": "dtm",
+  "category": "dtm:M",
+  "series": "M",
+  "status": "active",
   "name": "DTM MB",
   "active": true
  },
@@ -31,6 +43,9 @@
   "sku": "DTM-MC",
   "slug": "dtm-mc",
   "kind": "dtm",
+  "category": "dtm:M",
+  "series": "M",
+  "status": "active",
   "name": "DTM MC",
   "active": true
  },
@@ -38,6 +53,9 @@
   "sku": "DTM-MF",
   "slug": "dtm-mf",
   "kind": "dtm",
+  "category": "dtm:M",
+  "series": "M",
+  "status": "active",
   "name": "DTM MF",
   "active": true
  },
@@ -45,6 +63,9 @@
   "sku": "DTM-X",
   "slug": "dtm-x-series",
   "kind": "dtm",
+  "category": "dtm:X",
+  "series": "X",
+  "status": "active",
   "name": "DTM X series",
   "active": true
  },
@@ -52,6 +73,9 @@
   "sku": "DTM-L1",
   "slug": "dtm-l1",
   "kind": "dtm",
+  "category": "dtm:L",
+  "series": "L",
+  "status": "archive",
   "name": "DTM L1",
   "active": false
  },
@@ -59,6 +83,9 @@
   "sku": "DTM-L2",
   "slug": "dtm-l2",
   "kind": "dtm",
+  "category": "dtm:L",
+  "series": "L",
+  "status": "archive",
   "name": "DTM L2",
   "active": false
  },
@@ -66,6 +93,9 @@
   "sku": "DTM-L3",
   "slug": "dtm-l3",
   "kind": "dtm",
+  "category": "dtm:L",
+  "series": "L",
+  "status": "archive",
   "name": "DTM L3",
   "active": false
  },
@@ -73,6 +103,9 @@
   "sku": "DTM-L3R",
   "slug": "dtm-l3r",
   "kind": "dtm",
+  "category": "dtm:L",
+  "series": "L",
+  "status": "archive",
   "name": "DTM L3R",
   "active": false
  },
@@ -80,6 +113,9 @@
   "sku": "DTM-A1",
   "slug": "dtm-a1",
   "kind": "dtm",
+  "category": "dtm:A",
+  "series": "A",
+  "status": "support",
   "name": "DTM A1",
   "active": false
  },
@@ -87,6 +123,9 @@
   "sku": "DTM-A2",
   "slug": "dtm-a2",
   "kind": "dtm",
+  "category": "dtm:A",
+  "series": "A",
+  "status": "support",
   "name": "DTM A2",
   "active": false
  },
@@ -94,6 +133,9 @@
   "sku": "DTM-A3",
   "slug": "dtm-a3",
   "kind": "dtm",
+  "category": "dtm:A",
+  "series": "A",
+  "status": "support",
   "name": "DTM A3",
   "active": false
  },
@@ -101,6 +143,9 @@
   "sku": "DTM-A4W",
   "slug": "dtm-a4w",
   "kind": "dtm",
+  "category": "dtm:C4",
+  "series": "C4",
+  "status": "support",
   "name": "DTM A4W",
   "active": false
  },
@@ -108,6 +153,9 @@
   "sku": "DTM-A4-MAX",
   "slug": "dtm-a4-max",
   "kind": "dtm",
+  "category": "dtm:C4",
+  "series": "C4",
+  "status": "support",
   "name": "DTM A4 MAX",
   "active": false
  },
@@ -115,6 +163,9 @@
   "sku": "DTM-C4",
   "slug": "dtm-c4",
   "kind": "dtm",
+  "category": "dtm:C4",
+  "series": "C4",
+  "status": "support",
   "name": "DTM C4",
   "active": false
  },
@@ -122,6 +173,9 @@
   "sku": "DTM-B1",
   "slug": "dtm-b1",
   "kind": "dtm",
+  "category": "dtm:B",
+  "series": "B",
+  "status": "support",
   "name": "DTM B1",
   "active": false
  },
@@ -129,6 +183,9 @@
   "sku": "DTM-B2",
   "slug": "dtm-b2",
   "kind": "dtm",
+  "category": "dtm:B",
+  "series": "B",
+  "status": "support",
   "name": "DTM B2",
   "active": false
  },
@@ -136,6 +193,9 @@
   "sku": "DTM-C0",
   "slug": "dtm-c0",
   "kind": "dtm",
+  "category": "dtm:C",
+  "series": "C",
+  "status": "support",
   "name": "DTM C0",
   "active": false
  },
@@ -143,6 +203,9 @@
   "sku": "DTM-C1",
   "slug": "dtm-c1",
   "kind": "dtm",
+  "category": "dtm:C",
+  "series": "C",
+  "status": "support",
   "name": "DTM C1",
   "active": false
  },
@@ -150,6 +213,9 @@
   "sku": "DTM-C2",
   "slug": "dtm-c2",
   "kind": "dtm",
+  "category": "dtm:C",
+  "series": "C",
+  "status": "support",
   "name": "DTM C2",
   "active": false
  },
@@ -157,6 +223,9 @@
   "sku": "DTM-X3",
   "slug": "dtm-x3",
   "kind": "dtm",
+  "category": "dtm:X",
+  "series": "X",
+  "status": "support",
   "name": "DTM X3",
   "active": false
  },
@@ -164,6 +233,9 @@
   "sku": "DTM-X2",
   "slug": "dtm-x2",
   "kind": "dtm",
+  "category": "dtm:X",
+  "series": "X",
+  "status": "support",
   "name": "DTM X2",
   "active": false
  },
@@ -171,6 +243,8 @@
   "sku": "DTA-BCS",
   "slug": "dta-bcs",
   "kind": "dta",
+  "category": "dta",
+  "status": "active",
   "name": "DTA BCS",
   "active": true
  },
@@ -178,6 +252,8 @@
   "sku": "DTA-JSD",
   "slug": "dta-jsd",
   "kind": "dta",
+  "category": "dta",
+  "status": "active",
   "name": "DTA JSD",
   "active": true
  },
@@ -185,6 +261,8 @@
   "sku": "DTA-BTS-V5",
   "slug": "dta-bts-v5",
   "kind": "dta",
+  "category": "dta",
+  "status": "active",
   "name": "DTA BTS v5",
   "active": true
  },
@@ -192,6 +270,8 @@
   "sku": "DTA-BTS-V6",
   "slug": "dta-bts-v6",
   "kind": "dta",
+  "category": "dta",
+  "status": "active",
   "name": "DTA BTS v6",
   "active": true
  },
@@ -199,6 +279,8 @@
   "sku": "DUT-HLS",
   "slug": "dut-hls",
   "kind": "dta",
+  "category": "dta",
+  "status": "active",
   "name": "ДУТ HLS",
   "active": true
  },
@@ -206,6 +288,8 @@
   "sku": "DUT-BLS",
   "slug": "dut-bls",
   "kind": "dta",
+  "category": "dta",
+  "status": "active",
   "name": "ДУТ BLS",
   "active": true
  },
@@ -213,14 +297,27 @@
   "sku": "DTA-BWS",
   "slug": "dta-bws",
   "kind": "dta",
+  "category": "dta",
+  "status": "active",
   "name": "DTA BWS",
   "active": true
  },
  {
   "sku": "ASN-BG24-M2",
   "slug": "asn",
-  "kind": "asn",
+  "kind": "special",
+  "category": "special",
+  "status": "active",
   "name": "АСН БГ24-АСН-М2",
   "active": true
+ },
+ {
+  "sku": "UVEOS",
+  "slug": "uveos",
+  "kind": "special",
+  "category": "special",
+  "status": "active",
+  "name": "УВЭОС",
+  "active": false
  }
 ]

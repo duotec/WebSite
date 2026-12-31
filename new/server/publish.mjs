@@ -1,0 +1,88 @@
+// Публикация: карточки из базы -> копия исходников сайта -> tools/build.mjs -> SITE_OUT/releases/<время> -> ссылка SITE_OUT/current.
+// Ссылка меняется одним действием, поэтому посетитель видит либо старый сайт, либо новый целиком
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, readlinkSync, rmSync } from 'node:fs';
+import { chmod, cp, mkdir, open, readdir, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+
+const KEEP = 5, PRIVATE = ['src', 'data', 'tools', 'server'], skip = n => n === 'server' || n === 'node_modules' || n.startsWith('.');
+const TIMEOUT = 180e3;
+class Told extends Error {} // текст для менеджера
+
+export function publisher({ db, cfg, get, run, now, ready, list }) {
+  const root = cfg.siteOut, enabled = !!root && ready && existsSync(join(cfg.siteSrc, 'tools/build.mjs')), work = n => join(root, '.work-' + n), cur = join(root, 'current');
+  const own = new Map(JSON.parse(readFileSync(new URL('./products.json', import.meta.url), 'utf8')).map(p => [p.slug, p.sku]));
+  const live = () => { try { return basename(readlinkSync(cur)); } catch { return null; } };
+  // Метка исходников: после обновления сайта разработчиком панель тоже предложит публикацию
+  const srcHash = () => { const h = createHash('md5'); const go = d => { for (const e of readdirSync(join(cfg.siteSrc, d), { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) { const f = d + '/' + e.name; if (e.isDirectory()) go(f); else h.update(f).update(readFileSync(join(cfg.siteSrc, f))); } }; ['src', 'tools', 'data', 'assets'].forEach(go); return h.digest('hex'); };
+  const src = enabled ? srcHash() : null;
+  const S = () => get('SELECT * FROM publish_state WHERE id = 1');
+  const done = (s, warnings) => run('UPDATE publish_state SET site_rev = ?, site_src = ?, at = ?, error = NULL, warnings = ?, running = NULL WHERE id = 1', s.running_rev, src, now(), JSON.stringify(warnings));
+  const failed = msg => run('UPDATE publish_state SET error = ?, running = NULL WHERE id = 1', msg);
+  let child = null, busy = null, stopped = false;
+
+  // Сервер перезапустили посреди публикации: либо ссылка уже новая, либо сайт прежний
+  const was = S(); if (was.running) { if (live() === was.running) done(was, []); else failed('Публикацию прервал перезапуск сервера. На сайте прежняя версия, запустите ещё раз'); }
+  if (enabled && existsSync(root)) for (const f of readdirSync(root)) if (f.startsWith('.work-')) rmSync(join(root, f), { recursive: true, force: true });
+
+  // Файлы данных в том же виде, что в папке сайта: без правок страницы выходят байт в байт те же
+  const files = () => {
+    const sku = c => (own.get(c.id) ?? c.id.toUpperCase()) === c.sku ? {} : { sku: c.sku }, on = c => c.status === 'active', dtm = list('dtm'), old = c => ({ ...(on(c) ? {} : { status: c.status }), ...(c.replacement ? { replacement: c.replacement } : {}) });
+    const read = f => JSON.parse(readFileSync(join(cfg.siteSrc, 'data', f), 'utf8')).rows;
+    return {
+      'dtm.json': { rows: read('dtm.json'), models: dtm.filter(on).map(c => ({ id: c.id, name: c.name, series: c.series, values: c.data, ...sku(c) })) },
+      'legacy.json': dtm.filter(c => !on(c)).map(c => ({ id: c.id, name: c.name, series: c.series, replacement: c.replacement, price: c.price, values: c.data, ...sku(c), status: c.status })),
+      'dta.json': { rows: read('dta.json'), modules: list('dta').map(c => ({ id: c.id, name: c.name, values: c.data, ...sku(c), ...old(c) })) },
+      'specials.json': list('special').map(c => ({ id: c.id, product: c.name, ...c.data, ...sku(c), ...old(c) })),
+    };
+  };
+  const build = dir => new Promise((ok, no) => {
+    // Окружение пустое, доступ только к своей папке: ключи и база сборке не видны
+    const p = child = spawn(process.execPath, ['--permission', `--allow-fs-read=${dir}`, `--allow-fs-write=${dir}`, 'tools/build.mjs', '--publish'], { cwd: dir, env: {}, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = '', late = false; const kill = () => p.kill('SIGKILL'), t = setTimeout(() => { late = true; kill(); }, cfg.buildTimeout || TIMEOUT); process.once('exit', kill);
+    p.stdout.on('data', d => { if (out.length < 1e6) out += d; }); p.stderr.on('data', d => { if (err.length < 1e5) err += d; });
+    p.on('error', no); p.on('close', code => {
+      clearTimeout(t); process.removeListener('exit', kill); child = null;
+      if (code === 0) return ok(JSON.parse(/^WARNINGS (.*)$/m.exec(out)?.[1] || '[]'));
+      console.error('[публикация]', err || out); no(new Told(late ? 'Сборка сайта заняла слишком много времени' : `Сайт не собрался. Передайте разработчику: ${(/^\w*Error.*$/m.exec(err)?.[0] || err.trim().split('\n').at(-1) || `код ${code}`).slice(0, 300)}`));
+    });
+  });
+  // Права для nginx (у сервера umask 077) и запись на диск до переключения ссылки
+  const settle = async d => { for (const e of await readdir(d, { withFileTypes: true })) { const f = join(d, e.name); if (e.isDirectory()) await settle(f); else { const h = await open(f, 'r+'); try { await h.chmod(0o644); await h.sync(); } finally { await h.close(); } } } await chmod(d, 0o755); await flush(d); };
+  const flush = async d => { const h = await open(d, 'r'); try { await h.sync(); } finally { await h.close(); } };
+
+  async function go(s, data, pages) {
+    const tmp = work(s.running), rel = join(root, 'releases'); await mkdir(rel, { recursive: true });
+    try {
+      await cp(cfg.siteSrc, tmp, { recursive: true, dereference: true, filter: f => f === cfg.siteSrc || !skip(basename(f)) });
+      await mkdir(join(tmp, 'data'), { recursive: true }); for (const [f, x] of Object.entries(data)) await writeFile(join(tmp, 'data', f), JSON.stringify(x));
+      const warnings = await build(await realpath(tmp));
+      for (const f of ['index.html', 'sitemap.xml', 'en/index.html', ...pages]) if (!existsSync(join(tmp, f))) throw new Told(`Сайт собрался не полностью, нет файла ${f}`);
+      for (const f of await readdir(tmp)) if (PRIVATE.includes(f) || f.endsWith('.md')) await rm(join(tmp, f), { recursive: true });
+      await settle(tmp); if (stopped) return;
+      await rename(tmp, join(rel, s.running)); await chmod(rel, 0o755); await flush(rel);
+      const next = cur + '.new'; await rm(next, { force: true }); await symlink(join('releases', s.running), next); await rename(next, cur); await flush(root);
+      if (!stopped) done(s, warnings);
+      const all = (await readdir(rel)).sort(), keep = new Set([...all.slice(-KEEP), live()]); for (const f of all) if (!keep.has(f)) await rm(join(rel, f), { recursive: true, force: true });
+    } catch (e) {
+      if (stopped) return;
+      if (!(e instanceof Told)) console.error('[публикация]', e);
+      // ссылка могла уже смениться, а сбой случился при уборке старых версий
+      if (live() !== s.running) failed(`${e instanceof Told ? e.message : `Не удалось опубликовать: ${e.code || e.message}`}. На сайте прежняя версия`);
+    } finally { await rm(tmp, { recursive: true, force: true }).catch(() => {}); }
+  }
+  return {
+    enabled,
+    touch: () => run('UPDATE publish_state SET rev = rev + 1 WHERE id = 1'),
+    state: () => { const s = S(); return { enabled, dirty: s.rev !== s.site_rev || enabled && s.site_src !== src, at: s.at, running: !!s.running, error: s.error, warnings: JSON.parse(s.warnings) }; },
+    start() {
+      if (busy || S().running) return false;
+      const data = files(); run('UPDATE publish_state SET running = ?, running_rev = rev, error = NULL WHERE id = 1', now().replace(/[:.]/g, '-'));
+      busy = go(S(), data, [...data['dtm.json'].models, ...data['legacy.json'], ...data['dta.json'].modules].map(c => `catalog/${c.id}/index.html`)).finally(() => { busy = null; });
+      return true;
+    },
+    // Перед закрытием базы: сборку прерываем, на сайте остаётся прежняя версия
+    async stop() { stopped = true; child?.kill('SIGKILL'); await busy; },
+  };
+}
