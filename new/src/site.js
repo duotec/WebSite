@@ -200,14 +200,14 @@ if (F) {
   const pulse = () => { if (!calm.matches) tr.forEach((g, i) => $('.z', g).animate([{ strokeDasharray: '4 300', strokeDashoffset: 4 }, { strokeDasharray: '4 300', strokeDashoffset: -100 }], { duration: 620, delay: i * 45, easing: 'ease-in-out' })); };
 
   /* рейс: базовая модель сайта плюс событие */
-  const N = 48, h = {}; let n = -N, ev = '', k = 0, stop = 0, dr = 0, tp = 0, fs = 0, paused = false, seen = true, buf = [];
+  const N = 48, h = {}; let n = -N, ev = '', k = 0, stop = 0, dr = 0, tp = 0, fs = 0, paused = false, seen = true, buf = [], own = false, idle = 0, turn = 0;
   ids.forEach(i => { h[i] = []; });
   const next = () => {
     n++; if (ev) k++;
-    const go = ev === 'drain' && k < 9;
+    const go = (ev === 'drain' && k < 9) || (ev === 'fill' && k < 8);
     stop += ((go ? 0 : 1) - stop) * .5; if (n < -N + 2) stop = 1;
     fs += ((ev === 'fast' && k < 8 ? 1 : 0) - fs) * .55; tp += ((ev === 'warm' && k < 9 ? 1 : 0) - tp) * .28;
-    if (go && k > 1 && k < 8) dr += 14 / 6;
+    if (ev === 'drain' && k > 1 && k < 8) dr += 14 / 6; if (ev === 'fill' && k > 2) dr = Math.max(0, dr - full / 5);
     const a = liveAt(n), s = (a.speed + (96 - a.speed) * fs) * stop, sp = s < 1 ? 0 : s;
     return { ...a, speed: sp, rpm: go && k > 2 ? 0 : rpmAt(sp), fuel: a.fuel - dr, temp: a.temp + 9.5 * tp };
   };
@@ -218,16 +218,21 @@ if (F) {
     $('#pos', F).textContent = `${(55.75338 + Math.sin(n / 60) * .01).toFixed(5)}, ${(37.60445 + n % 900 * .00021).toFixed(5)}`;
   };
   const alarm = (i, on) => [$(`.ch[data-ch=${i}]`, F), $(`g[data-c=${i}]`, T)].forEach(e => e && e.classList.toggle('al', on));
-  let told = '', was = false;
-  const say = (b, t, ok, key = b) => { if (key !== told) { told = key; $('#f1-s').textContent = `${b} ${t}`; } $('.f1-g', F).innerHTML = `<time>${new Date().toLocaleTimeString(lang === 'en' ? 'en-GB' : lang, { hour: '2-digit', minute: '2-digit' })}</time><b${ok ? ' class="ok"' : ''}>${b}</b> ${t}`; };
+  let told = '', was = false, full = 0;
+  const pin = $('.f1-al', F), flag = x => { if (x) pin.textContent = x; pin.classList.toggle('on', !!x); };
+  const say = (b, t, ok, key = b) => { if (key !== told) { told = key; if (own) $('#f1-s').textContent = `${b} ${t}`; } $('.f1-g', F).innerHTML = `<time>${new Date().toLocaleTimeString(lang === 'en' ? 'en-GB' : lang, { hour: '2-digit', minute: '2-digit' })}</time><b${ok ? ' class="ok"' : ''}>${b}</b> ${t}`; };
   const CH = { drain: 'fuel', warm: 'temp', fast: 'speed' }, btns = $$('.f1-e button', F);
-  const mark = () => btns.forEach(b => { b.setAttribute('aria-pressed', b.dataset.e === ev); b.setAttribute('aria-disabled', !!ev && !paused); });
-  const end = () => { if (ev === 'warm') say(LG[16], '', 1); if (ev === 'fast') say(LG[17], '', 1); if (was) setP(true); was = false; ids.forEach(i => alarm(i, false)); ev = ''; mark(); };
-  const start = e => {
-    if (ev) { setP(false); return; } was = paused; told = ''; ev = e; k = 0; setP(false); $('.f1-l', F).scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+  const mark = () => btns.forEach(b => { b.setAttribute('aria-pressed', b.dataset.e === ev); });
+  const end = () => { if (ev === 'warm') say(LG[16], '', 1); if (ev === 'fast') say(LG[17], '', 1); if (ev === 'fill') dr = 0; if (was) setP(true); was = own = false; idle = 0; flag(); ids.forEach(i => alarm(i, false)); ev = ''; mark(); };
+  /* показ событий по кругу, как в рейсе; выбранное вручную прерывает текущее */
+  const TOUR = ['drain', 'warm', 'fast', 'off', 'fill'];
+  const cut = () => { F.classList.remove('off'); buf.splice(0).forEach(put); flag(); ids.forEach(i => alarm(i, false)); ev = ''; };
+  const start = (e, hand) => {
+    if (hand) { if (e === ev && ev) { setP(false); return; } was = paused || (own && was); cut(); own = true; setP(false); $('.f1-l', F).scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); }
+    told = ''; ev = e; k = 0; turn = (TOUR.indexOf(e) + 1) % TOUR.length; full = dr;
     if (e === 'drain' && dr > 30) dr = 0;
     if (e === 'off') { buf = []; F.classList.add('off'); $('.f1-mem b', F).textContent = 0; draw(); say(LG[1], LG[2]); }
-    else say({ drain: LG[3], warm: LG[4], fast: LG[5] }[e], LG[6]);
+    else say({ drain: LG[3], warm: LG[4], fast: LG[5], fill: LG[3] }[e], LG[6]);
     mark();
   };
   const tick = () => {
@@ -235,22 +240,24 @@ if (F) {
       const a = next(); buf.push(a); $('.f1-mem b', F).textContent = buf.length;
       if (k > 8) {
         F.classList.remove('off'); say(LG[7], `${buf.length} ${LG[8]}`, 1);
-        const q = buf; buf = []; const run = () => { const x = q.shift(); if (!x) return end(); put(x); draw(); if (calm.matches) run(); else { pulse(); setTimeout(run, 110); } }; ev = 'sync'; run();
+        const q = buf; const run = () => { if (ev !== 'sync' || q !== buf) return; const x = q.shift(); if (!x) return end(); put(x); draw(); if (calm.matches) run(); else { pulse(); setTimeout(run, 110); } }; ev = 'sync'; mark(); run();
       }
       return;
     }
     if (ev === 'sync') return;
+    if (!ev && ++idle > 4) { if (TOUR[turn] === 'fill' && !dr) turn = 0; start(TOUR[turn]); }
     const a = next(); pulse(); put(a); setTimeout(draw, calm.matches ? 0 : 560);
-    if (ev === 'fast' && a.speed > 90) { alarm('speed', true); if (k > 3) say(LG[9], `· ${LG[10]}. ${LG[11]}`); }
-    if (ev === 'warm' && a.temp > -15) { alarm('temp', true); if (k < 11) say(`${LG[12]} ${f(a.temp, 1)} °C`, `· ${LG[13]}. ${LG[11]}`, 0, 'warm'); }
-    if (ev === 'drain' && k > 3) { alarm('fuel', true); if (k > 7) say(LG[14], `· ${LG[15]}. ${LG[11]}`); }
+    if (ev === 'fast' && a.speed > 90) { alarm('speed', true); flag(LG[9]); if (k > 3) say(LG[9], `· ${LG[10]}. ${LG[11]}`); }
+    if (ev === 'warm' && a.temp > -15) { alarm('temp', true); flag(`${LG[12]} ${f(a.temp, 1)} °C`); if (k < 11) say(`${LG[12]} ${f(a.temp, 1)} °C`, `· ${LG[13]}. ${LG[11]}`, 0, 'warm'); }
+    if (ev === 'drain' && k > 3) { alarm('fuel', true); flag(k > 7 ? LG[14] : LG[18]); if (k > 7) say(LG[14], `· ${LG[15]}. ${LG[11]}`); }
+    if (ev === 'fill' && k > 7) say(LG[19], LG[20], 1);
     if (ev && k > 15) end();
   };
   const pb = $('#live-btn', F), setP = p => { paused = p; $('.f1-l', F).classList.toggle('paused', p); pb.setAttribute('aria-label', p ? pb.dataset.r : pb.dataset.p); mark(); };
   pb.addEventListener('click', () => setP(!paused));
-  btns.forEach(b => b.addEventListener('click', () => start(b.dataset.e))); mark();
-  for (let i = 0; i < N; i++) put(next()); draw(); setP(calm.matches);
-  new IntersectionObserver(e => { seen = e.at(-1).isIntersecting; }).observe($('.f1-l', F));
+  btns.forEach(b => b.addEventListener('click', () => start(b.dataset.e, true))); mark();
+  for (let i = 0; i < N; i++) put(next()); draw(); setP(false);
+  new IntersectionObserver(e => { seen = e.at(-1).isIntersecting; }).observe(F);
   const lay = () => { wire(); if (CH[ev]) alarm(CH[ev], $(`.ch[data-ch=${CH[ev]}]`, F).classList.contains('al')); };
   lay(); new ResizeObserver(lay).observe(F); document.fonts?.ready.then(lay);
   setInterval(() => { if (seen && !document.hidden && !paused) tick(); }, 1000);

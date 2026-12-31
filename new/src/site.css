@@ -498,3 +498,4 @@ html:not(.js) .vw-side li button{pointer-events:none}html:not(.js) .vw-side li b
 .nt-b .wrap{position:relative;padding-right:64px}.nt-b p{flex:1 1 320px;overflow-wrap:anywhere}.nt-b:not(:has(.nt-x)) .wrap{padding-right:24px}.nt-info.nt-b .wrap{border-color:var(--line2);background:var(--alt)}.nt-warn.nt-b .wrap{border-color:#fcd34d;border-width:2px}
 @media(max-width:620px){.nt{padding:10px 52px 10px 16px;text-align:left;font-size:14px}.nt:not(:has(.nt-x)){padding-right:16px}.nt-x{right:4px}.nt-b .nt-x{top:8px;margin:0}.nt-b .btn{margin-right:-40px;width:calc(100% + 40px)!important}.nt-b:not(:has(.nt-x)) .btn{margin:0;width:100%!important}}
 @media print{.nt,.nt-b{display:none!important}}@media(forced-colors:active){.nt{border-bottom:1px solid CanvasText}}
+.f1-al{transition:opacity .2s}.f1-al.on{opacity:1}.f1.off .f1-al{opacity:0}
