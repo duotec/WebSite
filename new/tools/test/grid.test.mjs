@@ -52,3 +52,5 @@ test('проверка до отправки', () => {
   eq(run(D({ 'a:3': 'ок' })), {}); eq(Object.keys(run(D({ 'a:3': 'x'.repeat(301), 'a:1': '', 'a:name': 'dtm b' }))).sort(), ['a:1', 'a:3', 'a:name']);
   eq(Object.keys(run(D({ 'a:status': 'support' }))).sort(), ['a:replacement', 'a:status']); assert.match(run(D({ 'a:status': 'чтo-то' }))['a:status'], /из списка/); eq(run(D({ 'b:status': 'active' })), {});
 });
+test('описание: абзацы и списки', () => { eq(G.blocks('a\nb\n\n- x\n- y\nc'), [{ p: ['a', 'b'] }, { ul: ['x', 'y'] }, { p: ['c'] }]); eq(G.blocks(''), []); eq(G.blocks('-40 °C\n-'), [{ p: ['-40 °C', '-'] }]); });
+test('московское время', () => { assert.equal(G.utc('2027-01-01T00:00'), '2026-12-31T21:00:00.000Z'); assert.equal(G.msk('2026-12-31T21:00:00.000Z'), '2027-01-01T00:00'); assert.equal(G.utc(''), null); assert.equal(G.msk(null), ''); });

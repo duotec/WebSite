@@ -107,5 +107,11 @@ const check = (d, { byId, val, name, all }) => {
   return e;
 };
 
-root.DTGrid = { clean, filled, percent, differs, words, fold, match, swap, split, parse, build, rect, has, size, each, move, edge, next, place, fill, stretch, key, unkey, set, rebase, settle, total, patch, history, check };
+/* ---------- описание и время ---------- */
+// Описание карточки: пустая строка делит абзацы, строки с «- » список. [{ p: [строки] } | { ul: [строки] }]
+const blocks = t => { const out = []; let cur = null; for (const s of String(t ?? '').replace(/\r\n?/g, '\n').split('\n').map(x => x.trim())) { const li = /^- +(.+)/.exec(s), k = li ? 'ul' : 'p'; if (!s) { cur = null; continue; } if (!cur?.[k]) out.push(cur = { [k]: [] }); cur[k].push(li ? li[1] : s); } return out; };
+// Поле datetime-local показывает московское время, на сервере UTC
+const msk = iso => iso ? new Date(+new Date(iso) + 108e5).toISOString().slice(0, 16) : '', utc = s => s ? new Date(s + ':00+03:00').toISOString() : null;
+
+root.DTGrid = { blocks, msk, utc, clean, filled, percent, differs, words, fold, match, swap, split, parse, build, rect, has, size, each, move, edge, next, place, fill, stretch, key, unkey, set, rebase, settle, total, patch, history, check };
 })(globalThis);
