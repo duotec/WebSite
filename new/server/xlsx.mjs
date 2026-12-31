@@ -4,7 +4,7 @@ import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 
 export class XlsxError extends Error {}
 const no = m => { throw new XlsxError(m); };
-const MAX = { files: 300, part: 8 << 20, rows: 300, cols: 200 };
+const MAX = { files: 300, part: 8 << 20, rows: 300, cols: 200, text: 32767 }; // text: предел ячейки в самом Excel
 const BROKEN = 'Файл повреждён. Откройте его в Excel и сохраните заново';
 
 /* ---------- ZIP ---------- */
@@ -70,7 +70,7 @@ function walk(src, { open, close = () => {}, chars = () => {} }) {
     if (z >= src.length) no(BROKEN);
     const t = src.slice(a + 1, z), name = /^[/?]?([^\s/]+)/.exec(t)?.[1].replace(/^.*:/, ''); i = z + 1;
     if (t[0] === '?') continue; if (t[0] === '/') { close(name); continue; }
-    const at = {}; for (const m of t.matchAll(/([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) at[m[1].replace(/^.*:/, '')] = text(m[2] ?? m[3]);
+    const at = {}; for (const m of t.matchAll(/(?<![\w.:-])([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) at[m[1].replace(/^.*:/, '')] = text(m[2] ?? m[3]);
     open(name, at); if (t.endsWith('/')) close(name);
   }
 }
@@ -78,7 +78,8 @@ function walk(src, { open, close = () => {}, chars = () => {} }) {
 const unesc = s => s.replace(/_x([\da-f]{4})_/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
 
 /* ---------- книга ---------- */
-const colNo = ref => [...ref.replace(/\d.*/, '')].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+// Столбцов в Excel не больше трёх букв. Адрес длиннее дал бы бесконечность и зацикливание в colName
+const colNo = ref => /^[A-Z]{1,3}\d*$/.test(ref) ? [...ref.replace(/\d.*/, '')].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1 : no(BROKEN);
 export const colName = i => { let s = ''; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
 const DATE = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
 
@@ -88,7 +89,7 @@ export function readBook(buf) {
   const rel = {}; walk(str('xl/_rels/workbook.xml.rels'), { open: (n, a) => { if (n === 'Relationship') rel[a.Id] = a.Target.startsWith('/') ? a.Target.slice(1) : 'xl/' + a.Target; } });
   const sheets = []; walk(str('xl/workbook.xml'), { open: (n, a) => { if (n === 'sheet') sheets.push({ name: a.name, path: rel[a.id] }); } });
   let shared, xfs;
-  const strings = () => { if (shared) return shared; shared = []; let on = false, ph = false, s = ''; if (z.has('xl/sharedStrings.xml')) walk(str('xl/sharedStrings.xml'), { open: n => { if (n === 'si') s = ''; if (n === 't') on = true; if (n === 'rPh') ph = true; }, chars: t => { if (on && !ph) s += t; }, close: n => { if (n === 't') on = false; if (n === 'rPh') ph = false; if (n === 'si') shared.push(unesc(s)); } }); return shared; };
+  const strings = () => { if (shared) return shared; shared = []; let on = false, ph = false, s = ''; if (z.has('xl/sharedStrings.xml')) walk(str('xl/sharedStrings.xml'), { open: n => { if (n === 'si') s = ''; if (n === 't') on = true; if (n === 'rPh') ph = true; }, chars: t => { if (on && !ph) s += t; }, close: n => { if (n === 't') on = false; if (n === 'rPh') ph = false; if (n === 'si') { if (s.length > MAX.text) no(BROKEN); shared.push(unesc(s)); } } }); return shared; };
   const format = i => {
     if (!xfs) { xfs = []; const own = {}; let on = false; if (z.has('xl/styles.xml')) walk(str('xl/styles.xml'), { open: (n, a) => { if (n === 'numFmt') own[a.numFmtId] = a.formatCode || ''; if (n === 'cellXfs') on = true; if (on && n === 'xf') { const c = (own[a.numFmtId] || '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''); xfs.push(DATE.has(+a.numFmtId) || /[dmyhs]/i.test(c.replace(/general/i, '')) ? 'date' : ['9', '10'].includes(a.numFmtId) || c.includes('%') ? 'percent' : ''); } }, close: n => { if (n === 'cellXfs') on = false; } }); }
     return xfs[i] || '';

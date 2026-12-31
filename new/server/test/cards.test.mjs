@@ -136,3 +136,9 @@ test('чистка текста и адреса страниц', () => {
   assert.equal(clean(' DuoTec\u0007 HUB \ue000'), 'DuoTEC HUB'); assert.equal(clean('X-Line 1–24 р/сут'), 'X series 1–24 раза в сутки'); for (const x of ['подъема кузова, стрелы, угла', 'Детекция помех GPS/ГЛОНАСС']) assert.equal(clean(clean(x)), clean(x));
   assert.equal(slug('ДУТ HLS'), 'dut-hls'); assert.equal(slug('АСН БГ24-М2'), 'asn-bg24-m2'); assert.equal(slug('DTM A4 MAX'), 'dtm-a4-max');
 });
+
+test('файл или текст, который раньше вешал сервер, разбирается быстро', async t => {
+  const S = await open(t), f = await S.export(), sheet = x => raw(f, m => m.set('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData><row r="1">${x}</row></sheetData></worksheet>`))), quick = async b => { const t0 = Date.now(), r = await S.go('POST', '/cards/import?dry=1', b); assert.ok([200, 422].includes(r.status)); assert.ok(Date.now() - t0 < 3000, `${Date.now() - t0} мс`); };
+  await quick(sheet(`<c r="${'Z'.repeat(400)}1"><v>1</v></c>`)); await quick(sheet(`<c ${'a'.repeat(4e6)}></c>`)); await quick(sheet(`<c r="A1" t="inlineStr"><is><t>x${' '.repeat(4e6)}x</t></is></c>`));
+  const t0 = Date.now(); assert.equal((await S.go('POST', '/cards', { kind: 'dtm', name: 'x' + ' '.repeat(1.5e6) + 'x' })).status, 422); assert.ok(Date.now() - t0 < 3000);
+});
