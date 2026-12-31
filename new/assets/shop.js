@@ -20,17 +20,27 @@ S.qty = read;
 /* шапка */
 // прошлый доступ показываем сразу, чтобы карточки не меняли высоту, пока идёт ответ
 let access = S.token ? S.keep('access') || '' : 'guest';
-const enter = $$('.b2b,.b2b-t'), base = enter.map(a => a.innerHTML);
+const roles = $$('.demo-s [data-enter]'), enter = $$('.b2b,.b2b-t'), base = enter.map(a => a.innerHTML);
 const head = () => {
   const n = cart.count, c = $('.cart'), m = access === 'manager', who = S.token ? m ? 'Панель менеджера' : S.keep('who') || 'Кабинет' : '';
   $('b', c).hidden = !n; $('b', c).textContent = n > 99 ? '99+' : n; c.setAttribute('aria-label', n ? `Корзина, позиций: ${n}` : 'Корзина'); c.hidden = m;
   enter.forEach((a, i) => { if (!who) a.innerHTML = base[i]; else if ($('span', a)) $('span', a).textContent = who; else a.textContent = who; a.classList.toggle('in', !!who); if (who) a.title = who; else a.removeAttribute('title'); a.href = m ? R + 'manager/' : account; });
+  roles.forEach(b => { b.hidden = !!who && b.dataset.enter.startsWith('manager') === m; });
 };
 // кабинет сообщает имя компании после входа и пустую строку после выхода
 S.who = name => { S.keep('who', name || null); if (!S.token) { S.keep('access', null); access = 'guest'; } head(); };
 
+/* демо: вход одним нажатием из жёлтой строки и из панели менеджера */
+S.enter = async login => {
+  S.token = null; await S.api('POST', '/login', { login }); S.token = (await S.api('POST', '/code', { login, code: '111111' })).token; ['who', 'access'].forEach(k => S.keep(k, null));
+  const to = new URL(login.startsWith('manager') ? R + 'manager/' : account, location.href);
+  if (to.pathname !== location.pathname) return location.assign(to);
+  history.replaceState(null, '', to); location.reload();
+};
+roles.forEach(b => { b.onclick = () => S.enter(b.dataset.enter).catch(e => { b.textContent = e.message; }); });
+
 /* цены */
-const PLATE = { guest: [`${account}#register`, 'Цена после регистрации B2B'], pending: [account, 'Оптовая цена — после проверки компании'], blocked: [account, 'Доступ к ценам приостановлен'], manager: [R + 'manager/', 'Цены видны в панели менеджера'] };
+const PLATE = { guest: [`${account}#register`, 'Цена после регистрации B2B'], pending: [account, 'Оптовая цена\u00a0— после\u00a0проверки компании'], blocked: [account, 'Доступ к ценам приостановлен'], manager: [R + 'manager/', 'Цены видны в панели менеджера'] };
 const plate = () => { const p = PLATE[access] || PLATE.guest; return `<a href="${p[0]}">${p[1]}</a>`; };
 const price = p => p === null ? '<b class="ask-p">Цену уточнит менеджер</b>' : `<b>${S.money(p)}</b>`;
 const slots = $$('[data-buy]').map(el => ({ el, sku: el.dataset.buy, name: el.closest('article,.mcw,.pd-t')?.querySelector('h1,h3,h4')?.firstChild.textContent.trim() || el.dataset.buy }));

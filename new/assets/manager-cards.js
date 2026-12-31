@@ -13,7 +13,8 @@ const slug = s => s.toUpperCase().replace(/ДУТ/g, 'DUT').replace(/[^A-Z0-9]+/
 /* ---------- публикация ---------- */
 const strip = () => {
   const p = M.D.publish, w = p.warnings?.length ? `<details data-fold="tr"><summary>${plural(p.warnings.length, 'замечание', 'замечания', 'замечаний')} к публикации</summary><p>Строки без перевода на английской, испанской и казахской версиях показаны по-русски. Перевод добавляет администратор сайта.</p><ul>${p.warnings.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '', b = t => `<button class="btn pri sm" type="button" data-act="publish">${t}</button>`;
-  return (!p.enabled ? '<p><b>Публикация ещё не настроена.</b> Правки сохраняются, но на сайт пока не попадут. Подключить её может администратор сайта.</p>'
+  return (S.demo ? '<p><b>Это демо.</b> Правки карточек остаются в этом браузере, Excel здесь не работает. На рабочем сайте тут будет кнопка «Опубликовать на сайте».</p>'
+    : !p.enabled ? '<p><b>Публикация ещё не настроена.</b> Правки сохраняются, но на сайт пока не попадут. Подключить её может администратор сайта.</p>'
     : p.running ? '<p><b>Публикуем сайт.</b> Можно продолжать работу.</p>'
     : p.error ? `<p class="mg-hl"><b>Опубликовать не получилось, сайт остался прежним.</b> Перешлите администратору: ${esc(p.error)}</p>${b('Попробовать ещё раз')}`
     : p.dirty ? `<p><b>Есть неопубликованные изменения.</b> На сайте их пока не видно.</p>${b('Опубликовать на сайте')}` : `<p class="mut">Изменений нет.${p.at ? ` Сайт опубликован ${when(p.at)}.` : ''}</p>`) + msg + w;
@@ -26,16 +27,17 @@ const life = c => {
   const pick = (s, t) => `<form class="mg-row mg-in" data-form="life" data-id="${c.id}" data-st="${s}" novalidate><div class="fld"><label for="cl-${c.id}-${s}">Чем заменить</label><select id="cl-${c.id}-${s}" name="rep-${s}"><option value="">Выберите модель</option>${subs(c, c.replacement)}</select></div><button class="btn sm${s === c.status ? '' : ' pri'}" type="submit">${t}</button>${msg}</form>`;
   return `<section class="mg-b mg-next" data-box><div class="seg" role="group" aria-label="Жизненный цикл">${Object.entries(LIFE).map(([k, t]) => `<button type="button" data-act="life" data-id="${c.id}" data-st="${k}" id="cs-${c.id}-${k}" aria-pressed="${k === c.status}">${t}</button>`).join('')}</div>
 <p class="note">${{ active: 'На сайте среди актуальных.', support: 'Не продаётся, страница и документы остаются на сайте.', archive: 'Снята с производства, страница остаётся в архиве.' }[c.status]}${c.replacement && c.status === 'active' ? ` Замена на случай снятия: ${esc(byId(c.replacement)?.name)}.` : ''}</p>${msg}
-${c.status !== 'active' && c.kind !== 'special' ? pick(c.status, 'Сохранить замену') : ''}${['support', 'archive'].filter(s => s !== c.status).map(s => `<div class="mg-ask" data-fold="to-${s}" hidden><p>На странице посоветуем другую модель. Выберите её:</p>${pick(s, s === 'archive' ? 'Перевести в архив' : 'Перевести на поддержку')}</div>`).join('')}</section>`;
+${c.status !== 'active' && c.kind !== 'special' ? pick(c.status, 'Сохранить замену') : ''}${['support', 'archive'].filter(s => s !== c.status).map(s => `<div class="mg-ask" data-fold="to-${s}" hidden><p>На странице посоветуем другую модель. Выберите её.${deps(c).length ? ` Сейчас ${esc(c.name)} советуют вместо ${deps(c).map(x => esc(x.name).replaceAll(' ', '\u00a0')).join(', ')}: там тоже поставим новую замену.` : ''}</p>${pick(s, s === 'archive' ? 'Перевести в архив' : 'Перевести на поддержку')}</div>`).join('')}</section>`;
 };
 W.life = b => {
-  const c = byId(b.dataset.id), s = b.dataset.st, box = b.closest('[data-box]'), d = deps(c); if (s === c.status) return;
+  const c = byId(b.dataset.id), s = b.dataset.st, box = b.closest('[data-box]'); if (s === c.status) return;
   $$('[data-fold]', box).forEach(f => { f.hidden = true; });
-  if (s !== 'active' && d.length) { const m = $(':scope>.f-msg', box); m.className = 'f-msg err'; m.innerHTML = `Эту модель советуют вместо других. Сначала выберите им новую замену: ${d.map(x => `<a href="#cards/${x.id}">${esc(x.name)}</a>`).join(', ')}`; return; }
-  if (s !== 'active' && c.kind === 'dtm' && byId(c.replacement)?.status !== 'active') { const f = $(`[data-fold=to-${s}]`, box); f.hidden = false; $('select', f).focus(); return; }
+  if (s !== 'active' && (deps(c).length || c.kind === 'dtm' && byId(c.replacement)?.status !== 'active')) { const f = $(`[data-fold=to-${s}]`, box); f.hidden = false; $('select', f).focus(); return; }
   act(box, () => S.api('PATCH', `/admin/cards/${c.id}`, { status: s, ...(s === 'active' ? {} : { replacement: c.replacement }) }), `${c.name}: ${LIFE[s].toLowerCase()}`);
 };
-F.life = f => { const s = f.dataset.st, c = byId(f.dataset.id), v = $('select', f).value; if (!v && c.kind === 'dtm') return say(f, 'Выберите модель', 'err'); act(f, () => S.api('PATCH', `/admin/cards/${c.id}`, { status: s, replacement: v || null }), s === c.status ? 'Замена сохранена' : `${c.name}: ${LIFE[s].toLowerCase()}`); };
+F.life = f => { const s = f.dataset.st, c = byId(f.dataset.id), v = $('select', f).value, old = s === c.status ? [] : deps(c); if (!v && (c.kind === 'dtm' || old.length)) return say(f, 'Выберите модель', 'err');
+  // модель, которую советовали вместо других, снять нельзя: сначала ставим новую замену там
+  act(f, async () => { let n = 0; try { for (const x of old) { await S.api('PATCH', `/admin/cards/${x.id}`, { status: x.status, replacement: x.id === v ? null : v }); n++; } await S.api('PATCH', `/admin/cards/${c.id}`, { status: s, replacement: v || null }); } catch (e) { e.partial = n > 0; throw e; } }, s === c.status ? 'Замена сохранена' : `${c.name}: ${LIFE[s].toLowerCase()}`); };
 
 /* ---------- поля карточки ---------- */
 const field = (id, name, label, v, o = {}) => `<div class="mg-f1"><label for="${id}">${esc(label)}</label><div>${o.area ? `<textarea id="${id}" name="${name}" rows="${o.area}" maxlength="2000">${esc(v)}</textarea>` : o.sel ? `<select id="${id}" name="${name}">${Object.entries(o.sel).map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : `<input id="${id}" name="${name}" maxlength="${o.max || 200}" autocomplete="off"${o.list ? ` list="${o.list}"` : ''} value="${esc(v)}">`}${o.hint ? `<p class="note">${o.hint}</p>` : ''}<p class="mg-was" hidden><span>Было: ${esc(v) || 'пусто'}</span> <button type="button" data-act="revert" data-to="${id}">Вернуть</button></p></div></div>`;
@@ -91,12 +93,12 @@ F.create = f => {
 
 /* ---------- Excel ---------- */
 let file = null;
-W.xlsx = async b => { const box = b.closest('[data-box]'); say(box, 'Готовим файл…', 'wait'); try { M.dl(await S.api('GET', '/admin/cards.xlsx', null, { blob: true }), `DuoTEC_Data_Standard_${new Date().toLocaleDateString('sv')}.xlsx`); say(box, ''); } catch (e) { if (!lost(e)) say(box, e.message, 'err'); } };
+W.xlsx = async b => { const box = b.closest('[data-box]'); say(box, 'Готовим файл…', 'wait'); try { M.dl(await S.api('GET', '/admin/cards.xlsx', null, { blob: true }), `DuoTEC_Data_Standard_${new Date().toLocaleDateString('sv')}.xlsx`); say(box, ''); } catch (e) { if (!lost(e)) say(box, e.message, e.status === 501 ? '' : 'err'); } };
 W.xlclose = () => { const el = $('.mg-xl'); el.hidden = true; el.innerHTML = ''; file = null; };
 const dry = async x => {
   const el = $('.mg-xl'), close = '<button class="btn txt sm" type="button" data-act="xlclose">Закрыть</button>'; file = x; el.hidden = false; el.innerHTML = '<p>Проверяем файл…</p>'; let r;
   if (x.size > 10 << 20 || !/\.xlsx$/i.test(x.name)) r = { errors: ['Нужен файл .xlsx до 10 МБ'], changes: [], added: [], warnings: [] };
-  else try { r = await S.api('POST', '/admin/cards/import?dry=1', x); } catch (e) { if (lost(e)) return; r = { errors: [e.message], changes: [], added: [], warnings: [] }; }
+  else try { r = await S.api('POST', '/admin/cards/import?dry=1', x); } catch (e) { if (lost(e)) return; if (e.status === 501) { W.xlclose(); return say($('.mg-ct .mg-tools'), e.message); } r = { errors: [e.message], changes: [], added: [], warnings: [] }; }
   if (file !== x) return; const n = new Set(r.changes.map(c => c.id)).size, k = n + r.added.length, ul = (a, c) => a.length ? `<ul class="${c}">${a.slice(0, 50).map(t => `<li>${esc(t)}</li>`).join('')}${a.length > 50 ? `<li>и ещё ${a.length - 50}</li>` : ''}</ul>` : '';
   el.innerHTML = `<h2>${esc(x.name)}</h2>${r.errors.length ? `<p class="mg-hl"><b>В файле ошибки, загрузить нельзя.</b> Исправьте их и выберите файл снова.</p>${ul(r.errors, 'mg-hl')}` : `<p><b>${!k ? 'Менять нечего: в файле то же, что в карточках.' : [n ? `Изменится: ${plural(n, 'карточка', 'карточки', 'карточек')}` : '', r.added.length ? `добавится: ${r.added.map(a => esc(a.name)).join(', ')}` : ''].filter(Boolean).join('; ')}</b></p>`}${ul(r.warnings, 'note')}
 ${r.changes.length ? `<div class="tw"><table class="mg-t mg-xt"><thead><tr><th>Модель</th><th>Параметр</th><th>Было</th><th>Станет</th></tr></thead><tbody>${r.changes.map((c, i) => `<tr><td>${r.changes[i - 1]?.id === c.id ? '' : `<b>${esc(c.name)}</b>`}</td><td>${esc(c.field)}</td><td class="mut">${esc(c.from)}</td><td>${esc(c.to)}</td></tr>`).join('')}</tbody></table></div>` : ''}<div class="mg-row" data-box>${k && !r.errors.length ? '<button class="btn pri sm" type="button" data-act="xlgo">Загрузить в карточки</button>' : ''}${close}${msg}</div>`;

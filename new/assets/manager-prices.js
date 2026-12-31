@@ -66,14 +66,14 @@ PANE.rules = {
     return `<form data-form="rules" novalidate><h2>Формулы цен</h2><p>Сколько процентов прибавить к РРЦ. Например, −25 значит «на 25 % дешевле РРЦ». Пустое поле: формулы нет, цену вписывают вручную.</p>
 <div class="tw"><table class="mg-t mg-rt"><thead><tr><th>Категория</th>${FT.map(([, n]) => `<th>${n}, %</th>`).join('')}<th>Округлять</th></tr></thead><tbody><tr class="mg-all"><th scope="row">Вписать всем сразу</th>${FT.map(([t, n]) => `<td data-l="${short[t] || n}, %">${inp('all', t, n, '').replace('name=', 'data-all name=')}</td>`).join('')}<td></td></tr>
 ${live.map(c => { const r0 = M.D.rules.find(r => r.category === c)?.round_to || 100; return `<tr data-cat="${c}"><th scope="row"><b>${catName(c)}</b><small data-ex></small></th>${FT.map(([t, n]) => { const r = rule(c, t); return `<td data-l="${short[t] || n}, %">${inp(c, t, n, r ? pctText(r.percent) : '')}<small data-r="${t}"></small></td>`; }).join('')}<td data-l="Округлять"><select name="${c}|round" aria-label="Округление, ${catName(c)}">${ROUND.map(([v, x]) => `<option value="${v}"${v === r0 ? ' selected' : ''}>${x}</option>`).join('')}</select></td></tr>`; }).join('')}</tbody></table></div>
-${hand ? `<p class="mg-row"><span>Вписано вручную: ${plural(hand, 'цена', 'цены', 'цен')}. На них формулы не действуют.</span><button class="btn txt sm" type="button" data-act="unown">Перевести на формулы</button></p>` : ''}<div class="mg-row"><button class="btn pri sm" type="submit" id="r-ok">Сохранить формулы</button><button class="btn txt sm" type="button" data-act="unpane">Закрыть без сохранения</button>${msg}</div></form>`;
+${hand ? `<p class="mg-row"><span>Вписано вручную: ${plural(hand, 'цена', 'цены', 'цен')}. Формулы такие цены не меняют.</span><button class="btn txt sm" type="button" data-act="unown">Перевести на формулы</button></p>` : ''}<div class="mg-row"><button class="btn pri sm" type="submit" id="r-ok">Сохранить формулы</button><button class="btn txt sm" type="button" data-act="unpane">Закрыть без сохранения</button>${msg}</div></form>`;
   },
   live(el, e) {
     if (e?.matches('[data-all]')) { const t = e.name.split('|')[1]; $$(`tr[data-cat] [name$="|${t}"]`, el).forEach(i => { i.value = e.value; }); }
     for (const tr of $$('tr[data-cat]', el)) {
       const c = tr.dataset.cat, p = M.D.products.find(p => p.category === c && p.active && p.price_base), rt = +$('select', tr).value;
       $('[data-ex]', tr).textContent = p ? `${p.name}: ${money(p.price_base)}` : '';
-      for (const [t] of FT) { const i = $(`[name$="|${t}"]`, tr), v = signed(i.value); i.toggleAttribute('aria-invalid', Number.isNaN(v) || v < -99 || v > 500); $(`[data-r=${t}]`, tr).textContent = p && v !== null && !Number.isNaN(v) ? money(calc(p.price_base, { percent: v, round_to: rt })) : ''; }
+      for (const [t] of FT) { const i = $(`[name$="|${t}"]`, tr), v = signed(i.value); i.toggleAttribute('aria-invalid', Number.isNaN(v) || v < -99 || v > 500); const s = $(`[data-r=${t}]`, tr); s.textContent = (p && v !== null && !Number.isNaN(v) ? money(calc(p.price_base, { percent: v, round_to: rt })) : '') + (v > 0 ? ' дороже РРЦ' : ''); s.classList.toggle('mg-hl', v > 0); }
     }
   },
 };
