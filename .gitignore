@@ -10,3 +10,4 @@ Thumbs.db
 node_modules/
 new/server/data/
 new/server/.env
+new/server/backups/
