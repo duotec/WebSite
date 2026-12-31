@@ -31,13 +31,16 @@ const head = () => {
 S.who = name => { S.keep('who', name || null); if (!S.token) { S.keep('access', null); access = 'guest'; } head(); };
 
 /* демо: вход одним нажатием из жёлтой строки и из панели менеджера */
-S.enter = async login => {
+S.enter = async (login, path) => {
   S.token = null; await S.api('POST', '/login', { login }); S.token = (await S.api('POST', '/code', { login, code: '111111' })).token; ['who', 'access'].forEach(k => S.keep(k, null));
-  const to = new URL(login.startsWith('manager') ? R + 'manager/' : account, location.href);
+  const to = new URL(path ? R + path : login.startsWith('manager') ? R + 'manager/' : account, location.href);
   if (to.pathname !== location.pathname) return location.assign(to);
   history.replaceState(null, '', to); location.reload();
 };
 roles.forEach(b => { b.onclick = () => S.enter(b.dataset.enter).catch(e => { b.textContent = e.message; }); });
+
+const guide = $('.demo-s [data-guide]');
+if (S.demo && guide) guide.onclick = () => S.api('GET', '/health').then(() => DTDemo.guide()).catch(e => { guide.textContent = e.message; });
 
 /* цены */
 const PLATE = { guest: [`${account}#register`, 'Цена после регистрации B2B'], pending: [account, 'Оптовая цена\u00a0— после\u00a0проверки компании'], blocked: [account, 'Доступ к ценам приостановлен'], manager: [R + 'manager/', 'Цены видны в панели менеджера'] };

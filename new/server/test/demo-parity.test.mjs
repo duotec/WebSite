@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { config } from '../config.mjs';
 import { openDb } from '../db.mjs';
 import { outbox } from '../outbox.mjs';
+import { orderExport } from '../orders.mjs';
 import { createApp } from '../app.mjs';
 import { editBook, readBook, zip } from '../xlsx.mjs';
 
@@ -22,7 +23,7 @@ function loadDemo(init = {}, quota = 5e6) {
   const m = new Map(Object.entries(init)), own = { getItem: k => m.get(k) ?? null, removeItem: k => { m.delete(k); }, setItem: (k, v) => { let n = v.length; for (const [a, b] of m) if (a !== k) n += b.length; if (n > quota) throw new Error('QuotaExceededError'); m.set(k, String(v)); } };
   const localStorage = new Proxy(own, { ownKeys: () => [...m.keys()], getOwnPropertyDescriptor: (_, k) => m.has(k) ? { value: m.get(k), enumerable: true, configurable: true } : undefined });
   const g = new Proxy({ measureText: () => ({ width: 1 }) }, { get: (t, k) => t[k] ?? (() => {}), set: () => true });
-  const window = { DT: { shop: { v: '1' } } }, ctx = vm.createContext({ window, localStorage, crypto, Blob, URL, TextEncoder, TextDecoder, CompressionStream, DecompressionStream, btoa, atob, console, fetch: async u => { const f = /^\.\.\/data\/(\w+\.(?:json|xlsx))\?/.exec(u)[1]; if (offline.on) throw new Error('нет сети'); return { ok: true, json: async () => JSON.parse(file('../../data/' + f)), arrayBuffer: async () => new Uint8Array(bin('../../data/' + f)).buffer }; }, document: { body: { dataset: { assets: '../' } }, head: { append: el => { if (offline.on) return el.onerror(); assert.equal(el.src, '../assets/excel.js?1'); vm.runInContext(file('../../assets/excel.js'), ctx); el.onload(); } }, createElement: () => ({ getContext: () => g, toDataURL: () => 'data:image/jpeg;base64,' + JPG }) } });
+  const window = { DT: { shop: { v: '1' } } }, ctx = vm.createContext({ window, localStorage, crypto, Blob, URL, TextEncoder, TextDecoder, CompressionStream, DecompressionStream, btoa, atob, console, fetch: async u => { const f = /^\.\.\/data\/(\w+\.(?:json|xlsx))\?/.exec(u)[1]; if (offline.on) throw new Error('нет сети'); return { ok: true, json: async () => JSON.parse(file('../../data/' + f)), arrayBuffer: async () => new Uint8Array(bin('../../data/' + f)).buffer }; }, location: { href: 'http://x/' }, document: { body: { dataset: { assets: '../' } }, head: { append: el => { if (offline.on) return el.onerror(); assert.equal(el.src, '../assets/excel.js?1'); vm.runInContext(file('../../assets/excel.js'), ctx); el.onload(); } }, createElement: () => ({ getContext: () => g, toDataURL: () => 'data:image/jpeg;base64,' + JPG }) } });
   vm.runInContext(file('../../src/shop-demo.js'), ctx);
   return { demo: window.DTDemo, store: m };
 }
@@ -43,8 +44,8 @@ async function realServer(t, state, demo) {
   });
   t.after(() => { ext.close(); ext.closeAllConnections(); });
   const ep = await listen(ext), cfg = config({ DEV: '1', DATA_DIR: dir, SITE_URL: 'http://x', TRUST_PROXY: '1', MANAGER_EMAILS: 'manager@demo.ru', DADATA_TOKEN: 't', DADATA_BASE: `http://127.0.0.1:${ep}`, WEBCONF_KEY: 'k', WEBCONF_URL: `http://127.0.0.1:${ep}/wc` });
-  const db = openDb(dir, products), box = outbox(db, cfg, { log() {}, error: console.error }), add = box.add; t.after(async () => { await box.stop(); db.close(); rmSync(dir, { recursive: true }); }); writeFileSync(join(dir, 'invoices/demo'), '%PDF-1.4');
-  box.add = (kind, p, id, till) => { const m = kind === 'mail' && /Код для входа: (\d{6})/.exec(p.text); if (m) codes[p.to] = m[1]; add(kind, p, id, till); };
+  const sent = [], db = openDb(dir, products), box = outbox(db, cfg, { log() {}, error: console.error }), add = box.add; t.after(async () => { await box.stop(); db.close(); rmSync(dir, { recursive: true }); }); writeFileSync(join(dir, 'invoices/demo'), '%PDF-1.4');
+  box.add = (kind, p, id, till) => { const w = kind === 'onec' ? { event: p.event, order: p.order_id } : kind === 'webconf' ? { check: !!p.check, id } : p; if (!till) sent.push({ kind, ...w }); const m = kind === 'mail' && /Код для входа: (\d{6})/.exec(p.text); if (m) codes[p.to] = m[1]; add(kind, p, id, till); };
   const insert = (t, o) => db.prepare(`INSERT INTO ${t} (${Object.keys(o)}) VALUES (${Object.keys(o).map(() => '?')})`).run(...Object.values(o));
   for (const p of state.products) db.prepare('UPDATE products SET price_base = ?, price_dealer = ? WHERE sku = ?').run(p.price_base, p.price_dealer, p.sku);
   for (const x of state.rules) insert('price_rules', x);
@@ -53,7 +54,7 @@ async function realServer(t, state, demo) {
   for (const { items, events, buyer, ...o } of state.orders) { insert('orders', { ...o, tracking: JSON.stringify(o.tracking), buyer: JSON.stringify(buyer), updated_at: o.created_at }); for (const i of items) insert('order_items', { order_id: o.id, ...i }); for (const e of events) insert('order_events', { order_id: o.id, ...e }); }
   const { server } = createApp({ db, cfg, box }), port = await listen(server); t.after(() => { server.close(); server.closeAllConnections(); }); let n = 0;
   return {
-    codes, idle: async () => {
+    codes, sent: () => sent.splice(0), order: id => orderExport(db, db.prepare('SELECT * FROM orders WHERE id = ?').get(id), 'https://адрес-сервера'), company: id => db.prepare('SELECT c.*, u.name AS person, u.phone, u.email FROM companies c LEFT JOIN users u ON u.company_id = c.id WHERE c.id = ? ORDER BY u.id LIMIT 1').get(id), idle: async () => {
       const end = Date.now() + 3000; let l;
       while ((l = db.prepare('SELECT kind, error FROM outbox').all()).length) { if (l[0].error || Date.now() > end) assert.fail(`очередь не опустела: ${JSON.stringify(l)}`); await new Promise(ok => setTimeout(ok, 2)); }
     },
@@ -66,6 +67,7 @@ async function realServer(t, state, demo) {
 
 test('демо отвечает как сервер', { timeout: 60000 }, async t => {
   const { demo, store } = loadDemo(); await demo.handle('GET', '/health');
+  let logged = Math.max(...demo.log().map(x => x.id)), compared = 0;
   const real = await realServer(t, JSON.parse(store.get('dt-demo-state')), demo);
   const tok = { none: null }, seen = new Set();
   // Один и тот же запрос на оба сервера, ответы должны совпасть; возвращает ответ демо
@@ -75,11 +77,17 @@ test('демо отвечает как сервер', { timeout: 60000 }, async 
     assert.equal(b.status, status, `${at}: демо ${JSON.stringify(b.data)}`); assert.equal(a.status, status, `${at}: сервер ${JSON.stringify(a.data)}`);
     if (a.data instanceof Blob) { assert.ok(b.data instanceof Blob, at); assert.equal(b.data.type, 'application/pdf'); if (path !== seedInvoice) assert.deepEqual(await b.data.bytes?.() ?? new Uint8Array(await b.data.arrayBuffer()), new Uint8Array(await a.data.arrayBuffer()), at); }
     else assert.deepEqual(norm(b.data), norm(a.data), at);
-    seen.add(method + ' ' + path.split('?')[0].replace(/\/(\d+|[A-Z]+-[\w-]+|(?<=cards\/)(?!import)[\w-]+)(?=\/|$)/g, '/:x')); return b.data;
+    journal(at);     seen.add(method + ' ' + path.split('?')[0].replace(/\/(\d+|[A-Z]+-[\w-]+|(?<=cards\/)(?!import)[\w-]+)(?=\/|$)/g, '/:x')); return b.data;
+  };
+  // Журнал демо: те же письма, сообщения и тела запросов, что ставит в очередь сервер. Письма с кодами входа не показываем
+  const journal = at => {
+    const a = real.sent().map(x => x.kind === 'onec' ? { kind: x.kind, event: x.event, order: norm(real.order(x.order)) } : x.kind === 'webconf' ? (c => ({ kind: x.kind, body: x.check ? { id: c.webconf_id } : { name: c.name, inn: c.inn, city: c.city, contact: c.person, phone: c.phone, email: c.email } }))(real.company(x.id)) : x);
+    const b = demo.log().filter(x => x.id > logged).map(({ kind, to, subject, text }) => { if (kind === 'onec') { const { event, order } = JSON.parse(text); return { kind, event, order: norm(order) }; } return kind === 'webconf' ? { kind, body: JSON.parse(text) } : kind === 'mail' ? { kind, to, subject, text } : { kind, text }; });
+    const by = l => Array.from(l, x => JSON.stringify(x)).sort(); assert.deepEqual(by(b), by(JSON.parse(JSON.stringify(a))), `журнал: ${at}`); compared += a.length; logged = Math.max(logged, ...demo.log().map(x => x.id));
   };
   const code = async (who, email) => {
     const a = await real.handle('POST', '/code', { login: email, code: real.codes[email] }), b = await demo.handle('POST', '/code', { login: email, code: '123 456' }); await real.idle();
-    assert.equal(a.status, 200); assert.equal(b.status, 200, JSON.stringify(b.data)); assert.match(b.data.token, /^[\w-]{43}$/); assert.deepEqual(Object.keys(a.data), Object.keys(b.data)); tok[who] = [a.data.token, b.data.token];
+    assert.equal(a.status, 200); assert.equal(b.status, 200, JSON.stringify(b.data)); assert.match(b.data.token, /^[\w-]{43}$/); assert.deepEqual(Object.keys(a.data), Object.keys(b.data)); tok[who] = [a.data.token, b.data.token]; journal('code ' + email);
   };
   const login = async (who, email) => { await both('none', 'POST', '/login', { login: email }); await code(who, email); };
   const reg = (email, inn, o) => ({ email, inn, company: 'ООО «Проверка»', city: 'Демоград', name: 'Иван Тестов', phone: '+7 000 111-22-33', consent: true, ...o });
@@ -232,6 +240,8 @@ test('демо отвечает как сервер', { timeout: 60000 }, async 
   for (const [m, p] of [['GET', X], ['POST', I]]) { await both('a', m, p, undefined, 403); await both('none', m, p, undefined, 401); }
   // публикации в демо нет
   { const x = await demo.handle('POST', '/admin/publish', undefined, tok.manager[1]); assert.equal(x.status, 501); assert.match(x.data.error, /В демо/); assert.equal((await demo.handle('POST', '/admin/publish', undefined, tok.a[1])).status, 403); seen.add('POST /admin/publish'); }
+
+  assert.ok(compared > 50, `сравнили отправок: ${compared}`);
 
   // выход
   await both('client', 'POST', '/logout'); await both('client', 'GET', '/me', undefined, 401); await both('client', 'POST', '/logout', undefined, 401);

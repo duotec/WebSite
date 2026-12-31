@@ -94,14 +94,14 @@ const foreign = () => { const g = door(`<p class="lead">Это раздел дл
 const logout = async () => { try { await S.api('POST', '/logout'); } catch {} S.token = null; S.who(''); D = null; cards.clear(); root.innerHTML = ''; document.title = TITLE; gate('Вы вышли. Чтобы вернуться, введите рабочую почту.'); };
 
 /* ---------- каркас и навигация ---------- */
-const SEC = { companies: 'Компании', orders: 'Заказы', products: 'Цены', cards: 'Карточки' }, cards = new Map();
+const SEC = { companies: 'Компании', orders: 'Заказы', products: 'Цены', cards: 'Карточки', ...(S.demo ? { log: 'Отправки' } : {}) }, cards = new Map();
 const at0 = () => { const [s, id] = location.hash.slice(1).split('/'); return { sec: SEC[s] ? s : 'companies', id: id && s === 'cards' ? id : +id || null }; };
 const shell = () => {
   const list = (s, ph, top = '') => `<section class="mg-2" data-sec="${s}" aria-label="${SEC[s]}">${top}<div class="mg-l"><div class="mg-f"><input type="search" data-q aria-label="Поиск" placeholder="${ph}"><select data-flt aria-label="Показать"></select></div><div class="mg-list"></div></div><div class="mg-d"></div></section>`;
   const p = Object.assign(document.createElement('div'), { className: 'mg-p' });
   p.innerHTML = `<div class="mg-bar"><nav class="mg-tabs" aria-label="Разделы панели">${Object.entries(SEC).map(([k, t]) => `<a href="#${k}">${t}<b hidden></b></a>`).join('')}</nav><div class="mg-upd"><span></span><button type="button" data-act="reload">Обновить</button><button type="button" data-act="logout">Выйти</button></div></div><div class="mg-warn"></div>
 ${list('companies', 'Название, ИНН, город, почта, ID')}${list('orders', 'Номер, компания, ИНН, SKU, трек')}
-${X.products.shell()}${X.cards.shell(list)}
+${X.products.shell()}${X.cards.shell(list)}${X.log?.shell() || ''}
 <p class="mg-toast" role="status"></p>`;
   if (!$('.mg-gate')) root.innerHTML = '';
   root.append(p); panel(true);
@@ -114,7 +114,7 @@ const draw = saved => {
   $('.mg-upd span').textContent = `Обновлено в ${clock()}`;
   put($('.mg-warn'), warnings());
   for (const s of ['companies', 'orders']) options(s);
-  X.products.draw(saved); X.cards.draw(saved);
+  X.products.draw(saved); X.cards.draw(saved); X.log?.draw();
   for (const [k, el] of cards) { const h = card(...k.split('/')); if (h === null) { el.remove(); cards.delete(k); } else put(el, h, saved); }
   show();
 };
