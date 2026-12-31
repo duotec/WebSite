@@ -1,0 +1,33 @@
+// Локальный запуск для разработки: node server/dev.mjs [порт]. Сайт на http://localhost:ПОРТ, API на ПОРТ+1.
+// База временная, письма не уходят: GET /dev/mail показывает последние (там же код входа). Не для рабочего сервера.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, normalize, extname } from 'node:path';
+import { config } from './config.mjs';
+import { openDb } from './db.mjs';
+import { outbox } from './outbox.mjs';
+import { createApp } from './app.mjs';
+
+const port = +process.argv[2] || 4100, ROOT = new URL('..', import.meta.url).pathname, site = `http://localhost:${port}`, mails = [];
+const cfg = config({ DEV: '1', PORT: String(port + 1), DATA_DIR: mkdtempSync(join(tmpdir(), 'duotec-shop-')), SITE_URL: site, API_URL: `http://localhost:${port + 1}`, ALLOWED_ORIGINS: site, MANAGER_EMAILS: 'manager@duotec.test', NOTIFY_EMAIL: 'sales@duotec.test', INTEGRATION_KEY: 'dev'.repeat(12), ...Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(WEBCONF|ONEC|TELEGRAM|DADATA|SITE_OUT|SITE_SRC)/.test(k))) });
+const db = openDb(cfg.dataDir, JSON.parse(readFileSync(new URL('./products.json', import.meta.url), 'utf8')));
+const box = outbox(db, cfg, { log: m => mails.push(m), error: console.error }), { server } = createApp({ db, cfg, box });
+// Выдуманные цены и компании для проверки
+db.prepare("SELECT sku FROM products WHERE active = 1 AND kind <> 'special'").all().forEach((p, i) => db.prepare('UPDATE products SET price_base = ? WHERE sku = ?').run(300000 + i * 45000, p.sku));
+db.prepare("UPDATE products SET price_dealer = 199000 WHERE sku = 'DTM-SA'").run(); // своя цена важнее формулы
+for (const { category } of db.prepare('SELECT DISTINCT category FROM products').all()) for (const [tier, percent] of [['installer', -5], ['integrator', -15], ['dealer', -25], ['partner', -30]]) db.prepare('INSERT INTO price_rules (category, tier, percent, round_to) VALUES (?,?,?,1000)').run(category, tier, percent);
+const add = (inn, name, city, status, tier, discount, email) => { const id = db.prepare("INSERT INTO companies (inn, name, city, status, tier, discount, webconf_state, consent_at, created_at) VALUES (?,?,?,?,?,?,'pending',?,?)").run(inn, name, city, status, tier, discount, new Date().toISOString(), new Date().toISOString()).lastInsertRowid; db.prepare("INSERT INTO users (company_id, email, name, phone) VALUES (?,?,'Иван Петров',?)").run(id, email, `+7 900 000-00-0${id}`); };
+add('7707083893', 'ООО «Тест Интегратор»', 'Казань', 'approved', 'integrator', 0, 'client@duotec.test');
+add('7728168971', 'ООО «Тест Партнёр»', 'Омск', 'approved', 'partner', 30, 'partner@duotec.test');
+add('7702070139', 'ООО «Тест Монтаж»', 'Самара', 'approved', 'installer', 0, 'installer@duotec.test');
+add('7736050003', 'ООО «Тест Новый»', 'Пермь', 'pending', 'base', 0, 'pending@duotec.test');
+box.sweep(); setInterval(() => { box.sweep(); box.run(); }, 5000);
+const T = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2' };
+createServer(async (q, r) => {
+  const p = decodeURIComponent(new URL(q.url, site).pathname);
+  if (p === '/dev/mail') { r.setHeader('Content-Type', 'application/json; charset=utf-8'); return r.end(JSON.stringify(mails.slice(-20))); }
+  try { let b = await readFile(join(ROOT, normalize(p), p.endsWith('/') ? 'index.html' : '')); if (p.endsWith('/data.ru.js') && !process.env.NO_API) b = String(b).replace('"shop":{"api":""', `"shop":{"api":"http://localhost:${port + 1}"`); r.setHeader('Content-Type', T[extname(p) || '.html'] || 'application/octet-stream'); r.end(b); } catch { r.writeHead(404).end('404'); }
+}).listen(port, '127.0.0.1', () => console.log(`${site}  клиент client@duotec.test, менеджер manager@duotec.test (${site}/manager/), коды: ${site}/dev/mail`));
+server.listen(port + 1, '127.0.0.1');

@@ -1,0 +1,6 @@
+*
+!*.mjs
+!package.json
+!package-lock.json
+!*.sql
+!products.json

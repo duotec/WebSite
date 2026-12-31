@@ -257,21 +257,21 @@ if (F) {
 const cmp = $('#cmp');
 if (cmp) {
   const q = new URLSearchParams(location.search).get('m'), M = D.models, by = Object.assign(Object.create(null), Object.fromEntries(M.map(m => [m.id, m]))); by['dtm-x-line'] = by['dtm-x-series'];
-  const st = { mode: 'series', ser: 'M', pick: ['dtm-mb', 'dtm-mc', 'dtm-sc'], diff: new URLSearchParams(location.search).has('diff'), shut: new Set() }, SP = new URLSearchParams(location.search);
-  if (SP.get('mode') === 'models') { st.mode = 'models'; if (SP.get('s') === 'S') st.ser = 'S'; }
+  const live = M.filter(m => m.st === 'active'), of = s => live.filter(m => m.s === s), sers = [...new Set(['M', 'S', 'X', ...live.map(m => m.s)])].filter(s => of(s).length), many = sers.filter(s => of(s).length > 1), pick = ['dtm-mb', 'dtm-mc', 'dtm-sc'].filter(i => by[i]?.st === 'active');
+  const st = { mode: 'series', ser: many[0] || sers[0], pick: pick.length > 1 ? pick : live.slice(0, 3).map(m => m.id), diff: new URLSearchParams(location.search).has('diff'), shut: new Set() }, SP = new URLSearchParams(location.search);
+  if (SP.get('mode') === 'models') { st.mode = 'models'; if (many.includes(SP.get('s'))) st.ser = SP.get('s'); }
   if ('short' in cmp.dataset) [...new Set(D.rows.map(r => r[0]))].slice(2).forEach(g => st.shut.add(g));
   $('#diff').checked = st.diff;
   if (q) { const p = [...new Set(q.split(',').map(x => by[x]?.id).filter(Boolean))].slice(0, 6); if (p.length) { st.pick = p; st.mode = 'custom'; } }
   if ('short' in cmp.dataset && history.state?.cmp) { Object.assign(st, history.state.cmp); $('#diff').checked = st.diff; }
-  const names = { M: 'M series', S: 'S series', X: 'X series' };
-  const cols = () => st.mode === 'series' ? ['M', 'S', 'X'].map(s => ({ n: 'DTM ' + names[s], g: M.filter(m => m.s === s && m.st === 'active') })) : (st.mode === 'models' ? M.filter(m => m.s === st.ser && m.st === 'active') : st.pick.map(i => by[i])).map(m => ({ n: m.n, g: [m] }));
+  const cols = () => st.mode === 'series' ? sers.map(s => ({ n: `DTM ${s} series`, g: of(s) })) : (st.mode === 'models' ? of(st.ser) : st.pick.map(i => by[i])).map(m => ({ n: m.n, g: [m] }));
   const cell = (c, i) => { const o = new Map(); c.g.forEach(m => o.set(m.v[i], [...(o.get(m.v[i]) || []), m.n.replace('DTM ', '')])); return [...o]; };
   const txt = c => c.map(([v, n]) => c.length > 1 ? `${v} (${n.join(', ')})` : v).join('; ');
   const model = () => { const C = cols(); return { C, L: D.rows.map(([g, n], i) => { const c = C.map(x => cell(x, i)); return { g, n, c, d: new Set(c.map(txt)).size > 1 }; }) }; };
   function sub() {
     const b = $('#cmp-sub');
     if (st.mode === 'series') b.innerHTML = '';
-    else if (st.mode === 'models') { b.innerHTML = `<div class="chips">${['M', 'S'].map(s => `<button type="button" data-s="${s}" aria-pressed="${s === st.ser}">DTM ${names[s]}</button>`).join('')}</div>`; }
+    else if (st.mode === 'models') { b.innerHTML = `<div class="chips">${many.map(s => `<button type="button" data-s="${s}" aria-pressed="${s === st.ser}">DTM ${s} series</button>`).join('')}</div>`; }
     else {
       const wasOpen = $('.pick', b)?.open ?? !q;
       b.innerHTML = `<details class="pick"${wasOpen ? ' open' : ''}><summary>${u('Выбрано моделей')}: ${st.pick.length} ${u('из')} 6. ${u('Изменить')}</summary>${[['active', 'Актуальные линейки'], ['support', 'На поддержке'], ['archive', 'Сняты с производства']].map(([k, n]) => `<h4>${u(n)}</h4><div class="chips">${M.filter(m => m.st === k).map(m => { const on = st.pick.includes(m.id); return `<button type="button" data-p="${m.id}" aria-pressed="${on}"${!on && st.pick.length > 5 ? ' disabled' : ''}>${m.n}</button>`; }).join('')}</div>`).join('')}</details>`;
@@ -293,6 +293,8 @@ if (cmp) {
     box.innerHTML = `<table class="ct"><caption class="vh">${u('Сравнение трекеров')}</caption><thead><tr><th scope="col">${u('Параметр')}</th>${C.map(c => `<th scope="col">${c.g.length === 1 ? `<a href="${R}catalog/${c.g[0].id}/">${c.n}</a>` : c.n}${st.mode === 'custom' && C.length > 1 ? `<button class="rm" type="button" data-x="${c.g[0].id}" aria-label="${u('Убрать')} ${c.n}">${X}</button>` : ''}</th>`).join('')}</tr></thead><tbody>${h || `<tr><td colspan="${C.length + 1}">${u('Различий нет')}</td></tr>`}</tbody></table>`;
     fitT();
     const mb = $('.more', cmp); if (mb) mb.hidden = !st.shut.size;
+    // магазин добавляет строку с ценами (src/shop.js)
+    cmp.cols = C.map(c => c.g.map(m => m.id)); cmp.dispatchEvent(new Event('cmp:draw'));
   }
   const state = () => { const p = [st.mode === 'custom' && st.pick.length && 'm=' + st.pick.join(','), st.mode === 'models' && 'mode=models&s=' + st.ser, st.diff && 'diff=1'].filter(Boolean); return p.length ? '?' + p.join('&') : ''; };
   const url = () => { const f = $('.cmp-e a', cmp); if (f) { f.href = R + 'compare/' + state(); history.replaceState({ ...history.state, cmp: { mode: st.mode, ser: st.ser, pick: st.pick, diff: st.diff } }, ''); } else history.replaceState(null, '', location.pathname + state()); };
