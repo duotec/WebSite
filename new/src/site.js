@@ -71,6 +71,7 @@ function find() {
   const by = {}; hit.forEach(x => (by[x.g] ??= []).push(x)); let n = 0; say.textContent = `${u('Найдено')}: ${hit.length}`;
   $('#sq').setAttribute('aria-expanded', !!hit.length); if (hit.length) { box.setAttribute('role', 'listbox'); box.innerHTML = (guess ? `<p class="empty">${u('Возможно, вы искали')}:</p>` : '') + Object.entries(by).map(([g, l]) => `<h3 role="presentation">${u(g)}</h3>${l.slice(0, 10).map(x => `<a role="option" aria-selected="false" id="so-${n++}" href="${x.h}"${/^http/.test(x.h) ? ' target="_blank" rel="noopener"' : ''}><b>${esc(x.b)}</b>${x.s ? `<span>${esc(x.s)}</span>` : ''}</a>`).join('')}${l.length > 10 ? `<p class="empty">${u('Ещё')} ${l.length - 10}. ${u('Уточните запрос')}</p>` : ''}`).join(''); }
   else { box.removeAttribute('role'); box.innerHTML = `<p class="empty">${u('Ничего не найдено. Проверьте написание или спросите инженера:')} <a href="tel:${D.tel.replace(/[^+\d]/g, '')}">${D.tel}</a>, <a href="mailto:${D.mail}">${D.mail}</a></p>${pop}`; }
+  document.dispatchEvent(new CustomEvent('search:draw', { detail: { box, raw } }));   // магазин добавляет свои цены
 }
 $$('[data-search]').forEach(b => b.addEventListener('click', () => openSearch()));
 

@@ -2,8 +2,8 @@
 import { accountPage } from './shop/account.mjs';
 import { managerPage } from './shop/manager.mjs';
 
-export const scripts = ['shop-api', 'shop-demo', 'shop', 'account', 'manager', 'manager-prices', 'manager-cards', 'manager-demo'];
-export const styles = ['src/shop.css', 'src/account.css', 'src/manager.css'];
+export const scripts = ['shop-api', 'shop-demo', 'shop', 'shop-viz', 'account-home', 'account', 'manager', 'manager-prices', 'manager-cards', 'manager-home', 'manager-demo'];
+export const styles = ['src/shop.css', 'src/shop-viz.css', 'src/account.css', 'src/manager.css'];
 export const sources = [...scripts.map(f => `src/${f}.js`), ...styles, 'src/excel.mjs', 'src/shop.mjs', 'src/shop/account.mjs', 'src/shop/manager.mjs'];
 
 // SKU присваивается один раз: по нему идут цены, заказы и обмен с 1С. У выпущенных моделей не менять.
@@ -24,4 +24,6 @@ export const loginButton = ({ href, icon, cur }) => cabinet(href, cur, `${icon('
 export const cartButton = ({ href, icon }) => `<a class="ib cart" data-shop-ui href="${href('account/')}#cart" aria-label="Корзина">${icon('cart')}<b hidden></b></a>`;
 export const menuItem = ({ href, cur }) => `<li class="b2b-m" data-shop-ui>${cabinet(href, cur, 'Вход / Регистрация B2B', 'b2b-t')}</li>`;
 export const footerLink = ({ href }) => cabinet(href, '', 'Кабинет партнёра&nbsp;B2B', '');
+// Какие модули DTA работают с трекерами: подсказка в корзине
+export const kit = (models, modules, compat, v) => { const mods = modules.filter(d => (d.status || 'active') === 'active'); return { fit: Object.fromEntries(models.map(m => [skuOf(m.id), mods.filter(d => compat(d, m)).map(d => skuOf(d.id))]).filter(x => x[1].length)), about: Object.fromEntries(mods.map(d => [skuOf(d.id), v(d.values[1])])) }; };
 export const pages = o => [accountPage(o), managerPage(o)];

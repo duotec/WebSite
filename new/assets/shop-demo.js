@@ -2,7 +2,7 @@
    Письма, Telegram, 1С и WebConfigurator никуда не уходят: их точные тексты копятся в журнале s.log, его показывает src/manager-demo.js.
    Не имитируются: ответы 1С (/integration/*), публикация сайта и ограничение частоты запросов. Компании, цены и реквизиты выдуманы, карточки товаров настоящие, из data/*.json. window.DTDemo */
 (() => {
-const V = 3, NS = 'dt-demo-', KEY = NS + 'state', PDF = NS + 'pdf-', HINT = 'Демо: введите любые 6 цифр', MANAGER = 'manager@demo.ru';
+const V = 4, NS = 'dt-demo-', KEY = NS + 'state', PDF = NS + 'pdf-', HINT = 'Демо: введите любые 6 цифр', MANAGER = 'manager@demo.ru';
 const TIERS = { base: 'Базовый / РРЦ', installer: 'Монтажная организация', integrator: 'Интегратор', dealer: 'Дилер', partner: 'Партнёр / OEM' };
 const TIER = Object.keys(TIERS), ROUND = [100, 1000, 5000, 10000], STATUS = ['new', 'processing', 'invoiced', 'paid', 'assembling', 'shipped', 'cancelled'];
 const REQ = ['kpp', 'ogrn', 'legal_address', 'bank', 'bik', 'account', 'corr_account'];
@@ -111,7 +111,7 @@ const seed = files => {
   if (dtm[4]) dtm[4].price_dealer = 500000;
   for (const c of new Set([...dtm, ...dta].map(p => p.category))) for (const [tier, percent] of [['installer', -10], ['integrator', -15], ['dealer', -25], ['partner', -30]]) s.rules.push({ category: c, tier, percent, round_to: 1000 });
   s.rules.sort(byRule);
-  const a = addCompany(s, { email: 'client@demo.ru', name: 'Иван Примеров', phone: '+7 000 000-00-01' }, { inn: '9600001010', name: 'ООО «Демо Интегратор»', city: 'Демоград', status: 'approved', tier: 'integrator', ...sample('9600001010'), created_at: later(-60 * DAY) });
+  const a = addCompany(s, { email: 'client@demo.ru', name: 'Иван Примеров', phone: '+7 000 000-00-01' }, { inn: '9600001010', name: 'ООО «Демо Интегратор»', city: 'Демоград', status: 'approved', tier: 'integrator', ...sample('9600001010'), created_at: later(-330 * DAY) });
   const b = addCompany(s, { email: 'partner@demo.ru', name: 'Анна Образцова', phone: '+7 000 000-00-02' }, { inn: '9600002020', name: 'ООО «Демо Партнёр»', city: 'Демоград', status: 'approved', tier: 'partner', discount: 25, created_at: later(-30 * DAY) });
   const c = addCompany(s, { email: 'new@demo.ru', name: 'Пётр Новиков', phone: '+7 000 000-00-03' }, { inn: '9600003031', name: 'ООО «Демо Новичок»', city: 'Демоград', status: 'pending', created_at: later(-DAY) });
   [a, b, c].forEach(x => { const u = s.users.find(u => u.company_id === x.id); regSent(x, u, null, x.created_at); webconf(x, x.created_at); });
@@ -122,6 +122,10 @@ const seed = files => {
     statuses.forEach((x, i) => { if (x === 'invoiced') Object.assign(o, { invoice_file: 'demo', invoice_number: `ДЕМО-${o.id}`, invoice_at: t(i + 1) }); if (x === 'shipped') o.tracking = tracking; setStatus(o, x, t(i + 1)); fillOnec(); });
     return o;
   };
+  // прежние поставки: без них обзор пустой. Их отправки в журнал не пишем, он про свежее
+  const ship = n => ({ carrier: 'Демо Доставка', number: `DEMO-000${n}-1000`, url: null }), done = ['processing', 'invoiced', 'paid', 'assembling', 'shipped'], log = s.log.slice();
+  order(310, [[dtm[3], 12], [dta[0], 4]], done, '', ship(1)); order(215, [[dtm[0], 30], [dta[5], 30]], done, '', ship(2)); order(150, [[dtm[4], 8], [dtm[0], 10]], done, '', ship(3)); order(95, [[dtm[0], 25], [dta[2], 40]], done, '', ship(4));
+  s.log = log;
   order(40, [[dtm[0], 20], [dta[0], 5]], ['processing', 'invoiced', 'paid', 'assembling', 'shipped'], '', { carrier: 'Демо Доставка', number: 'DEMO-0001-7788', url: 'https://example.com/track/DEMO-0001-7788' });
   order(9, [[dtm[3], 10], [dta[3], 10]], ['processing', 'invoiced'], 'Прошивка под Wialon.\nНужна доставка до склада');
   order(1, [[dtm[1], 3], [asn[0], 2]], []);
@@ -519,13 +523,15 @@ const handle = async (method, path, body, token) => {
 
 /* ---------- «Что посмотреть»: короткий маршрут, каждый шаг сам входит под нужной ролью ---------- */
 const CLIENT = 'client@demo.ru', STEPS = [['Как клиент', CLIENT, [
+  ['account/#home', 'Обзор кабинета', 'Живой ход заказов, суммы по месяцам, своё оборудование'],
   ['catalog/', 'Каталог со своими ценами', 'Цены интегратора в карточках, кнопка «В заказ»'],
   ['compare/', 'Сравнение моделей', 'В таблице та же личная цена'],
-  ['account/#cart', 'Корзина', 'Добавьте товар в каталоге и отправьте заказ с комментарием'],
+  ['account/#cart', 'Корзина и быстрый заказ', 'Вставьте список моделей текстом, добавьте подходящие датчики и отправьте заказ'],
   ['account/#orders', 'Мои заказы', 'Статусы, счёт в PDF, трек-номер, повтор заказа']]],
 ['Как менеджер', MANAGER, [
+  ['manager/#home', 'Обзор', 'Что ждёт менеджера, воронка и суммы заказов'],
   ['manager/#companies/3', 'Новая компания', 'Проверьте заявку и назначьте уровень цен'],
-  ['manager/#orders/3', 'Новый заказ', 'Укажите цену на АСН и прикрепите любой PDF как счёт'],
+  ['manager/#orders/7', 'Новый заказ', 'Укажите цену на АСН и прикрепите любой PDF как счёт'],
   ['manager/#products', 'Цены', 'Формулы «Дилер = РРЦ − 25%» и изменение на процент'],
   ['manager/#cards', 'Карточки товаров', 'Параметры, статус с заменой, загрузка и выгрузка Excel'],
   ['manager/#log', 'Отправки', 'Письма, Telegram и данные для 1С после каждого действия']]]];

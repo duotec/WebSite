@@ -92,7 +92,7 @@ test('демо отвечает как сервер', { timeout: 60000 }, async 
   const login = async (who, email) => { await both('none', 'POST', '/login', { login: email }); await code(who, email); };
   const reg = (email, inn, o) => ({ email, inn, company: 'ООО «Проверка»', city: 'Демоград', name: 'Иван Тестов', phone: '+7 000 111-22-33', consent: true, ...o });
   const states = async () => { for (const who of Object.keys(tok)) { const g = who === 'none', m = who === 'manager'; await both(who, 'GET', '/catalog'); await both(who, 'GET', '/me', undefined, g ? 401 : m ? 403 : 200); await both(who, 'GET', '/orders', undefined, g ? 401 : m ? 403 : 200); await both(who, 'GET', '/admin/state', undefined, g ? 401 : m ? 200 : 403); } };
-  const seedInvoice = '/orders/2/invoice', pdf = (s = 'тест') => new Blob(['%PDF-1.4\n', s]), key = n => `ключ-заказа-номер-${n}`;
+  const seedInvoice = '/orders/6/invoice', pdf = (s = 'тест') => new Blob(['%PDF-1.4\n', s]), key = n => `ключ-заказа-номер-${n}`;
 
   // вход
   await both('none', 'GET', '/health'); await both('none', 'GET', '/nope', undefined, 404); await both('none', 'POST', '/catalog', {}, 404);
@@ -107,7 +107,7 @@ test('демо отвечает как сервер', { timeout: 60000 }, async 
   await both('none', 'POST', '/login', { login: '+7 999 000 00 00' }); await both('none', 'POST', '/code', { login: '+7 999 000 00 00', code: '123456' }, 401); await both('none', 'POST', '/login', { login: 'тел. 5' }, 422); await both('none', 'POST', '/login', { email: 'client@demo.ru' }, 422);
   await states();
   assert.deepEqual((await both('client', 'GET', '/orders')).orders[2].tracking.number, 'DEMO-0001-7788');
-  await both('client', 'GET', seedInvoice); await both('partner', 'GET', seedInvoice, undefined, 404); await both('client', 'GET', '/orders/3/invoice', undefined, 404);
+  await both('client', 'GET', seedInvoice); await both('partner', 'GET', seedInvoice, undefined, 404); await both('client', 'GET', '/orders/7/invoice', undefined, 404);
 
   // пять неверных попыток гасят код
   await both('none', 'POST', '/login', { login: 'new@demo.ru' }); for (let i = 0; i < 5; i++) await both('none', 'POST', '/code', { login: 'new@demo.ru', code: 'x' }, 401);
@@ -171,8 +171,8 @@ test('демо отвечает как сервер', { timeout: 60000 }, async 
   for (const status of ['paid', 'paid', 'assembling', 'shipped']) await both('manager', 'PATCH', O, { status }); const mine = (await both('a', 'GET', '/orders')).orders[0]; assert.deepEqual(mine.events.map(e => e.status), ['new', 'processing', 'invoiced', 'paid', 'assembling', 'shipped']); assert.ok(mine.total > 0); assert.equal(mine.payment_status, 'paid');
   await both('manager', 'PATCH', O, { tracking: { carrier: ' СДЭК ', number: '10-20', url: 'https://track.test/10-20' } }); await both('manager', 'PATCH', O, { tracking: { carrier: 'ПЭК', number: '7' } }); assert.deepEqual((await both('a', 'GET', '/orders')).orders[0].tracking, { carrier: 'ПЭК', number: '7', url: null }); await both('manager', 'PATCH', O, { tracking: null });
   // отгрузили с отсрочкой, оплату отметили потом
-  await both('manager', 'PATCH', '/admin/orders/2', { status: 'shipped' }); await both('manager', 'PATCH', '/admin/orders/2', { payment_status: 'half' }, 422); await both('manager', 'PATCH', '/admin/orders/2', { payment_status: 'paid' }); await both('manager', 'PATCH', '/admin/orders/2', { payment_status: 'paid' }); await both('manager', 'PATCH', '/admin/orders/2', { payment_status: 'unpaid' }); await states();
-  await both('manager', 'PATCH', '/admin/orders/3', { status: 'cancelled' }); await both('manager', 'PUT', '/admin/orders/3/invoice', pdf(), 409); await both('manager', 'PATCH', '/admin/orders/3', { status: 'new' });
+  await both('manager', 'PATCH', '/admin/orders/6', { status: 'shipped' }); await both('manager', 'PATCH', '/admin/orders/6', { payment_status: 'half' }, 422); await both('manager', 'PATCH', '/admin/orders/6', { payment_status: 'paid' }); await both('manager', 'PATCH', '/admin/orders/6', { payment_status: 'paid' }); await both('manager', 'PATCH', '/admin/orders/6', { payment_status: 'unpaid' }); await states();
+  await both('manager', 'PATCH', '/admin/orders/7', { status: 'cancelled' }); await both('manager', 'PUT', '/admin/orders/7/invoice', pdf(), 409); await both('manager', 'PATCH', '/admin/orders/7', { status: 'new' });
 
   // объединение и ID WebConfigurator
   await both('manager', 'POST', `/admin/companies/${b}/webconf`, {}, 409); await both('manager', 'PATCH', `/admin/companies/${b}`, { webconf_id: '' }); await both('manager', 'POST', `/admin/companies/${b}/webconf`, {}); await both('manager', 'PATCH', `/admin/companies/${b}`, { webconf_id: 'WC-10', status: 'approved', note: 'Второй' });
@@ -254,18 +254,18 @@ test('хранилище: порча, другая версия, нехватк�
   const START = JSON.parse((await (async () => { const d = loadDemo(); await d.demo.handle('GET', '/health'); return d.store; })()).get('dt-demo-state'));
   const enter = async d => { await d.handle('POST', '/login', { login: 'manager@demo.ru' }); return (await d.handle('POST', '/code', { login: 'manager@demo.ru', code: '000000' })).data.token; };
   for (const bad of ['{', 'null', '[]', '{"v":2}', JSON.stringify({ ...START, v: 1 }), JSON.stringify({ ...START, orders: [null] }), JSON.stringify({ ...START, companies: {} })]) {
-    const { demo, store } = loadDemo({ 'dt-demo-state': bad, 'dt-demo-pdf-old': 'x' }), r = await demo.handle('GET', '/catalog', undefined, 'старый ключ'); assert.equal(r.status, 200, bad); assert.equal(r.data.access, 'guest'); assert.ok(!store.has('dt-demo-pdf-old')); assert.equal((await demo.handle('GET', '/admin/state', undefined, await enter(demo))).data.orders.length, 3);
+    const { demo, store } = loadDemo({ 'dt-demo-state': bad, 'dt-demo-pdf-old': 'x' }), r = await demo.handle('GET', '/catalog', undefined, 'старый ключ'); assert.equal(r.status, 200, bad); assert.equal(r.data.access, 'guest'); assert.ok(!store.has('dt-demo-pdf-old')); assert.equal((await demo.handle('GET', '/admin/state', undefined, await enter(demo))).data.orders.length, 7);
   }
   const pdf = n => new Blob(['%PDF-', 'x'.repeat(n)]);
   // счёт переживает перезагрузку; не поместившийся заменяется демо-листом; данные заказа целы
   for (const [quota, size, same] of [[5e6, 5e4, true], [4e4, 5e4, false], [100, 5e4, false], [5e6, 3e6, false]]) {
-    const { demo, store } = loadDemo({}, quota), t = await enter(demo); assert.equal((await demo.handle('PUT', '/admin/orders/3/invoice?number=7', pdf(size), t)).status, 200);
-    assert.equal((await demo.handle('GET', '/admin/orders/3/invoice', undefined, t)).data.size, size + 5);
+    const { demo, store } = loadDemo({}, quota), t = await enter(demo); assert.equal((await demo.handle('PUT', '/admin/orders/7/invoice?number=7', pdf(size), t)).status, 200);
+    assert.equal((await demo.handle('GET', '/admin/orders/7/invoice', undefined, t)).data.size, size + 5);
     if (quota === 100) continue;   // не помещается ничего: всё живёт до перезагрузки
-    const r = await loadDemo(Object.fromEntries(store)).demo.handle('GET', '/admin/orders/3/invoice', undefined, t); assert.equal(r.status, 200); assert.equal(r.data.size === size + 5, same); assert.match(await r.data.text(), /^%PDF-/);
+    const r = await loadDemo(Object.fromEntries(store)).demo.handle('GET', '/admin/orders/7/invoice', undefined, t); assert.equal(r.status, 200); assert.equal(r.data.size === size + 5, same); assert.match(await r.data.text(), /^%PDF-/);
   }
-  const { demo, store } = loadDemo({ 'dt-demo': '1' }), t = await enter(demo); assert.equal((await demo.handle('PUT', '/admin/orders/3/invoice', pdf(11 << 20), t)).status, 413);
-  await demo.handle('PATCH', '/admin/orders/3', { status: 'cancelled' }, t); store.set('dt-demo-cart', '{}'); demo.reset(); assert.deepEqual([...store.keys()], ['dt-demo']); await demo.handle('GET', '/health'); assert.equal(JSON.parse(store.get('dt-demo-state')).orders[2].status, 'new'); assert.equal((await demo.handle('GET', '/admin/state', undefined, t)).status, 401);
+  const { demo, store } = loadDemo({ 'dt-demo': '1' }), t = await enter(demo); assert.equal((await demo.handle('PUT', '/admin/orders/7/invoice', pdf(11 << 20), t)).status, 413);
+  await demo.handle('PATCH', '/admin/orders/7', { status: 'cancelled' }, t); store.set('dt-demo-cart', '{}'); demo.reset(); assert.deepEqual([...store.keys()], ['dt-demo']); await demo.handle('GET', '/health'); assert.equal(JSON.parse(store.get('dt-demo-state')).orders[6].status, 'new'); assert.equal((await demo.handle('GET', '/admin/state', undefined, t)).status, 401);
   assert.match((await (await demo.handle('POST', '/login', { login: demo.accounts[0][0] }), demo.handle('POST', '/code', { login: demo.accounts[0][0], code: '1' }))).data.error, new RegExp(demo.hint));
 });
 

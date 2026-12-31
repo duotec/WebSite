@@ -393,7 +393,7 @@ ${kitBlock()}
 ${openBlock()}
 <section class="sec alt"><div class="wrap qa"><h2>${t('Частые вопросы')}</h2><div>${[['Нужно ли брать всё сразу?', 'Нет. Трекер работает и без датчиков, а датчики можно добавить позже.'], ['Мы работаем в Wialon. Что изменится?', 'Для диспетчера ничего. В HUB вы указываете адрес своего сервера, и трекер отправляет данные туда.'], ['Можно ли потом сменить систему?', 'Да. Измените адрес сервера в HUB, трекер менять не нужно. Сообщения из Monitor выгружаются в WLN, CSV, KML и PLT.'], ['Кто поможет с установкой?', 'Мы или наш партнёр: города есть на странице «География». Подключённый к HUB терминал инженер настроит и удалённо, по IMEI.']].map(q => `<details><summary>${t(q[0])}</summary><p>${t(q[1])}</p></details>`).join('')}<div class="acts">${btn(href('about/') + '#contacts', t('Спросить инженера'), 'pri')}${btn(href('partners/') + '#install', t('Заказать монтаж'))}</div></div></div></section>`);
 
-for (const p of shop.pages({ icon, cfg })) page(p.path, p.cur, () => p.title, () => p.desc, p.body, { ru: 1, js: p.js });
+for (const p of shop.pages({ icon, cfg, kit: shop.kit(models, dta.modules, compat, v) })) page(p.path, p.cur, () => p.title, () => p.desc, p.body, { ru: 1, js: p.js });
 
 /* ---------- запись ---------- */
 for (const d of ['catalog', 'compare', 'coverage', 'development', 'partners', 'about', 'hub', 'monitor', 'ecosystem', 'account', 'manager', 'en', 'es', 'kz']) rmSync(join(ROOT, d), { recursive: true, force: true });
