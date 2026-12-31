@@ -19,7 +19,7 @@ const fmt = k => k === null || k === undefined ? '' : money(k).slice(0, -2);
 const sum = k => k === null ? 'сумму уточнит менеджер' : money(k);
 const partner = (p, d) => d > 0 && p.price_base ? Math.max(1, Math.round(p.price_base * (100 - d) / 100)) : d > 0 ? null : p.effective.partner;   // как priceFor в server/app.mjs
 const pct = v => { const n = +String(v).replace(/[\s%]/g, '').replace(',', '.'); return n >= 0 && n < 100 ? n : NaN; };
-const st = (k, t) => `<span class="mg-st ${DOT[k]}">${t}</span>`;
+const st = (k, t) => `<span class="mg-st ${DOT[k] || k}">${t}</span>`;
 const copy = (text, what) => `<button class="mg-cp" type="button" data-copy="${esc(text)}" aria-label="Скопировать: ${what}" title="Скопировать"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></svg></button>`;
 const row = (t, v, cp) => `<div><dt>${t}</dt><dd>${v}${cp ? copy(cp, t) : ''}</dd></div>`;
 const people = l => l.map(u => `<div class="mg-who"><dt>${esc(u.name)}</dt><dd><a href="tel:${esc(u.phone.replace(/[^\d+]/g, ''))}">${esc(u.phone)}</a> <a href="mailto:${esc(u.email)}">${esc(u.email)}</a></dd></div>`).join('');
@@ -46,11 +46,12 @@ const put = (el, html, saved) => {
 };
 
 /* ---------- данные ---------- */
-let D = null, seq = 0, at = 0, busy = false;
+let D = null, seq = 0, at = 0, busy = false, rights = '';
+const can = p => !!D?.me.can.includes(p);
 const X = {};   // разделы из соседних файлов: X[раздел] = { shell, draw, dirty, live, … }
 const load = async saved => {
-  const n = ++seq, d = await S.api('GET', '/admin/state'); if (n !== seq) return;
-  D = d; at = Date.now(); if (!$('.mg-tabs')) shell(); if (X.cards.on) await X.cards.load(); if (n === seq) draw(saved);
+  const n = ++seq, d = await S.api('GET', '/admin/state').catch(e => { e.out = true; throw e; }); if (n !== seq) return;
+  D = d; at = Date.now(); const c = D.me.can.join(); if (c !== rights) { rights = c; allow(); $('.mg-p')?.remove(); cards.clear(); X.cards.on = false; } if (!$('.mg-tabs')) shell(); if (X.cards.on) await X.cards.load(); if (n === seq) draw(saved);
 };
 // Действие: сообщение об ошибке остаётся рядом с кнопкой, успех виден внизу экрана
 const act = async (box, fn, done) => {
@@ -62,11 +63,13 @@ const act = async (box, fn, done) => {
     toast(typeof text === 'string' ? text : done);
   } catch (e) { if (!lost(e)) { if (e.partial) await load().catch(() => {});
     // Сервер назвал поле: ставим туда курсор и говорим, что исправить
-    const [k, why] = Object.entries(e.fields || {})[0] || [], i = k && $(`[name="${k}"],[name="s:${k}"]`, box); i?.focus(); say(box, i && i.labels?.[0] ? `${i.labels[0].textContent}: ${why}` : e.message, 'err'); } }
+    const [k, why] = Object.entries(e.fields || {})[0] || [], i = k && $(`[name="${k}"],[name="s:${k}"]`, box); i?.focus(); say(box, i && i.labels?.[0] ? `${i.labels[0].textContent}: ${why}` : e.message, 'err');
+    const to = { seller: 'integrations/seller', edo: 'integrations/edo' }[e.need]; if (to && SEC.integrations) $('.f-msg', box)?.insertAdjacentHTML('beforeend', ` <a href="#${to}">Открыть настройки</a>`); } }
   finally { busy = false; b.forEach(x => x.removeAttribute('aria-disabled')); }
 };
-const lost = e => { if (e.status !== 401 && e.status !== 403) return false; e.status === 401 ? gate('Время входа истекло. Войдите ещё раз, несохранённое останется на месте.') : foreign(); return true; };
-const refresh = async () => { const u = $('.mg-upd span'); try { await load(); } catch (e) { if (!lost(e) && u) u.textContent = `Нет связи, данные на ${clock()}`; } };
+const lost = e => { if (e.status !== 401 && !(e.status === 403 && (e.out || !D))) return false;   // 403 на одно действие: просто нет права, из панели не выгоняем
+  e.status === 401 ? gate('Время входа истекло. Войдите ещё раз, несохранённое останется на месте.') : foreign(); return true; };
+const refresh = async () => { const u = $('.mg-upd span:not(.mg-me)'); try { await load(); } catch (e) { if (!lost(e) && u) u.textContent = `Нет связи, данные на ${clock()}`; } };
 const clock = () => new Date(at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
 const dl = (blob, name) => { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10e3); };
@@ -91,37 +94,46 @@ const code = email => {
   };
 };
 const foreign = () => { const g = door(`<p class="lead">Это раздел для сотрудников DuoTEC. Ваши цены и заказы лежат в личном кабинете.</p><div class="acts"><a class="btn pri" href="../account/">Открыть личный кабинет</a><button class="btn" type="button">Войти с другой почтой</button></div>`); $('button', g).onclick = logout; };
-const logout = async () => { try { await S.api('POST', '/logout'); } catch {} S.token = null; S.who(''); D = null; cards.clear(); root.innerHTML = ''; document.title = TITLE; gate('Вы вышли. Чтобы вернуться, введите рабочую почту.'); };
+const logout = async () => { try { await S.api('POST', '/logout'); } catch {} S.token = null; S.who(''); D = null; rights = ''; cards.clear(); root.innerHTML = ''; document.title = TITLE; gate('Вы вышли. Чтобы вернуться, введите рабочую почту.'); };
 
 /* ---------- каркас и навигация ---------- */
-const SEC = { home: 'Обзор', companies: 'Компании', orders: 'Заказы', products: 'Цены', cards: 'Карточки', ...(S.demo ? { log: 'Отправки' } : {}) }, cards = new Map();
-const at0 = () => { const [s, id] = location.hash.slice(1).split('/'); return { sec: SEC[s] ? s : 'home', id: id && s === 'cards' ? id : +id || null }; };
+// Раздел: название и право, без которого его не видно. Права проверяет сервер, здесь только вид
+const GROUPS = {
+  'Продажи': { home: ['Обзор', 'shop'], companies: ['Компании', 'shop'], orders: ['Заказы', 'shop'], products: ['Цены', 'prices'], log: ['Журнал', 'shop'] },
+  'Сайт': { cards: ['Карточки', 'cards.read'], table: ['Характеристики', 'cards.read'], review: ['Согласование', 'cards.read'], notices: ['Объявления', 'notices'] },
+  'Настройки': { staff: ['Доступ', 'staff'], integrations: ['Интеграции', 'integrations'] },
+};
+const SEC = {}, cards = new Map();
+const allow = () => { for (const k in SEC) delete SEC[k]; for (const g of Object.values(GROUPS)) for (const [k, [t, p]] of Object.entries(g)) if (can(p)) SEC[k] = t; };
+const at0 = () => { const [s, id] = location.hash.slice(1).split('/'); return { sec: SEC[s] ? s : Object.keys(SEC)[0], id: id && s === 'cards' ? id : +id || null }; };
 const shell = () => {
   const list = (s, ph, top = '') => `<section class="mg-2" data-sec="${s}" aria-label="${SEC[s]}">${top}<div class="mg-l"><div class="mg-f"><input type="search" data-q aria-label="Поиск" placeholder="${ph}"><select data-flt aria-label="Показать"></select></div><div class="mg-list"></div></div><div class="mg-d"></div></section>`;
-  const p = Object.assign(document.createElement('div'), { className: 'mg-p' });
-  p.innerHTML = `<div class="mg-bar"><nav class="mg-tabs" aria-label="Разделы панели">${Object.entries(SEC).map(([k, t]) => `<a href="#${k}">${t}<b hidden></b></a>`).join('')}</nav><div class="mg-upd"><span></span><button type="button" data-act="reload">Обновить</button><button type="button" data-act="logout">Выйти</button></div></div><div class="mg-warn"></div>
-${X.home.shell()}${list('companies', 'Название, ИНН, город, почта, ID')}${list('orders', 'Номер, компания, ИНН, SKU, трек')}
-${X.products.shell()}${X.cards.shell(list)}${X.log?.shell() || ''}
+  shown = ''; const p = Object.assign(document.createElement('div'), { className: 'mg-p' });
+  p.innerHTML = `<div class="mg-bar"><nav class="mg-tabs" aria-label="Разделы панели">${Object.entries(GROUPS).map(([g, l], i) => [g, Object.keys(l).filter(k => SEC[k]), i]).filter(x => x[1].length).map(([g, l, i]) => `<div role="group" aria-labelledby="mg-g${i}"><span id="mg-g${i}">${g}</span>${l.map(k => `<a href="#${k}">${SEC[k]}<b hidden></b></a>`).join('')}</div>`).join('')}</nav><div class="mg-go"><label class="vh" for="mg-go">Раздел панели</label><select id="mg-go" data-go>${Object.entries(GROUPS).map(([g, l]) => { const o = Object.keys(l).filter(k => SEC[k]).map(k => `<option value="${k}">${SEC[k]}</option>`).join(''); return o && `<optgroup label="${g}">${o}</optgroup>`; }).join('')}</select></div><div class="mg-upd"><span class="mg-me" title="${esc(D.me.email)}">${esc(D.me.name || D.me.email)}</span><span></span><button type="button" data-act="reload">Обновить</button><button type="button" data-act="logout">Выйти</button></div></div><div class="mg-warn"></div>
+${Object.keys(SEC).map(k => k === 'companies' ? list(k, 'Название, ИНН, город, почта, ID') : k === 'orders' ? list(k, 'Номер, компания, ИНН, SKU, трек') : X[k].shell(list)).join('')}
 <p class="mg-toast" role="status"></p>`;
   if (!$('.mg-gate')) root.innerHTML = '';
   root.append(p); panel(true);
 };
 const draw = saved => {
-  const n = { companies: D.companies.filter(c => c.status === 'pending').length, orders: D.orders.filter(o => TODO.includes(o.status)).length, products: D.products.filter(p => p.active && p.effective.base === null).length, cards: D.publish.enabled && D.publish.dirty ? '•' : 0 };
-  const T = { products: ['Без цены', 'без цены'], cards: ['Есть неопубликованные изменения', 'есть неопубликованные изменения'] };
+  const n = { companies: D.companies.filter(c => c.status === 'pending').length, orders: D.orders.filter(o => TODO.includes(o.status)).length, products: can('prices') ? D.products.filter(p => p.active && p.effective.base === null).length : 0, cards: can('publish') && D.publish.enabled && D.publish.dirty ? '•' : 0, review: D.proposals };
+  const T = { products: ['Без цены', 'без цены'], cards: ['Есть неопубликованные изменения', 'есть неопубликованные изменения'], review: ['Ждут решения', 'ждут решения'] };
   $$('.mg-tabs a').forEach(a => { const k = a.hash.slice(1), b = $('b', a); b.hidden = !n[k]; b.innerHTML = `${n[k]}<span class="vh"> ${T[k]?.[1] || 'ждут действия'}</span>`; b.title = T[k]?.[0] || 'Ждут действия'; });
+  $$('[data-go] option').forEach(o => { const k = o.value; o.textContent = SEC[k] + (typeof n[k] === 'number' && n[k] ? ` (${n[k]})` : n[k] ? ' •' : ''); });
   document.title = (n.companies + n.orders ? `(${n.companies + n.orders}) ` : '') + TITLE;
-  $('.mg-upd span').textContent = `Обновлено в ${clock()}`;
+  $('.mg-upd span:not(.mg-me)').textContent = `Обновлено в ${clock()}`;
   put($('.mg-warn'), warnings());
-  for (const s of ['companies', 'orders']) options(s);
-  X.products.draw(saved); X.cards.draw(saved); X.log?.draw(); X.home.draw();
+  if (SEC.orders) for (const s of ['companies', 'orders']) options(s);
+  for (const k in SEC) X[k]?.draw?.(saved);
   for (const [k, el] of cards) { const h = card(...k.split('/')); if (h === null) { el.remove(); cards.delete(k); } else put(el, h, saved); }
   show();
 };
 const card = (s, id) => { if (s === 'cards') return X.cards.card(id); const x = D[s].find(x => x.id === +id); return x ? s === 'companies' ? company(x) : order(x) : null; };
+let shown = '';
 const show = () => {
   const { sec, id: want } = at0(); let id = want;
-  $$('.mg-tabs a').forEach(a => a.hash === '#' + sec ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  $$('.mg-tabs a').forEach(a => a.hash === '#' + sec ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); if ($('[data-go]')) $('[data-go]').value = sec;
+  if (shown !== sec || !X[sec]?.visit) { shown = sec; X[sec]?.visit?.(); }
   $$('[data-sec]').forEach(x => { x.hidden = x.dataset.sec !== sec; });
   if (sec === 'cards' && !X.cards.on) return void X.cards.open(); if (sec === 'products' || !all(sec)) return;
   // На широком экране сразу открываем первую запись, на телефоне сначала список
@@ -173,6 +185,7 @@ const list = s => {
 
 /* ---------- что не работает ---------- */
 const warnings = () => {
+  if (!can('shop')) return '';
   const P = { mail: n => `Не уходят письма: ${n}. Клиенты могли не получить код входа или новости о заказе.`, telegram: n => `Не уходят сообщения в Telegram: ${n}. Новые заявки смотрите здесь и в почте.`, webconf: n => `Не создаются компании в WebConfigurator: ${n}. Впишите ID вручную, если клиент ждёт.`, onec: n => `Не передаются данные в 1С: ${n}. Сверьте последние заказы.` };
   const V = { mail: 'Почта: коды входа и письма клиентам не отправляются', telegram: 'Telegram: о новых заявках сообщаем только на почту', webconf: 'WebConfigurator: ID новых компаний вписывает менеджер', onec: '1С: заказы не передаются сами, переносите их вручную', dadata: 'DaData: клиент сам вводит название и реквизиты' }, off = Object.keys(V).filter(k => !D.services[k]);
   return (D.problems.length ? `<div class="mg-bad"><h2>Нужна помощь администратора</h2><ul>${D.problems.map(p => `<li>${P[p.kind](p.n)} <small>Ответ сервиса: ${esc(p.error)}</small></li>`).join('')}</ul><p>Сервер повторяет отправку сам. Если сообщение не исчезает, перешлите его администратору сайта.</p></div>` : '')
@@ -221,10 +234,11 @@ ${c.status === 'pending' ? `<div class="mg-inn" data-box>${innHtml(c)}${msg}</di
 const CAR = ['СДЭК', 'Почта России', 'Деловые Линии', 'ПЭК', 'Самовывоз'];
 // Адреса отслеживания подставляем только те, что постоянны; для остальных перевозчиков менеджер вставляет ссылку сам
 const trackUrl = (c, n) => !n ? '' : /сд[эе]к|cdek/i.test(c) ? `https://www.cdek.ru/ru/tracking?order_id=${encodeURIComponent(n)}` : /почта/i.test(c) ? `https://www.pochta.ru/tracking?barcode=${encodeURIComponent(n)}` : '';
+const EDO = { queued: ['mid', 'ЭДО: в очереди'], sent: ['mid', 'ЭДО: отправлен'], signed: ['ok', 'ЭДО: подписан'], rejected: ['off', 'ЭДО: отклонён'], failed: ['new', 'ЭДО: не ушёл'] };
 const order = o => {
   const id = `o${o.id}`, c = byId(o.company_id), b = o.buyer, edit = ['new', 'processing'].includes(o.status), none = o.items.filter(i => i.price === null).length, k1 = s => D.products.find(p => p.sku === s)?.external_1c_id || '', paid = o.payment_status === 'paid', late = ['paid', 'assembling', 'shipped'].includes(o.status), tr = o.tracking;
   const NEXT = {
-    new: ['Проверьте состав и цены, затем возьмите заказ в работу или сразу прикрепите счёт.', 'processing', 'Взять в работу'], processing: ['Прикрепите счёт ниже: статус сменится сам, клиент получит письмо.'],
+    new: ['Проверьте состав и цены, затем возьмите заказ в работу или сразу создайте счёт.', 'processing', 'Взять в работу'], processing: ['Создайте или прикрепите счёт ниже: статус сменится сам, клиент получит письмо.'],
     invoiced: ['Счёт у клиента. Когда придут деньги, отметьте оплату.', 'paid', 'Отметить оплату'], paid: ['Деньги пришли, можно собирать заказ.', 'assembling', 'Начать сборку'], assembling: ['Соберите заказ, впишите трек-номер в разделе «Доставка» и отметьте отгрузку.', 'shipped', 'Отметить отгрузку'],
     shipped: [paid ? 'Заказ отправлен и оплачен.' : 'Заказ отправлен, оплаты ещё нет.'], cancelled: ['Заказ отменён.', 'processing', 'Вернуть в работу'],
   }[o.status];
@@ -233,8 +247,8 @@ const order = o => {
 <form class="mg-b" data-form="prices" data-id="${o.id}" novalidate><h3>Состав</h3>${none && edit ? `<p class="mg-hl">Укажите цену: ${plural(none, 'позиция', 'позиции', 'позиций')} без цены.</p>` : ''}<div class="tw"><table class="mg-t"><thead><tr><th>Товар</th><th class="r">Кол-во</th><th class="r">Цена, ₽</th><th class="r">Сумма</th></tr></thead><tbody>${o.items.map(i => `<tr data-qty="${i.qty}"${i.price === null ? '' : ` data-price="${i.price}"`}><td><b>${esc(i.name)}</b><small>${i.sku}</small></td><td class="r">${i.qty}</td><td class="r">${edit ? `<input data-rub name="pr:${i.sku}" id="${id}-p-${i.sku}" inputmode="decimal" autocomplete="off" aria-label="Цена, ${esc(i.name)}" placeholder="нет цены" value="${fmt(i.price)}">` : i.price === null ? 'нет' : fmt(i.price)}</td><td class="r" data-sum></td></tr>`).join('')}</tbody><tfoot><tr><th colspan="2">Итого</th><td class="r" colspan="2" data-total></td></tr></tfoot></table></div>
 <div class="mg-row">${edit ? `<button class="btn sm" type="submit" id="${id}-ps" hidden>Сохранить цены</button>` : ''}<button class="btn txt sm" type="button" data-copy="${esc(['SKU\tID 1С\tНаименование\tКол-во\tЦена', ...o.items.map(i => [i.sku, k1(i.sku), i.name, i.qty, fmt(i.price).replace(/\s/g, '')].join('\t'))].join('\n'))}">Скопировать для Excel</button>${msg}</div>${edit ? '' : ['invoiced', 'paid'].includes(o.status) ? '<p class="note">Чтобы исправить цены, верните статус «В обработке», а потом замените счёт.</p>' : ''}
 ${o.comment ? `<div class="mg-com"><b>Комментарий клиента</b><p>${esc(o.comment)}</p></div>` : ''}</form>
-<form class="mg-b" data-form="invoice" data-id="${o.id}" novalidate><h3>Счёт</h3>${o.invoice ? `<p class="mg-row"><b>${o.invoice.number ? `№ ${esc(o.invoice.number)}` : 'Без номера'}</b><span class="mut">добавлен ${when(o.invoice.at)}</span><button class="btn sm" type="button" data-act="pdf" data-id="${o.id}" id="${id}-dl">Скачать PDF</button></p>` : ''}${o.status === 'cancelled' ? '<p class="mut">К отменённому заказу счёт не прикрепить.</p>' + msg : `
-<label class="mg-drop"><input type="file" name="file" accept="application/pdf,.pdf" id="${id}-f"><span data-file></span></label><div class="mg-row mg-in"><div class="fld"><label for="${id}-n">Номер счёта</label><input id="${id}-n" name="number" maxlength="60" autocomplete="off" placeholder="Например, 145"></div><button class="btn sm" type="submit" id="${id}-is">${o.invoice ? 'Заменить счёт' : 'Прикрепить счёт'}</button></div>${msg}${edit ? '' : '<p class="note">Если заменить файл, статус не изменится, а клиент получит письмо об обновлённом счёте.</p>'}`}</form>
+<form class="mg-b" data-form="invoice" data-id="${o.id}" novalidate><h3>Счёт</h3>${o.invoice ? `<p class="mg-row"><b>${o.invoice.number ? `№ ${esc(o.invoice.number)}` : 'Без номера'}</b><span class="mut">добавлен ${when(o.invoice.at)}</span><button class="btn sm" type="button" data-act="pdf" data-id="${o.id}" id="${id}-dl">Скачать PDF</button></p>` : ''}${o.status === 'cancelled' ? '<p class="mut">К отменённому заказу счёт не прикрепить.</p>' + msg : `${o.invoice && !edit ? '' : `<p>Магазин сам соберёт PDF с вашими реквизитами и QR-кодом для оплаты и отправит клиенту.</p>`}<div class="mg-row mg-in"><button class="btn sm${o.invoice ? '' : ' pri'}" type="button" data-act="mkinv" data-id="${o.id}" id="${id}-mk">${o.invoice ? 'Создать заново' : 'Создать счёт'}</button>${o.invoice ? EDO[o.edo] ? st(EDO[o.edo][0], EDO[o.edo][1]) : '' : ''}${o.invoice && !['queued', 'sent', 'signed'].includes(o.edo) ? `<button class="btn txt sm" type="button" data-act="edo" data-id="${o.id}" id="${id}-edo">${o.edo ? 'Отправить в ЭДО ещё раз' : 'Отправить в ЭДО'}</button>` : ''}</div><details data-fold="own"><summary>Прикрепить свой PDF, например из 1С</summary>
+<label class="mg-drop"><input type="file" name="file" accept="application/pdf,.pdf" id="${id}-f"><span data-file></span></label><div class="mg-row mg-in"><div class="fld"><label for="${id}-n">Номер счёта</label><input id="${id}-n" name="number" maxlength="60" autocomplete="off" placeholder="Например, 145"></div><button class="btn sm" type="submit" id="${id}-is">${o.invoice ? 'Заменить счёт' : 'Прикрепить счёт'}</button></div>${edit ? '' : '<p class="note">Если заменить счёт, статус не изменится, а клиент получит письмо об обновлённом счёте.</p>'}</details>${msg}`}</form>
 <form class="mg-b" data-form="track" data-id="${o.id}" novalidate><details data-fold="track${+(late || !!tr)}"${late || tr ? ' open' : ''}><summary><h3>Доставка</h3></summary><div class="mg-3"><div class="fld"><label for="${id}-tc">Перевозчик</label><input id="${id}-tc" name="carrier" list="mg-car" maxlength="60" autocomplete="off" value="${esc(tr?.carrier)}"></div><div class="fld"><label for="${id}-tn">Трек-номер</label><input id="${id}-tn" name="number" maxlength="60" autocomplete="off" value="${esc(tr?.number)}"></div><div class="fld"><label for="${id}-tu">Ссылка для клиента <small>необязательно</small></label><input id="${id}-tu" name="url" type="url" maxlength="300" autocomplete="off" value="${tr && tr.url !== trackUrl(tr.carrier, tr.number) ? esc(tr.url) : ''}"></div></div><datalist id="mg-car">${CAR.map(x => `<option value="${x}">`).join('')}</datalist>
 <p class="note" data-track></p><div class="mg-row"><button class="btn sm" type="submit" id="${id}-ts">${tr ? 'Сохранить доставку' : 'Добавить трек-номер'}</button>${tr ? `<button class="btn txt sm" type="button" data-act="untrack" data-id="${o.id}">Убрать</button>` : ''}${tr?.url ? `<a class="btn txt sm" href="${esc(/^https?:/.test(tr.url) ? tr.url : '#')}" target="_blank" rel="noopener">Где посылка ↗</a>` : ''}${msg}</div></details></form>
 <form class="mg-b" data-form="ext" data-id="${o.id}" novalidate><div class="mg-row mg-in"><div class="fld"><label for="${id}-x">Номер заказа в 1С</label><input id="${id}-x" name="ext" maxlength="100" autocomplete="off" value="${esc(o.external_id)}"></div><button class="btn sm" type="submit" id="${id}-xs">Сохранить номер</button>${msg}</div></form>
@@ -244,7 +258,7 @@ ${o.comment ? `<div class="mg-com"><b>Комментарий клиента</b><
 
 /* ---------- подсказки по ходу ввода ---------- */
 const live = el => {
-  X.products.live(el); X.cards.live(el);
+  if (SEC.products) X.products.live(el); X.cards.live(el);
   const t = $('[data-form=tier]', el);
   if (t) {
     const c = byId(+t.dataset.id), tier = t.elements.tier.value, d = pct(t.elements.discount.value), on = D.products.filter(p => p.active), prices = {};
@@ -265,6 +279,7 @@ const live = el => {
   const k = $('[data-form=track]', el);
   if (k) { const { carrier, number, url } = k.elements, u = trackUrl(carrier.value, number.value.trim()); url.placeholder = u; $('[data-track]', k).textContent = !dirty(k) ? '' : u && !url.value ? `Ссылку подставим сами: ${u}` : 'Клиент получит письмо с трек-номером.'; }
 };
+root.addEventListener('change', e => { if (e.target.matches('[data-go]')) location.hash = e.target.value; });
 root.addEventListener('input', e => {
   const el = e.target.closest('.mg-d article'), f = e.target.closest('[data-sec]')?.dataset.sec;
   if (e.target.matches('[data-q],[data-flt]')) return list(f); if (!el) return;
@@ -281,6 +296,8 @@ const boxOf = b => b.closest('[data-box],form'), W = {
   wcnew: b => act(boxOf(b), () => S.api('POST', `/admin/companies/${b.dataset.id}/webconf`), 'Создаём компанию, ID появится сам'),
   to: b => act(boxOf(b), () => S.api('PATCH', `/admin/orders/${b.dataset.id}`, { status: b.dataset.st }), `Статус: ${STATUS[b.dataset.st]}`),
   pdf: async b => { const f = boxOf(b); if (busy) return; busy = true; say(f, 'Скачиваем…', 'wait'); try { dl(await S.api('GET', `/admin/orders/${b.dataset.id}/invoice`, null, { blob: true }), `invoice-${D.orders.find(o => o.id === +b.dataset.id).number}.pdf`); say(f, ''); } catch (e) { if (!lost(e)) say(f, e.message, 'err'); } finally { busy = false; } },
+  mkinv: b => { const f = boxOf(b); if (dirty($('[data-form=prices]', f.closest('article')))) return say(f, 'Сначала сохраните цены в составе заказа', 'err'); act(f, async () => `Счёт ${(await S.api('POST', `/admin/orders/${b.dataset.id}/invoice`, {})).number} создан и отправлен клиенту`); },
+  edo: b => act(boxOf(b), () => S.api('POST', `/admin/orders/${b.dataset.id}/edo`), 'Счёт передан в ЭДО'),
   pay: b => act(boxOf(b), () => S.api('PATCH', `/admin/orders/${b.dataset.id}`, { payment_status: b.dataset.st }), b.dataset.st === 'paid' ? 'Оплата отмечена' : 'Отметка об оплате снята'),
   untrack: b => act(boxOf(b), () => S.api('PATCH', `/admin/orders/${b.dataset.id}`, { tracking: null }), 'Трек-номер убран'),
   inn: b => act(boxOf(b), async () => { inns.set(b.dataset.inn, await S.api('GET', `/inn/${b.dataset.inn}`)); }, 'ИНН проверен'),
@@ -328,7 +345,7 @@ root.addEventListener('submit', e => { const f = e.target.closest('[data-form]')
 // Промах мимо поля не должен открыть PDF вместо панели
 root.addEventListener('dragover', e => { e.preventDefault(); $$('.mg-drop.over').forEach(x => x.classList.remove('over')); e.target.closest('.mg-drop')?.classList.add('over'); });
 root.addEventListener('drop', e => { e.preventDefault(); const d = e.target.closest('.mg-drop'); d?.classList.remove('over'); if (d && e.dataTransfer.files[0]) { const t = new DataTransfer(), i = $('input', d); t.items.add(e.dataTransfer.files[0]); i.files = t.files; i.dispatchEvent(new Event('input', { bubbles: true })); } });
-addEventListener('beforeunload', e => { if (D && ([...cards.values()].some(dirty) || X.products.dirty())) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (D && ([...cards.values()].some(dirty) || Object.keys(SEC).some(k => X[k]?.dirty?.()))) e.preventDefault(); });
 
 /* ---------- запуск ---------- */
 const fresh = () => { if (D && !busy && !document.hidden && $('.mg-p')?.hidden === false && Date.now() - at > 55e3) refresh(); };
@@ -338,6 +355,6 @@ const boot = () => {
 if (!S.on) door('<p class="lead">Магазин на сайте ещё не подключён. Панель заработает, когда в настройках сайта появится адрес сервера.</p>');
 else if (S.token) start(); else gate();
 };
-window.DTManager = { root, S, $, $$, X, W, F, cards, plural, when, rub, fmt, money, esc, msg, say, toast, st, put, changed, dirty, fields, act, load, refresh, lost, options, list, show, draw, dl, get D() { return D; }, get busy() { return busy; } };
+window.DTManager = { root, S, $, $$, X, W, F, cards, plural, when, rub, fmt, money, esc, msg, say, toast, st, put, changed, dirty, fields, act, load, refresh, lost, options, list, show, draw, dl, can, get D() { return D; }, get busy() { return busy; } };
 document.addEventListener('DOMContentLoaded', boot);   // после manager-prices.js и manager-cards.js
 })();
