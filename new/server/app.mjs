@@ -7,11 +7,13 @@ import { deflateSync } from 'node:zlib';
 import * as check from './checks.mjs';
 import { hide } from './config.mjs';
 import { registerCards } from './cards.mjs';
+import { access } from './content.mjs';
 import { commerceml } from './commerceml.mjs';
 import { invoice as pdf } from './invoice.mjs';
 import { STATUS, orderExport, orderView } from './orders.mjs';
 import { ROUND, TIERS, TIER_NAMES, badPercent, effective, percentOf, priceFor } from './prices.mjs';
 import { settings } from './settings.mjs';
+import { staff } from './staff.mjs';
 
 const REQ = ['kpp', 'ogrn', 'legal_address', 'bank', 'bik', 'account', 'corr_account'];
 const DAY = 864e5, FONT = ['regular', 'bold'].map(f => readFileSync(new URL(`./invoice-${f}.ttf`, import.meta.url)));
@@ -52,12 +54,12 @@ export function createApp({ db, cfg, box }) {
   const tgName = c => c.inn.length === 12 ? `ИП, компания № ${c.id}` : c.name;
   const toManager = (subject, text, tg) => { mail(cfg.notifyEmail, subject, text); box.add('telegram', { text: tg }); };
   const adminUrl = `${cfg.siteUrl}manager/`, accountUrl = `${cfg.siteUrl}account/`;
+  const team = staff({ db, cfg, get, all, run, fail, str, now, mail, adminUrl });
   const emails = id => all('SELECT email FROM users WHERE company_id = ? ORDER BY id', id).map(u => u.email);
   const mailOpen = (to, c, tier) => to.forEach(x => mail(x, 'доступ к ценам открыт', `Компания ${c.name} проверена. Ваш уровень цен: ${TIER_NAMES[tier]}.\nКаталог с вашими ценами: ${cfg.siteUrl}catalog/`));
 
   /* ---------- вход ---------- */
   const checkWc = id => box.add('webconf', { check: true }, id);
-  const isManager = u => !!u && cfg.managers.includes(u.email), isAdmin = u => isManager(u) && (!cfg.admins.length || cfg.admins.includes(u.email));
   // Код 6 цифр, 5 попыток. Не больше 30 кодов в сутки на адрес: подобрать нереально. Предел на адрес с одного IP ниже,
   // чтобы посторонний не занял весь запас и не закрыл владельцу вход
   const limitCode = (login, ip) => { limit(`code ${login} ${ip}`, 5, 3600e3); limit('codeh ' + login, 10, 3600e3); limit('coded ' + login, 30, DAY); };
@@ -71,7 +73,7 @@ export function createApp({ db, cfg, box }) {
   const sendCode = email => db.tx(() => {
     // Общий предел писем на почту молчит: ошибка подсказала бы, что телефон и почта принадлежат одному человеку
     if (!email || over('sendh ' + email, 10, 3600e3) || over('sendd ' + email, 30, DAY)) return;
-    if (cfg.managers.includes(email)) run("INSERT INTO users (email, name) VALUES (?, 'Менеджер') ON CONFLICT(email) DO NOTHING", email);
+    const person = team.of(email); if (person) run('INSERT INTO users (email, name) VALUES (?,?) ON CONFLICT(email) DO NOTHING', email, person.name);
     if (!get('SELECT 1 FROM users WHERE email = ?', email)) return;
     const code = String(randomInt(0, 1e6)).padStart(6, '0'), till = later(10 * 60e3);
     run('INSERT INTO codes (email, hash, tries, expires_at) VALUES (?,?,0,?) ON CONFLICT(email) DO UPDATE SET hash = excluded.hash, tries = 0, expires_at = excluded.expires_at', email, sha(email + code), till);
@@ -185,6 +187,7 @@ export function createApp({ db, cfg, box }) {
   const productOf = sku => get('SELECT * FROM products WHERE sku = ?', sku);
 
   /* ---------- маршруты ---------- */
+  // Кому открыт адрес: any, user, client, api, exchange; team: любой сотрудник; остальное это права из content.mjs, «a|b»: хватит одного
   const R = [];
   const on = (role, method, path, fn) => R.push({ role, method, re: new RegExp('^/api' + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), fn });
 
@@ -212,7 +215,7 @@ export function createApp({ db, cfg, box }) {
     db.tx(() => {
       const u = get('SELECT u.id, u.company_id, c.status FROM users u LEFT JOIN companies c ON c.id = u.company_id WHERE u.email = ?', email);
       // Почта уже подтверждена: ответ тот же, но придёт код входа, а данные компании не меняются
-      if (cfg.managers.includes(email) || u && u.status !== 'unverified') return;
+      if (team.of(email) || u && u.status !== 'unverified') return;
       if (u) run('DELETE FROM companies WHERE id = ?', u.company_id);
       const id = run("INSERT INTO companies (inn, name, city, webconf_id, webconf_state, consent_at, created_at) VALUES (?,?,?,?,?,?,?)", v.inn, v.name, v.city, v.wc || null, v.wc ? 'claimed' : 'pending', now(), now()).lastInsertRowid;
       run('INSERT INTO users (company_id, email, name, phone) VALUES (?,?,?,?)', id, email, v.person, v.phone);
@@ -243,7 +246,7 @@ export function createApp({ db, cfg, box }) {
     const token = randomBytes(32).toString('base64url');
     db.tx(() => {
       run('DELETE FROM codes WHERE email = ?', email);
-      run('INSERT INTO sessions (hash, user_id, expires_at) VALUES (?,?,?)', sha(token), u.id, later(isManager(u) ? 7 * DAY : 30 * DAY));
+      run('INSERT INTO sessions (hash, user_id, expires_at) VALUES (?,?,?)', sha(token), u.id, later(team.of(email) ? 7 * DAY : 30 * DAY)); run('UPDATE users SET last_at = ? WHERE id = ?', now(), u.id);
       const c = u.company_id && get("SELECT * FROM companies WHERE id = ? AND status = 'unverified'", u.company_id); if (!c) return;
       const dup = get("SELECT id FROM companies WHERE inn = ? AND id <> ? AND status <> 'unverified'", c.inn, c.id);
       run("UPDATE companies SET status = 'pending', webconf_state = CASE WHEN webconf_id IS NULL AND ? THEN 'duplicate' ELSE webconf_state END WHERE id = ?", dup ? 1 : 0, c.id);
@@ -258,7 +261,7 @@ export function createApp({ db, cfg, box }) {
   // Каталог открыт всем, цены только проверенным компаниям
   on('any', 'GET', '/catalog', ({ user, company }) => {
     const ok = company?.status === 'approved', fixed = ok && fixedOf(company.id), rs = ok && rules();
-    return { access: isManager(user) ? 'manager' : !company ? 'guest' : company.status, items: all('SELECT * FROM products WHERE active = 1 ORDER BY rowid').map(p => ({ sku: p.sku, slug: p.slug, kind: p.kind, name: p.name, ...(ok ? { price: priceFor(company, p, rs, fixed) } : {}) })) };
+    return { access: team.of(user?.email) ? 'manager' : !company ? 'guest' : company.status, items: all('SELECT * FROM products WHERE active = 1 ORDER BY rowid').map(p => ({ sku: p.sku, slug: p.slug, kind: p.kind, name: p.name, ...(ok ? { price: priceFor(company, p, rs, fixed) } : {}) })) };
   });
 
   on('client', 'GET', '/me', ({ user, company }) => ({ user: { name: user.name, phone: user.phone, email: user.email }, company: companyView(company) }));
@@ -322,16 +325,19 @@ export function createApp({ db, cfg, box }) {
   /* ---------- менеджер ---------- */
   const companyOf = p => get("SELECT * FROM companies WHERE id = ? AND status <> 'unverified'", p.id) || fail(404, 'Компания не найдена');
   const orderOf = p => get('SELECT * FROM orders WHERE id = ?', p.id) || fail(404, 'Заказ не найден');
-  on('manager', 'GET', '/admin/state', ({ user }) => ({
-    me: { email: user.email, admin: isAdmin(user) },
-    companies: all("SELECT * FROM companies WHERE status <> 'unverified' ORDER BY status = 'pending' DESC, id DESC").map(c => ({ ...companyView(c), webconf_state: c.webconf_state, tier: c.tier, discount: c.discount, note: c.note, created_at: c.created_at, users: all('SELECT name, phone, email FROM users WHERE company_id = ? ORDER BY id', c.id), prices: Object.fromEntries(fixedOf(c.id)), same_inn: all("SELECT id FROM companies WHERE inn = ? AND id <> ? AND status <> 'unverified'", c.inn, c.id).map(x => x.id), orders: get('SELECT count(*) n FROM orders WHERE company_id = ?', c.id).n })),
-    orders: all('SELECT * FROM orders ORDER BY id DESC LIMIT 1000').map(o => orderView(db, o, { admin: true })),
-    products: all('SELECT * FROM products ORDER BY active DESC, rowid').map(p => ({ ...p, effective: effective(p, rules()) })),
-    rules: rules(), publish: cards.publish(),
-    problems: all('SELECT kind, count(*) AS n, max(error) AS error FROM outbox WHERE attempts > 0 GROUP BY kind'),
+  // Открыто каждому сотруднику, но без права «shop» и «prices» в ответе нет ни компаний, ни заказов, ни цен
+  on('team', 'GET', '/admin/state', ({ who }) => { const shop = who.can.includes('shop'), prices = who.can.includes('prices'); return {
+    me: { email: who.email, name: who.name, role: who.role, admin: who.role === 'admin', can: who.can },
+    companies: !shop ? [] : all("SELECT * FROM companies WHERE status <> 'unverified' ORDER BY status = 'pending' DESC, id DESC").map(c => ({ ...companyView(c), webconf_state: c.webconf_state, tier: c.tier, discount: c.discount, note: c.note, created_at: c.created_at, users: all('SELECT name, phone, email FROM users WHERE company_id = ? ORDER BY id', c.id), prices: Object.fromEntries(fixedOf(c.id)), same_inn: all("SELECT id FROM companies WHERE inn = ? AND id <> ? AND status <> 'unverified'", c.inn, c.id).map(x => x.id), orders: get('SELECT count(*) n FROM orders WHERE company_id = ?', c.id).n })),
+    orders: !shop ? [] : all('SELECT * FROM orders ORDER BY id DESC LIMIT 1000').map(o => orderView(db, o, { admin: true })),
+    products: all('SELECT * FROM products ORDER BY active DESC, rowid').map(p => prices ? { ...p, effective: effective(p, rules()) } : { sku: p.sku, slug: p.slug, kind: p.kind, category: p.category, series: p.series, status: p.status, name: p.name, active: p.active }),
+    rules: prices ? rules() : [], publish: cards.publish(), proposals: cards.count(who),
+    problems: !shop ? [] : all('SELECT kind, count(*) AS n, max(error) AS error FROM outbox WHERE attempts > 0 GROUP BY kind'),
     services: { dadata: !!cfg.dadataToken, webconf: !!(cfg.webconfUrl && cfg.webconfKey), telegram: !!(cfg.tgToken && cfg.tgChat), mail: !!cfg.smtpUrl, onec: !!cfg.onecUrl },
-  }));
-  on('manager', 'PATCH', '/admin/companies/:id', ({ p, b }) => {
+  }; });
+  on('staff', 'GET', '/admin/staff', () => team.list());
+  on('staff', 'PUT', '/admin/staff/:email', ({ p, b, who }) => team.put(p.email, b, who.email));
+  on('shop', 'PATCH', '/admin/companies/:id', ({ p, b }) => {
     const c = companyOf(p), n = { status: b.status ?? c.status, tier: b.tier ?? c.tier, discount: b.discount ?? c.discount, note: 'note' in b ? text(b.note, 2000) : c.note, wc: 'webconf_id' in b ? str(b.webconf_id, 60) || null : c.webconf_id };
     if (!['pending', 'approved', 'blocked'].includes(n.status) || !TIERS.includes(n.tier)) fail(422, 'Неизвестный статус или уровень');
     if (typeof n.discount !== 'number' || !(n.discount >= 0 && n.discount < 100)) fail(422, 'Скидка от 0 до 99,9 %');
@@ -341,19 +347,19 @@ export function createApp({ db, cfg, box }) {
     else if (n.status === 'approved' && c.tier !== n.tier) emails(c.id).forEach(x => mail(x, 'изменился уровень цен', `Новый уровень цен компании ${c.name}: ${TIER_NAMES[n.tier]}.\nКаталог с вашими ценами: ${cfg.siteUrl}catalog/`));
     return { ok: true };
   });
-  on('manager', 'PUT', '/admin/companies/:id/prices/:sku', ({ p, b }) => {
+  on('prices', 'PUT', '/admin/companies/:id/prices/:sku', ({ p, b }) => {
     const c = companyOf(p), v = kop(b.price ?? null); if (!get('SELECT 1 FROM products WHERE sku = ?', p.sku)) fail(404, 'Товар не найден');
     if (v === null) run('DELETE FROM company_prices WHERE company_id = ? AND sku = ?', c.id, p.sku);
     else run('INSERT INTO company_prices (company_id, sku, price) VALUES (?,?,?) ON CONFLICT DO UPDATE SET price = excluded.price', c.id, p.sku, v);
     return { ok: true };
   });
-  on('manager', 'POST', '/admin/companies/:id/webconf', ({ p }) => {
+  on('shop', 'POST', '/admin/companies/:id/webconf', ({ p }) => {
     const c = companyOf(p); if (c.webconf_id) fail(409, 'ID уже привязан'); if (!cfg.webconfUrl || !cfg.webconfKey) fail(409, 'API WebConfigurator ещё не подключён. Впишите ID вручную.');
     run("DELETE FROM outbox WHERE kind = 'webconf' AND company_id = ?", c.id); run("UPDATE companies SET webconf_state = 'pending' WHERE id = ?", c.id); box.add('webconf', {}, c.id);
     return { ok: true };
   });
   // Второй сотрудник той же компании: переносим его в уже проверенную запись
-  on('manager', 'POST', '/admin/companies/:id/merge', ({ p, b }) => {
+  on('shop', 'POST', '/admin/companies/:id/merge', ({ p, b }) => {
     const c = companyOf(p), to = companyOf({ id: Number.isInteger(b.into) ? b.into : null }); if (c.id === to.id || c.inn !== to.inn) fail(422, 'Объединить можно только компании с одним ИНН');
     db.tx(() => {
       if (!to.webconf_id && c.webconf_id) { run('UPDATE companies SET webconf_id = ?, webconf_state = ? WHERE id = ?', c.webconf_id, c.webconf_state, to.id); checkWc(to.id); }
@@ -364,7 +370,7 @@ export function createApp({ db, cfg, box }) {
     });
     return { ok: true };
   });
-  on('manager', 'PATCH', '/admin/orders/:id', ({ p, b }) => {
+  on('shop', 'PATCH', '/admin/orders/:id', ({ p, b }) => {
     const o = orderOf(p);
     db.tx(() => {
       if (b.prices != null) {
@@ -376,45 +382,45 @@ export function createApp({ db, cfg, box }) {
     });
     return { ok: true };
   });
-  on('manager', 'PUT', '/admin/orders/:id/invoice', async ({ p, raw, q }) => { await saveInvoice(orderOf(p), raw, q.get('number') || '', 'manager'); return { ok: true }; });
-  on('manager', 'GET', '/admin/orders/:id/invoice', ({ p }) => invoice(orderOf(p)));
-  on('manager', 'POST', '/admin/orders/:id/invoice', async ({ p, b }) => {
+  on('shop', 'PUT', '/admin/orders/:id/invoice', async ({ p, raw, q }) => { await saveInvoice(orderOf(p), raw, q.get('number') || '', 'manager'); return { ok: true }; });
+  on('shop', 'GET', '/admin/orders/:id/invoice', ({ p }) => invoice(orderOf(p)));
+  on('shop', 'POST', '/admin/orders/:id/invoice', async ({ p, b }) => {
     if (b.number != null && typeof b.number !== 'string') fail(422, 'Номер счёта должен быть строкой');
     return { ok: true, number: await issue(orderOf(p).id, str(b.number, 60), 'Менеджер') };
   });
-  on('manager', 'POST', '/admin/orders/:id/edo', ({ p }) => {
+  on('shop', 'POST', '/admin/orders/:id/edo', ({ p }) => {
     const o = orderOf(p); if (conf.state('edo') !== 'on') fail(409, 'ЭДО не подключён. Заполните раздел «ЭДО» в настройках', { need: 'edo' });
     if (o.status === 'cancelled') fail(409, 'Заказ отменён'); if (!o.invoice_file) fail(409, 'Сначала нужен счёт');
     if (['queued', 'sent', 'signed'].includes(o.edo_state)) fail(409, 'Этот счёт уже отправлен в ЭДО');
     db.tx(() => { run("DELETE FROM outbox WHERE kind = 'edo' AND payload ->> 'order_id' = ?", o.id); run("UPDATE orders SET edo_state = 'queued' WHERE id = ?", o.id); box.add('edo', { order_id: o.id, file: o.invoice_file }); });
     return { ok: true, edo: 'queued' };
   });
-  on('manager', 'GET', '/admin/journal', ({ q }) => {
+  on('shop', 'GET', '/admin/journal', ({ q }) => {
     const kind = q.get('kind') || '', n = +(q.get('limit') || 100); if (kind && !['mail', 'telegram', 'webconf', 'onec', 'edo'].includes(kind)) fail(422, 'Неизвестный вид записи');
     if (!Number.isInteger(n) || n < 1) fail(422, 'limit: целое число от 1 до 500');
     return { rows: box.journal(kind, Math.min(n, 500)) };
   });
 
-  /* ---------- настройки интеграций, только администратор ---------- */
-  on('admin', 'GET', '/admin/integrations', () => conf.list());
-  on('admin', 'PATCH', '/admin/integrations/:id', ({ p, b, user }) => {
-    if (conf.set(p.id, b, user.email)) { if (p.id === 'site') cards.touch(); else if (['telegram', 'webconf', 'onec', 'edo'].includes(p.id)) box.wake(p.id); }
+  /* ---------- настройки интеграций ---------- */
+  on('integrations', 'GET', '/admin/integrations', () => conf.list());
+  on('integrations', 'PATCH', '/admin/integrations/:id', ({ p, b, who }) => {
+    if (conf.set(p.id, b, who.email)) { if (p.id === 'site') cards.touch(); else if (['telegram', 'webconf', 'onec', 'edo'].includes(p.id)) box.wake(p.id); }
     return conf.list();
   });
-  on('admin', 'POST', '/admin/integrations/:id/test', async ({ p, user }) => {
+  on('integrations', 'POST', '/admin/integrations/:id/test', async ({ p, user }) => {
     const g = conf.group(p.id), st = conf.state(g.id); limit(`test ${user.id} ${g.id}`, 10, 600e3);
     if (g.id === 'seller') { const m = pdf.missing(cfg.seller); return conf.remember(g.id, !m.length, m.length ? `Не хватает: ${m.map(x => x[1]).join(', ')}` : 'Реквизиты сходятся, счета можно выставлять'); }
     if (g.id !== 'mail' && st !== 'on') fail(409, st === 'off' ? 'Сначала заполните и сохраните настройки' : 'Заполнены не все обязательные поля');
     return conf.remember(g.id, ...await box.test(g.id, user.email));
   });
-  on('manager', 'PATCH', '/admin/products/:sku', ({ p, b }) => { updateProducts([[productOf(p.sku) || fail(404, 'Товар не найден'), b]]); return { ok: true }; });
-  on('manager', 'POST', '/admin/prices', ({ b }) => {
+  on('prices', 'PATCH', '/admin/products/:sku', ({ p, b }) => { updateProducts([[productOf(p.sku) || fail(404, 'Товар не найден'), b]]); return { ok: true }; });
+  on('prices', 'POST', '/admin/prices', ({ b }) => {
     if (!Array.isArray(b.rows) || b.rows.length > 5000) fail(422, 'Нет строк');
     const unknown = [], list = []; for (const r of b.rows) { const p = productOf(str(r?.sku)); if (p) list.push([p, r]); else unknown.push(str(r?.sku, 60)); }
     return { updated: list.length, unknown, changes: updateProducts(list, b.dry === true) };
   });
   const categories = () => new Set(all('SELECT DISTINCT category FROM products').map(x => x.category));
-  on('manager', 'POST', '/admin/prices/bulk', ({ b }) => {
+  on('prices', 'POST', '/admin/prices/bulk', ({ b }) => {
     const known = categories(), few = (v, ok) => Array.isArray(v) && v.length && v.every(ok);
     if (!few(b.categories, c => known.has(c)) || !few(b.tiers, t => TIERS.includes(t))) fail(422, 'Выберите категории и уровни цен');
     if (badPercent(b.percent) || !ROUND.includes(b.round_to)) fail(422, 'Процент от -99 до 500, округление до 1, 10, 50 или 100 ₽');
@@ -422,7 +428,7 @@ export function createApp({ db, cfg, box }) {
     return { changes: updateProducts(list, b.dry === true) };
   });
   // Формулы «колонка = РРЦ ± процент» для категорий. Список заменяется целиком
-  on('manager', 'PUT', '/admin/rules', ({ b }) => {
+  on('prices', 'PUT', '/admin/rules', ({ b }) => {
     if (!Array.isArray(b.rules) || b.rules.length > 1000) fail(422, 'Нужен массив rules');
     const known = categories(), seen = new Set();
     for (const r of b.rules) {
@@ -433,7 +439,7 @@ export function createApp({ db, cfg, box }) {
     db.tx(() => { run('DELETE FROM price_rules'); for (const r of b.rules) run('INSERT INTO price_rules (category, tier, percent, round_to) VALUES (?,?,?,?)', r.category, r.tier, r.percent, r.round_to); });
     return { ok: true };
   });
-  const cards = registerCards(on, { db, cfg, fail, str, run, get, all, now });
+  const cards = registerCards(on, { db, cfg, fail, run, get, all, now, mail, adminUrl, team });
 
   /* ---------- 1С / ЭДО, ключ в заголовке X-Api-Key ---------- */
   const orderByNo = p => get('SELECT * FROM orders WHERE number = ?', p.number) || fail(404, 'Заказ не найден');
@@ -482,25 +488,26 @@ export function createApp({ db, cfg, box }) {
     let r, m; for (const x of R) if (x.method === req.method && (m = x.re.exec(url.pathname))) { r = x; break; }
     if (!r) fail(404, 'Нет такого адреса');
     if (r.role === 'exchange') return r.fn({ req, q: url.searchParams, ip: net(ip), body: max => body(req, max) });
-    let user, company;
+    let user, company, who;
     if (r.role === 'api' && !(cfg.integrationKey && same(String(req.headers['x-api-key'] || ''), cfg.integrationKey))) { limit('key ' + net(ip), 20, 3600e3); fail(401, 'Неверный ключ'); }
-    const access = () => {
+    const allow = () => {
       user = r.role === 'api' ? null : auth(req); company = user?.company_id ? get('SELECT * FROM companies WHERE id = ?', user.company_id) : null;
-      if (['user', 'client', 'manager', 'admin'].includes(r.role) && !user) fail(401, 'Войдите в кабинет');
-      if (r.role === 'client' && !company) fail(403, 'Это раздел клиента');
-      if (r.role === 'manager' && !isManager(user)) fail(403, 'Раздел доступен менеджерам');
-      if (r.role === 'admin' && !isAdmin(user)) fail(403, 'Настройки меняет администратор');
+      if (['any', 'api'].includes(r.role)) return; if (!user) fail(401, 'Войдите в кабинет');
+      if (r.role === 'client' && !company) fail(403, 'Это раздел клиента'); if (['user', 'client'].includes(r.role)) return;
+      who = team.of(user.email); if (!who) fail(403, 'Раздел доступен сотрудникам');
+      if (r.role !== 'team' && !r.role.split('|').some(x => who.can.includes(x))) fail(403, access.NO[r.role.split('|').at(-1)]);
+      if (!user.last_at || user.last_at < later(-36e5)) run('UPDATE users SET last_at = ? WHERE id = ?', now(), user.id);
     };
-    access();
-    const file = /\/(invoice|cards\/import)$/.test(url.pathname) && !(r.role === 'manager' && req.method === 'POST' && url.pathname.endsWith('/invoice')), raw = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await body(req, file ? 10 << 20 : ['manager', 'api'].includes(r.role) ? 2 << 20 : 100 << 10) : null;
-    if (raw) access(); // пока шло тело запроса, менеджер мог закрыть доступ или сменить уровень
+    allow();
+    const file = /\/(invoice|cards\/import)$/.test(url.pathname) && !(r.role === 'shop' && req.method === 'POST' && url.pathname.endsWith('/invoice')), raw = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await body(req, file ? 10 << 20 : ['any', 'user', 'client'].includes(r.role) ? 100 << 10 : 2 << 20) : null;
+    if (raw) allow(); // пока шло тело запроса, доступ могли закрыть, а роль сменить
     let b = {}; if (raw && !file && raw.length) { try { b = JSON.parse(raw); } catch { fail(400, 'Неверный JSON'); } if (!b || typeof b !== 'object' || Array.isArray(b)) fail(400, 'Неверный JSON'); }
     let p; try { p = Object.fromEntries(Object.entries(m.groups || {}).map(([k, v]) => [k, decodeURIComponent(v)])); } catch { fail(400, 'Неверный адрес'); }
-    return r.fn({ req, p, b, raw, q: url.searchParams, ip: net(ip), user, company });
+    return r.fn({ req, p, b, raw, q: url.searchParams, ip: net(ip), user, company, who });
   };
   const server = createServer(async (req, res) => {
     const o = req.headers.origin; res.setHeader('Vary', 'Origin'); res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (o && cfg.origins.includes(o)) { res.setHeader('Access-Control-Allow-Origin', o); res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH'); res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type'); res.setHeader('Access-Control-Max-Age', '600'); }
+    if (o && cfg.origins.includes(o)) { res.setHeader('Access-Control-Allow-Origin', o); res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE'); res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type'); res.setHeader('Access-Control-Max-Age', '600'); }
     if (req.method === 'OPTIONS') { res.writeHead(204).end(); return; }
     const json = (s, x) => { res.writeHead(s, { 'Content-Type': 'application/json; charset=utf-8', ...(s === 413 ? { Connection: 'close' } : {}) }).end(JSON.stringify(x)); };
     try {

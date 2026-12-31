@@ -49,10 +49,17 @@ CREATE TABLE IF NOT EXISTS company_prices (
 );
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  company_id INTEGER REFERENCES companies(id) ON DELETE CASCADE,  -- NULL у менеджеров
+  company_id INTEGER REFERENCES companies(id) ON DELETE CASCADE,  -- NULL у сотрудников
   email TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
-  phone TEXT NOT NULL DEFAULT ''
+  phone TEXT NOT NULL DEFAULT '',
+  last_at TEXT                          -- последний вход или работа сотрудника, с точностью до часа
+);
+-- Сотрудники из панели. Кто задан в .env, есть в cfg; здесь для них хранится только имя
+CREATE TABLE IF NOT EXISTS staff (
+  email TEXT PRIMARY KEY, name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('author','editor','manager','admin')),
+  active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, created_by TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS users_company ON users(company_id);
 CREATE TABLE IF NOT EXISTS codes (
@@ -88,6 +95,7 @@ CREATE TABLE IF NOT EXISTS order_items (
   price INTEGER CHECK (price > 0),      -- NULL: цену уточняет менеджер
   PRIMARY KEY (order_id, sku)
 );
+CREATE INDEX IF NOT EXISTS order_items_sku ON order_items(sku);
 CREATE TABLE IF NOT EXISTS order_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,

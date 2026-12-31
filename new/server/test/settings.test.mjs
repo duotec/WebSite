@@ -1,3 +1,4 @@
+import { access } from '../content.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, statSync, unlinkSync } from 'node:fs';
@@ -61,7 +62,7 @@ test('интеграции: после перезапуска значения �
 
 test('интеграции: права администратора', async t => {
   const S = await start(t, { MANAGER_EMAILS: MANAGER + ',second@duotec.test', ADMIN_EMAILS: MANAGER }), second = await S.login('second@duotec.test'), A = api(S);
-  assert.deepEqual((await S.state()).me, { email: MANAGER, admin: true }); assert.deepEqual((await S.ok('GET', '/admin/state', undefined, { token: second })).me, { email: 'second@duotec.test', admin: false });
+  assert.deepEqual((await S.state()).me, { email: MANAGER, name: 'Администратор', role: 'admin', admin: true, can: access.CAN.admin }); assert.deepEqual((await S.ok('GET', '/admin/state', undefined, { token: second })).me, { email: 'second@duotec.test', name: 'Менеджер', role: 'manager', admin: false, can: access.CAN.manager });
   const client = await S.register('a@a.test'); for (const token of [second, client]) { assert.equal((await S.call('GET', '/admin/integrations', undefined, { token })).status, 403); assert.equal((await A.set('dadata', { token: null }, token)).status, 403); assert.equal((await A.test('mail', token)).status, 403); }
   assert.equal((await S.call('GET', '/admin/integrations')).status, 401); assert.equal((await S.call('GET', '/admin/journal', undefined, { token: second })).status, 200); assert.equal((await S.call('GET', '/admin/journal', undefined, { token: client })).status, 403);
 });

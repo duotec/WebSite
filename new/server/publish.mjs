@@ -10,7 +10,7 @@ const KEEP = 5, PRIVATE = ['src', 'data', 'tools', 'server'], skip = n => n === 
 const TIMEOUT = 180e3;
 class Told extends Error {} // текст для менеджера
 
-export function publisher({ db, cfg, get, run, now, ready, list }) {
+export function publisher({ db, cfg, get, run, now, ready, list, photo }) {
   const root = cfg.siteOut, enabled = !!root && ready && existsSync(join(cfg.siteSrc, 'tools/build.mjs')), work = n => join(root, '.work-' + n), cur = join(root, 'current');
   const own = new Map(JSON.parse(readFileSync(new URL('./products.json', import.meta.url), 'utf8')).map(p => [p.slug, p.sku]));
   const live = () => { try { return basename(readlinkSync(cur)); } catch { return null; } };
@@ -18,7 +18,7 @@ export function publisher({ db, cfg, get, run, now, ready, list }) {
   const srcHash = () => { const h = createHash('md5'); const go = d => { for (const e of readdirSync(join(cfg.siteSrc, d), { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) { const f = d + '/' + e.name; if (e.isDirectory()) go(f); else h.update(f).update(readFileSync(join(cfg.siteSrc, f))); } }; ['src', 'tools', 'data', 'assets'].filter(d => existsSync(join(cfg.siteSrc, d))).forEach(go); return h.digest('hex'); };
   const src = enabled ? srcHash() : null;
   const S = () => get('SELECT * FROM publish_state WHERE id = 1');
-  const done = (s, warnings) => run('UPDATE publish_state SET site_rev = ?, site_src = ?, at = ?, error = NULL, warnings = ?, running = NULL WHERE id = 1', s.running_rev, src, now(), JSON.stringify(warnings));
+  const done = (s, warnings) => db.tx(() => { run('UPDATE cards SET site_rev = run_rev WHERE run_rev IS NOT NULL'); run('UPDATE publish_state SET site_rev = ?, site_src = ?, at = ?, error = NULL, warnings = ?, running = NULL WHERE id = 1', s.running_rev, src, now(), JSON.stringify(warnings)); });
   const failed = msg => run('UPDATE publish_state SET error = ?, running = NULL WHERE id = 1', msg);
   let child = null, busy = null, stopped = false;
 
@@ -26,18 +26,20 @@ export function publisher({ db, cfg, get, run, now, ready, list }) {
   const was = S(); if (was.running) { if (live() === was.running) done(was, []); else failed('Публикацию прервал перезапуск сервера. На сайте прежняя версия, запустите ещё раз'); }
   if (enabled && existsSync(root)) for (const f of readdirSync(root)) if (f.startsWith('.work-')) rmSync(join(root, f), { recursive: true, force: true });
 
+  // Загруженное фото на сайте лежит рядом со страницами, в assets/photos
+  const shot = ({ id, alt }) => { const p = photo(id); return { id, src: p.builtin ? p.src : `assets/photos/${id}.${p.ext}`, w: p.w, h: p.h, alt, ...(p.builtin ? { builtin: true } : {}) }; };
   // Файлы данных в том же виде, что в папке сайта: без правок страницы выходят байт в байт те же
   const files = () => {
-    const sku = c => (own.get(c.id) ?? c.id.toUpperCase()) === c.sku ? {} : { sku: c.sku }, on = c => c.status === 'active', dtm = list('dtm'), old = c => ({ ...(on(c) ? {} : { status: c.status }), ...(c.replacement ? { replacement: c.replacement } : {}) });
+    const sku = c => (own.get(c.id) ?? c.id.toUpperCase()) === c.sku ? {} : { sku: c.sku }, on = c => c.status === 'active', more = c => ({ ...(c.short ? { short: c.short } : {}), ...(c.about ? { about: c.about } : {}), ...(c.photos.length ? { photos: c.photos.map(shot) } : {}) }), dtm = list('dtm'), old = c => ({ ...(on(c) ? {} : { status: c.status }), ...(c.replacement ? { replacement: c.replacement } : {}) });
     const read = f => JSON.parse(readFileSync(join(cfg.siteSrc, 'data', f), 'utf8')).rows;
     // Счётчик, коды и адрес заявок из настроек панели. Пустые не трогаем: остаётся то, что в config.json
     const set = Object.entries(cfg.site || {}).filter(([, v]) => v), conf = set.length ? { 'config.json': { ...JSON.parse(readFileSync(join(cfg.siteSrc, 'data/config.json'), 'utf8')), ...Object.fromEntries(set) } } : {};
     return {
       ...conf,
-      'dtm.json': { rows: read('dtm.json'), models: dtm.filter(on).map(c => ({ id: c.id, name: c.name, series: c.series, values: c.data, ...sku(c) })) },
-      'legacy.json': dtm.filter(c => !on(c)).map(c => ({ id: c.id, name: c.name, series: c.series, replacement: c.replacement, price: c.price, values: c.data, ...sku(c), status: c.status })),
-      'dta.json': { rows: read('dta.json'), modules: list('dta').map(c => ({ id: c.id, name: c.name, values: c.data, ...sku(c), ...old(c) })) },
-      'specials.json': list('special').map(c => ({ id: c.id, product: c.name, ...c.data, ...sku(c), ...old(c) })),
+      'dtm.json': { rows: read('dtm.json'), models: dtm.filter(on).map(c => ({ id: c.id, name: c.name, series: c.series, values: c.data, ...sku(c), ...more(c) })) },
+      'legacy.json': dtm.filter(c => !on(c)).map(c => ({ id: c.id, name: c.name, series: c.series, replacement: c.replacement, price: c.price, values: c.data, ...sku(c), ...more(c), status: c.status })),
+      'dta.json': { rows: read('dta.json'), modules: list('dta').map(c => ({ id: c.id, name: c.name, values: c.data, ...sku(c), ...more(c), ...old(c) })) },
+      'specials.json': list('special').map(c => ({ id: c.id, product: c.name, ...c.data, ...sku(c), ...more(c), ...old(c) })),
     };
   };
   const build = dir => new Promise((ok, no) => {
@@ -80,7 +82,7 @@ export function publisher({ db, cfg, get, run, now, ready, list }) {
   }
   function start() {
     if (busy || S().running) return false;
-    const data = files(); run('UPDATE publish_state SET running = ?, running_rev = rev, error = NULL WHERE id = 1', now().replace(/[:.]/g, '-'));
+    const data = files(); run('UPDATE cards SET run_rev = rev'); run('UPDATE publish_state SET running = ?, running_rev = rev, error = NULL WHERE id = 1', now().replace(/[:.]/g, '-'));
     busy = go(S(), data, [...data['dtm.json'].models, ...data['legacy.json'], ...data['dta.json'].modules].map(c => `catalog/${c.id}/index.html`)).catch(e => console.error('[публикация]', e)).finally(() => { busy = null; });
     return true;
   }
