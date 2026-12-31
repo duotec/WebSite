@@ -1,14 +1,27 @@
 -- Деньги хранятся целым числом копеек. Время: ISO 8601, UTC.
 CREATE TABLE IF NOT EXISTS products (
   sku TEXT PRIMARY KEY,                 -- наш артикул, не меняется
-  code_1c TEXT UNIQUE,                  -- код номенклатуры в 1С
+  external_1c_id TEXT UNIQUE,           -- GUID номенклатуры в 1С
   slug TEXT NOT NULL,                   -- карточка на сайте
-  kind TEXT NOT NULL CHECK (kind IN ('dtm','dta','asn')),
+  kind TEXT NOT NULL CHECK (kind IN ('dtm','dta','special')),
+  category TEXT NOT NULL,               -- для формул и массовых цен: dtm:S, dtm:M, dta, special
+  series TEXT,                          -- только у DTM
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','support','archive')),
   name TEXT NOT NULL,
   active INTEGER NOT NULL DEFAULT 1,
+  -- NULL: цену считает формула категории, а без неё уточняет менеджер
   price_base INTEGER CHECK (price_base > 0),
+  price_installer INTEGER CHECK (price_installer > 0),
   price_integrator INTEGER CHECK (price_integrator > 0),
-  price_dealer INTEGER CHECK (price_dealer > 0)
+  price_dealer INTEGER CHECK (price_dealer > 0),
+  price_partner INTEGER CHECK (price_partner > 0)
+);
+CREATE TABLE IF NOT EXISTS price_rules (
+  category TEXT NOT NULL,
+  tier TEXT NOT NULL CHECK (tier IN ('installer','integrator','dealer','partner')),
+  percent REAL NOT NULL CHECK (percent BETWEEN -99 AND 500),   -- от РРЦ, со знаком
+  round_to INTEGER NOT NULL CHECK (round_to IN (100,1000,5000,10000)),
+  PRIMARY KEY (category, tier)
 );
 CREATE TABLE IF NOT EXISTS companies (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -17,7 +30,7 @@ CREATE TABLE IF NOT EXISTS companies (
   city TEXT NOT NULL,
   -- unverified: почта не подтверждена; pending: на проверке
   status TEXT NOT NULL DEFAULT 'unverified' CHECK (status IN ('unverified','pending','approved','blocked')),
-  tier TEXT NOT NULL DEFAULT 'base' CHECK (tier IN ('base','integrator','dealer','partner')),
+  tier TEXT NOT NULL DEFAULT 'base' CHECK (tier IN ('base','installer','integrator','dealer','partner')),
   discount REAL NOT NULL DEFAULT 0 CHECK (discount >= 0 AND discount < 100),
   webconf_id TEXT,
   -- claimed: ID указал клиент; pending: ждёт создания; created: создан через API; failed; duplicate: ИНН уже есть
@@ -54,7 +67,9 @@ CREATE TABLE IF NOT EXISTS orders (
   company_id INTEGER NOT NULL REFERENCES companies(id),
   user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
   request_key TEXT NOT NULL,            -- повторная отправка не создаёт второй заказ
-  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','processing','invoiced','paid','shipped','cancelled')),
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','processing','invoiced','paid','assembling','shipped','cancelled')),
+  payment_status TEXT NOT NULL DEFAULT 'unpaid' CHECK (payment_status IN ('unpaid','paid')),
+  tracking TEXT NOT NULL DEFAULT 'null',   -- JSON: перевозчик, номер отправления, ссылка
   comment TEXT NOT NULL DEFAULT '',
   buyer TEXT NOT NULL,                  -- JSON: реквизиты и контакт на момент заказа
   external_id TEXT,                     -- номер или GUID документа в 1С

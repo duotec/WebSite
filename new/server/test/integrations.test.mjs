@@ -30,6 +30,21 @@ test('WebConfigurator: попытки кончились, менеджер за�
   assert.equal((await S.company('b@a.test')).webconf_state, 'duplicate'); assert.equal((await S.company('c@c.test')).webconf_state, 'claimed');
 });
 
+test('WebConfigurator: указанный ID привязывается, если ИНН тот же', async t => {
+  const db = { good: { company: { tax: 7707083893 } }, alien: { company: { tax: '7736050003' } } }; let up = true;
+  const wc = await fake(t, c => !up ? { status: 500 } : db[c.body.id] ? { body: db[c.body.id] } : { status: 404 });
+  const S = await start(t, { WEBCONF_CHECK_URL: wc.url + '/check', WEBCONF_KEY: 'wk', WEBCONF_CHECK_INN_FIELD: 'company.tax' }), state = async e => { await S.box.run(); return (await S.company(e)).webconf_state; };
+  await S.register('a@a.test', { webconf_id: 'good' }); assert.equal(await state('a@a.test'), 'linked'); assert.deepEqual(wc.calls[0].body, { id: 'good' }); assert.equal(wc.calls[0].headers.authorization, 'Bearer wk');
+  await S.register('b@b.test', { inn: INN2, webconf_id: 'alien' }); assert.equal(await state('b@b.test'), 'claimed'); await S.register('c@c.test', { inn: INN2, webconf_id: 'нет такого' }); assert.equal(await state('c@c.test'), 'claimed'); assert.equal(queue(S).length, 0, 'чужой и неизвестный ID не повторяем');
+  // ID указан позже, в профиле; во время сбоя проверка ждёт
+  up = false; const token = await S.register('d@d.test'); await S.ok('PATCH', '/me', { name: 'Пётр', phone: '+7 900 111-11-11', webconf_id: 'good' }, { token }); assert.equal(await state('d@d.test'), 'claimed'); up = true; await later(S); assert.equal(await state('d@d.test'), 'linked');
+});
+
+test('ID, указанные до подключения проверки, проверяются при запуске', async t => {
+  const wc = await fake(t, () => ({ body: { inn: '7707083893' } })), S = await start(t); await S.register('a@a.test', { webconf_id: 'x' }); assert.equal((await S.company('a@a.test')).webconf_state, 'claimed');
+  Object.assign(S.cfg, { webconfCheckUrl: wc.url, webconfKey: 'k' }); S.box.wake(); await S.box.run(); assert.equal((await S.company('a@a.test')).webconf_state, 'linked');
+});
+
 test('компании, которые ждали подключения API, создаются после его появления', async t => {
   const S = await start(t); await S.register('a@a.test'); assert.equal((await S.company('a@a.test')).webconf_state, 'pending');
   const wc = await fake(t, () => ({ body: { id: 7 } })); Object.assign(S.cfg, { webconfUrl: wc.url, webconfKey: 'k' }); S.box.sweep(); S.box.sweep(); await S.box.run();
@@ -78,9 +93,9 @@ test('просроченный код не уходит и не остаётся
 
 test('1С: события заказа с подписью, после сбоя приходит свежее состояние', async t => {
   let up = true; const one = await fake(t, () => up ? {} : { status: 500 }), S = await start(t, { ONEC_WEBHOOK_URL: one.url + '/hook', ONEC_WEBHOOK_SECRET: SECRET });
-  await S.prices(); await S.ok('PATCH', '/admin/products/DTM-MB', { code_1c: '00-001' }, { token: S.manager }); const a = await S.client('a@a.test');
+  await S.prices(); await S.ok('PATCH', '/admin/products/DTM-MB', { external_1c_id: '00-001' }, { token: S.manager }); const a = await S.client('a@a.test');
   const o = (await S.order(a.token, [{ sku: 'DTM-MB', qty: 2, price: 75000 }, { sku: 'DTM-MC', qty: 1, price: null }])).data.order; await S.box.run();
-  const [c] = one.calls; signed(c); assert.equal(c.body.event, 'order.created'); assert.deepEqual(c.body.order.items[0], { sku: 'DTM-MB', code_1c: '00-001', name: 'DTM MB', qty: 2, price: 750 }); assert.equal(c.body.order.total, null); assert.equal(c.body.order.buyer.bik, '044525225');
+  const [c] = one.calls; signed(c); assert.equal(c.body.event, 'order.created'); assert.deepEqual(c.body.order.items[0], { sku: 'DTM-MB', external_1c_id: '00-001', name: 'DTM MB', qty: 2, price: 750 }); assert.equal(c.body.order.total, null); assert.equal(c.body.order.buyer.bik, '044525225');
   up = false; await S.ok('PATCH', `/admin/orders/${o.id}`, { prices: { 'DTM-MC': 123450 } }, { token: S.manager }); await until(() => S.errors.length, 'сбой 1С');
   await S.ok('PATCH', `/admin/orders/${o.id}`, { status: 'processing' }, { token: S.manager }); await until(() => S.errors.length === 2, 'второй сбой'); const failedId = one.calls.at(-1).body.event_id;
   up = true; await later(S); const [u, s] = one.calls.slice(-2); [u, s].forEach(signed); assert.deepEqual([u.body.event, s.body.event], ['order.updated', 'order.status']);
@@ -95,10 +110,10 @@ test('после недели неудач задание остаётся в б
 
 test('API для 1С: заказы, статус, счёт, цены и коды', async t => {
   const one = await fake(t), S = await start(t, { ONEC_WEBHOOK_URL: one.url, ONEC_WEBHOOK_SECRET: SECRET }), K = { key: KEY };
-  const up = await S.ok('PUT', '/integration/products', { items: [{ sku: 'DTM-MB', code_1c: 'A1', base: 1000, integrator: 850.5, dealer: 750 }, { sku: 'NOPE', base: 1 }] }, K); assert.deepEqual(up, { updated: 1, unknown: ['NOPE'] });
-  await S.ok('PUT', '/integration/products', { items: [{ code_1c: 'A1', dealer: 740.1 }] }, K); const p = (await S.state()).products.find(x => x.sku === 'DTM-MB'); assert.deepEqual([p.price_base, p.price_integrator, p.price_dealer, p.code_1c], [100000, 85050, 74010, 'A1']);
+  const up = await S.ok('PUT', '/integration/products', { items: [{ sku: 'DTM-MB', external_1c_id: 'A1', base: 1000, integrator: 850.5, dealer: 750 }, { sku: 'NOPE', base: 1 }] }, K); assert.deepEqual(up, { updated: 1, unknown: ['NOPE'] });
+  await S.ok('PUT', '/integration/products', { items: [{ external_1c_id: 'A1', dealer: 740.1 }] }, K); const p = (await S.state()).products.find(x => x.sku === 'DTM-MB'); assert.deepEqual([p.price_base, p.price_integrator, p.price_dealer, p.external_1c_id], [100000, 85050, 74010, 'A1']);
   // ошибка в одной строке отменяет всю загрузку
-  assert.equal((await S.call('PUT', '/integration/products', { items: [{ sku: 'DTM-MB', base: 5 }, { sku: 'DTM-MC', code_1c: 'A1' }] }, K)).status, 409); assert.equal((await S.state()).products.find(x => x.sku === 'DTM-MB').price_base, 100000);
+  assert.equal((await S.call('PUT', '/integration/products', { items: [{ sku: 'DTM-MB', base: 5 }, { sku: 'DTM-MC', external_1c_id: 'A1' }] }, K)).status, 409); assert.equal((await S.state()).products.find(x => x.sku === 'DTM-MB').price_base, 100000);
   const a = await S.client('a@a.test'), o = []; for (let i = 0; i < 3; i++) o.push((await S.order(a.token, [{ sku: 'DTM-MB', qty: 1, price: 74010 }])).data.order);
   let list = (await S.ok('GET', '/integration/orders', undefined, K)).orders; assert.deepEqual(list.map(x => x.number), o.map(x => x.number)); assert.equal(list[0].total, 740.1);
   assert.equal(new Set(list.map(x => x.updated_at)).size, 3, 'метки не повторяются, ни один заказ не потеряется'); const since = list.at(-1).updated_at;
@@ -106,8 +121,9 @@ test('API для 1С: заказы, статус, счёт, цены и коды
   await S.box.run(); const n = one.calls.length, num = o[0].number;
   await S.ok('PATCH', `/integration/orders/${num}`, { external_id: 'guid-1', status: 'processing' }, K); assert.equal((await S.call('PATCH', `/integration/orders/${num}`, { status: 'invoiced' }, K)).status, 409);
   await S.ok('PUT', `/integration/orders/${num}/invoice?number=15`, PDF, K); await S.ok('PATCH', `/integration/orders/${num}`, { status: 'paid' }, K);
-  list = (await S.ok('GET', '/integration/orders?since=' + since, undefined, K)).orders; assert.equal(list.length, 1); assert.equal(list[0].external_id, 'guid-1'); assert.equal(list[0].invoice.number, '15'); assert.equal(list[0].status, 'paid');
-  const mine = (await S.ok('GET', '/orders', undefined, { token: a.token })).orders.at(-1); assert.deepEqual(mine.events.map(e => e.status), ['new', 'processing', 'invoiced', 'paid']); assert.deepEqual((await S.call('GET', `/orders/${o[0].id}/invoice`, undefined, { token: a.token })).buf, PDF);
+  list = (await S.ok('GET', '/integration/orders?since=' + since, undefined, K)).orders; assert.equal(list.length, 1); assert.equal(list[0].external_id, 'guid-1'); assert.equal(list[0].invoice.number, '15'); assert.equal(list[0].invoice.pdf_url, `https://api.test/api/integration/orders/${num}/invoice`); assert.deepEqual((await S.call('GET', new URL(list[0].invoice.pdf_url).pathname.slice(4), undefined, K)).buf, PDF); assert.equal(list[0].status, 'paid'); assert.equal(list[0].payment_status, 'paid');
+  assert.equal((await S.call('GET', `/integration/orders/${o[1].number}/invoice`, undefined, K)).status, 404); await S.ok('PATCH', `/integration/orders/${o[1].number}`, { payment_status: 'paid', tracking: { carrier: 'ПЭК', number: 'М-1' } }, K); const two = (await S.ok('GET', '/integration/orders?since=' + list[0].updated_at, undefined, K)).orders[0]; assert.equal(two.payment_status, 'paid'); assert.equal(two.status, 'new'); assert.deepEqual(two.tracking, { carrier: 'ПЭК', number: 'М-1', url: null });
+  const mine = (await S.ok('GET', '/orders', undefined, { token: a.token })).orders.at(-1); await until(() => S.mails.find(m => /номер отправления/.test(m.subject)), 'письмо о доставке'); assert.deepEqual(mine.events.map(e => e.status), ['new', 'processing', 'invoiced', 'paid']); assert.deepEqual((await S.call('GET', `/orders/${o[0].id}/invoice`, undefined, { token: a.token })).buf, PDF);
   await S.box.run(); assert.equal(one.calls.length, n, '1С не получает обратно свои же изменения'); assert.equal((await S.call('PATCH', '/integration/orders/DT-99999', {}, K)).status, 404);
 });
 

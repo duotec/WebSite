@@ -19,7 +19,7 @@ test('полный путь: регистрация, проверка, цены,
   assert.equal((await S.order(token)).status, 403);
 
   const c = await S.company('ivan@romashka.test');
-  for (const [tier, discount, mb, bcs] of [['base', 0, 100000, 33333], ['integrator', 0, 85000, 30000], ['dealer', 0, 75000, 20000], ['partner', 30, 70000, 23333], ['partner', 12.5, 87500, 29166]]) {
+  for (const [tier, discount, mb, bcs] of [['base', 0, 100000, 33333], ['installer', 0, null, null], ['integrator', 0, 85000, 30000], ['dealer', 0, 75000, 20000], ['partner', 0, null, null], ['partner', 30, 70000, 23333], ['partner', 12.5, 87500, 29166]]) {
     await S.edit(c.id, { status: 'approved', tier, discount });
     const d = await S.ok('GET', '/catalog', undefined, { token });
     assert.equal(d.access, 'approved'); assert.equal(price(d, 'DTM-MB'), mb, tier); assert.equal(price(d, 'DTA-BCS'), bcs, tier); assert.equal(price(d, 'DTM-MC'), null);
@@ -34,11 +34,11 @@ test('полный путь: регистрация, проверка, цены,
   const bad = await S.call('PUT', '/me/requisites', { ...REQ, account: '40702810300000000001' }, { token }); assert.equal(bad.status, 422); assert.ok(bad.data.fields.account);
   await S.ok('PUT', '/me/requisites', REQ, { token });
 
-  const r = await S.order(token, [{ sku: 'DTM-MB', qty: 2, price: 75000 }, { sku: 'DTA-BCS', qty: 1, price: 20000 }], { comment: 'Нужно к пятнице' });
+  const r = await S.order(token, [{ sku: 'DTM-MB', qty: 2, price: 75000 }, { sku: 'DTA-BCS', qty: 1, price: 20000 }], { comment: 'Диапазоны LATAM\r\nПрошивка под Wialon' });
   assert.equal(r.status, 200); const o = r.data.order;
   assert.match(o.number, /^DT-\d{5}$/); assert.equal(o.status, 'new'); assert.equal(o.total, 170000); assert.equal(o.invoice, null);
   const own = await until(() => S.mails.find(m => m.to === 'ivan@romashka.test' && m.subject.includes(o.number)), 'письмо клиенту'); assert.match(own.text, /1 700,00 ₽/);
-  const toMan = await until(() => S.mails.find(m => m.to === 'sales@duotec.test' && m.subject.includes(o.number)), 'письмо о заказе'); assert.match(toMan.text, /Дилер/); assert.match(toMan.text, /Нужно к пятнице/);
+  const toMan = await until(() => S.mails.find(m => m.to === 'sales@duotec.test' && m.subject.includes(o.number)), 'письмо о заказе'); assert.match(toMan.text, /Дилер/); assert.match(toMan.text, /Диапазоны LATAM\nПрошивка под Wialon/);
   assert.equal((await S.call('GET', `/orders/${o.id}/invoice`, undefined, { token })).status, 404);
 
   assert.equal((await S.call('PATCH', `/admin/orders/${o.id}`, { status: 'invoiced' }, { token: S.manager })).status, 409, 'без PDF статус «Счёт выставлен» нельзя');
@@ -52,9 +52,9 @@ test('полный путь: регистрация, проверка, цены,
   const pdf2 = Buffer.concat([PDF, PDF]); await S.ok('PUT', `/admin/orders/${o.id}/invoice`, pdf2, { token: S.manager });
   assert.deepEqual((await S.call('GET', `/orders/${o.id}/invoice`, undefined, { token })).buf, pdf2);
   await until(() => S.mails.find(m => /счёт обновлён/.test(m.subject)), 'письмо о новом счёте');
-  for (const status of ['paid', 'shipped']) await S.ok('PATCH', `/admin/orders/${o.id}`, { status }, { token: S.manager });
+  for (const status of ['paid', 'assembling', 'shipped']) await S.ok('PATCH', `/admin/orders/${o.id}`, { status }, { token: S.manager });
   const [done] = (await S.ok('GET', '/orders', undefined, { token })).orders;
-  assert.equal(done.status, 'shipped'); assert.equal(done.total, 168000); assert.deepEqual(done.events.map(e => e.status), ['new', 'processing', 'invoiced', 'paid', 'shipped']); assert.ok(!('actor' in done.events[0]) && !('buyer' in done));
+  assert.equal(done.status, 'shipped'); assert.equal(done.total, 168000); assert.deepEqual(done.events.map(e => e.status), ['new', 'processing', 'invoiced', 'paid', 'assembling', 'shipped']); assert.equal(done.payment_status, 'paid'); assert.equal(done.tracking, null); assert.equal(done.comment, 'Диапазоны LATAM\nПрошивка под Wialon'); assert.ok(!('actor' in done.events[0]) && !('buyer' in done));
   await until(() => S.mails.find(m => /: отгружен/.test(m.subject)), 'письмо об отгрузке');
 
   // «Повторить заказ» кладёт те же товары в корзину и берёт сегодняшние цены
@@ -84,15 +84,16 @@ test('заказ: повтор запроса, изменившаяся цена
 test('второй сотрудник: объединение с проверенной компанией', async t => {
   const S = await start(t); await S.prices(); const first = await S.client('boss@a.test');
   await S.ok('PATCH', `/admin/companies/${first.id}`, { note: 'Договор 5' }, { token: S.manager });
-  const token = await S.register('second@a.test', { webconf_id: 'WC-77' }), dup = await S.company('second@a.test');
+  const token = await S.register('second@a.test', { webconf_id: 'WC-77' }), n = S.mails.length, dup = await S.company('second@a.test');
   assert.deepEqual(dup.same_inn, [first.id]);
   const alien = await S.register('other@b.test', { inn: INN2 }), other = await S.company('other@b.test');
   assert.equal((await S.call('POST', `/admin/companies/${other.id}/merge`, { into: first.id }, { token: S.manager })).status, 422, 'ИНН разные');
   for (const into of [dup.id, null, {}, 'x', 99999]) assert.ok([404, 422].includes((await S.call('POST', `/admin/companies/${dup.id}/merge`, { into }, { token: S.manager })).status));
 
+  await S.ok('PATCH', `/admin/companies/${dup.id}`, { note: 'Отдел закупок' }, { token: S.manager });
   await S.ok('POST', `/admin/companies/${dup.id}/merge`, { into: first.id }, { token: S.manager });
-  await until(() => S.mails.find(m => m.to === 'second@a.test' && /доступ к ценам/.test(m.subject)), 'письмо второму сотруднику');
-  const c = await S.company('boss@a.test'); assert.equal(c.users.length, 2); assert.equal(c.webconf_id, 'WC-77'); assert.equal(c.note, 'Договор 5'); assert.deepEqual(c.same_inn, []);
+  await S.box.run(); assert.ok(!S.mails.slice(n).some(m => /@a\.test/.test(m.to) && !/код для/.test(m.subject)), 'объединение никому не пишет');
+  const c = await S.company('boss@a.test'); assert.equal(c.users.length, 2); assert.equal(c.webconf_id, 'WC-77'); assert.equal(c.note, 'Договор 5\nОтдел закупок'); assert.deepEqual(c.same_inn, []);
   assert.equal(price(await S.ok('GET', '/catalog', undefined, { token }), 'DTM-MB'), 75000);
   const o = (await S.order(token)).data.order;
   assert.equal((await S.ok('GET', '/orders', undefined, { token: first.token })).orders[0].id, o.id, 'заказы компании общие');
@@ -119,6 +120,27 @@ test('профиль и ID WebConfigurator', async t => {
 
 test('менеджер входит и через форму регистрации, клиентом не становится', async t => {
   const S = await start(t); const n = S.mails.length; await S.ok('POST', '/register', S.form(MANAGER));
-  const { token } = await S.ok('POST', '/code', { email: MANAGER, code: await S.code(MANAGER, n) });
+  const { token } = await S.ok('POST', '/code', { login: MANAGER, code: await S.code(MANAGER, n) });
   assert.equal((await S.ok('GET', '/catalog', undefined, { token })).access, 'manager'); assert.deepEqual((await S.state()).companies, []);
+});
+
+test('объединение переносит реквизиты, если у основной компании их нет', async t => {
+  const S = await start(t); await S.register('boss@a.test'); const first = await S.company('boss@a.test'), token = await S.register('acc@a.test'); await S.ok('PUT', '/me/requisites', REQ, { token });
+  const dup = await S.company('acc@a.test'); await S.ok('POST', `/admin/companies/${dup.id}/merge`, { into: first.id }, { token: S.manager });
+  assert.deepEqual((await S.company('boss@a.test')).requisites, REQ); assert.equal((await S.company('boss@a.test')).requisites_ok, true);
+  const other = await S.register('new@a.test'); await S.ok('PUT', '/me/requisites', { ...REQ, bank: 'Другой банк' }, { token: other }); const d2 = await S.company('new@a.test');
+  await S.ok('POST', `/admin/companies/${d2.id}/merge`, { into: first.id }, { token: S.manager }); assert.equal((await S.company('boss@a.test')).requisites.bank, REQ.bank, 'заполненные реквизиты не затираются');
+});
+
+test('оплата с отсрочкой и номер отправления', async t => {
+  const S = await start(t); await S.prices(); const { token } = await S.client('a@a.test'), o = (await S.order(token)).data.order;
+  const edit = (b, st = 200) => S.call('PATCH', `/admin/orders/${o.id}`, b, { token: S.manager }).then(r => assert.equal(r.status, st, JSON.stringify(r.data))), mine = async () => (await S.ok('GET', '/orders', undefined, { token })).orders[0], mails = async re => { await S.box.run(); return S.mails.filter(m => m.to === 'a@a.test' && re.test(m.subject)); };
+  assert.equal(o.payment_status, 'unpaid'); assert.equal(o.tracking, null);
+  const tracking = { carrier: 'СДЭК', number: '1234567890', url: 'https://www.cdek.ru/ru/tracking?order_id=1234567890' };
+  await edit({ status: 'shipped', tracking }); assert.deepEqual((await mine()).tracking, tracking); assert.equal((await mine()).payment_status, 'unpaid');
+  const [m] = await mails(/отгружен/); assert.match(m.text, /СДЭК, номер отправления 1234567890/); assert.equal((await mails(/номер отправления/)).length, 0, 'одно письмо, а не два');
+  await edit({ tracking }); assert.equal((await mails(/номер отправления/)).length, 0); await edit({ tracking: { carrier: 'СДЭК', number: '777' } }); assert.equal((await mails(/номер отправления/)).length, 1); assert.equal((await mine()).tracking.url, null);
+  await edit({ payment_status: 'paid' }); await edit({ payment_status: 'paid' }); const v = await mine(); assert.equal(v.status, 'shipped'); assert.equal(v.payment_status, 'paid'); assert.deepEqual(v.events.map(e => e.status), ['new', 'shipped', 'paid']);
+  await edit({ payment_status: 'unpaid', tracking: null, external_id: 'УТ-15' }); const w = await mine(); assert.equal(w.payment_status, 'unpaid'); assert.equal(w.tracking, null); assert.equal((await S.state()).orders[0].external_id, 'УТ-15');
+  for (const bad of [{ payment_status: 'half' }, { tracking: { carrier: 'СДЭК' } }, { tracking: { number: '1' } }, { tracking: 'x' }, { tracking: { ...tracking, url: 'javascript:alert(1)' } }, { tracking: { ...tracking, url: 'https://a b' } }, { external_id: 5 }]) await edit(bad, 422);
 });

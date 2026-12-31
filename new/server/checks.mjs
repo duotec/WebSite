@@ -16,6 +16,8 @@ export const account = (a, b) => digits(a, 20) && bik(b) && +a > 0 && (b.startsW
 export const corrAccount = (a, b) => digits(a, 20) && bik(b) && +a > 0 && (b.startsWith('01') || keyed(a, rkc(b)));
 export const email = s => typeof s === 'string' && s.length < 200 && /^[^\s@,;:<>()[\]\\"]+@[^\s@,;:<>()[\]\\"]+\.[^\s@.,;:<>()[\]\\"]{2,}$/.test(s);
 export const phone = s => { const n = String(s).replace(/\D/g, '').length; return n >= 7 && n <= 15; };
+// Один и тот же номер пишут по-разному: +7 900…, 8 (900)…
+export const phoneKey = s => String(s).replace(/\D/g, '').replace(/^8(?=\d{10}$)/, '7');
 
 // Возвращает { поле: 'что исправить' }; пустой объект, если всё верно
 export function requisites(r, companyInn) {

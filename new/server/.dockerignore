@@ -2,5 +2,5 @@
 !*.mjs
 !package.json
 !package-lock.json
-!schema.sql
+!*.sql
 !products.json
