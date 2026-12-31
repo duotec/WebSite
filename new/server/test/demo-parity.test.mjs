@@ -11,8 +11,9 @@ import { config } from '../config.mjs';
 import { openDb } from '../db.mjs';
 import { outbox } from '../outbox.mjs';
 import { createApp } from '../app.mjs';
+import { editBook, readBook, zip } from '../xlsx.mjs';
 
-const file = p => readFileSync(new URL(p, import.meta.url), 'utf8'), products = JSON.parse(file('../products.json'));
+const bin = p => readFileSync(new URL(p, import.meta.url)), file = p => bin(p).toString(), products = JSON.parse(file('../products.json'));
 const JPG = '/9j/4AAQSkZJRgABAQ==';
 
 // quota: сколько символов помещается в хранилище
@@ -21,7 +22,7 @@ function loadDemo(init = {}, quota = 5e6) {
   const m = new Map(Object.entries(init)), own = { getItem: k => m.get(k) ?? null, removeItem: k => { m.delete(k); }, setItem: (k, v) => { let n = v.length; for (const [a, b] of m) if (a !== k) n += b.length; if (n > quota) throw new Error('QuotaExceededError'); m.set(k, String(v)); } };
   const localStorage = new Proxy(own, { ownKeys: () => [...m.keys()], getOwnPropertyDescriptor: (_, k) => m.has(k) ? { value: m.get(k), enumerable: true, configurable: true } : undefined });
   const g = new Proxy({ measureText: () => ({ width: 1 }) }, { get: (t, k) => t[k] ?? (() => {}), set: () => true });
-  const window = { DT: { shop: { v: '1' } } }, ctx = vm.createContext({ window, localStorage, crypto, Blob, URL, TextEncoder, btoa, atob, console, fetch: async u => { const f = /^\.\.\/data\/(\w+\.json)\?/.exec(u)[1]; if (offline.on) throw new Error('нет сети'); return { ok: true, json: async () => JSON.parse(file('../../data/' + f)) }; }, document: { body: { dataset: { assets: '../' } }, createElement: () => ({ getContext: () => g, toDataURL: () => 'data:image/jpeg;base64,' + JPG }) } });
+  const window = { DT: { shop: { v: '1' } } }, ctx = vm.createContext({ window, localStorage, crypto, Blob, URL, TextEncoder, TextDecoder, CompressionStream, DecompressionStream, btoa, atob, console, fetch: async u => { const f = /^\.\.\/data\/(\w+\.(?:json|xlsx))\?/.exec(u)[1]; if (offline.on) throw new Error('нет сети'); return { ok: true, json: async () => JSON.parse(file('../../data/' + f)), arrayBuffer: async () => new Uint8Array(bin('../../data/' + f)).buffer }; }, document: { body: { dataset: { assets: '../' } }, head: { append: el => { if (offline.on) return el.onerror(); assert.equal(el.src, '../assets/excel.js?1'); vm.runInContext(file('../../assets/excel.js'), ctx); el.onload(); } }, createElement: () => ({ getContext: () => g, toDataURL: () => 'data:image/jpeg;base64,' + JPG }) } });
   vm.runInContext(file('../../src/shop-demo.js'), ctx);
   return { demo: window.DTDemo, store: m };
 }
@@ -58,7 +59,7 @@ async function realServer(t, state, demo) {
     },
     async handle(method, path, body, token) {
       const bin = body instanceof Blob, r = await fetch(`http://127.0.0.1:${port}/api${path}`, { method, headers: { 'X-Forwarded-For': `10.0.0.${++n % 250}`, ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body && !bin ? JSON.stringify(body) : body });
-      return { status: r.status, data: r.headers.get('content-type') === 'application/pdf' ? await r.blob() : await r.json() };
+      return { status: r.status, data: /pdf|spreadsheetml/.test(r.headers.get('content-type')) ? await r.blob() : await r.json() };
     },
   };
 }
@@ -208,8 +209,29 @@ test('демо отвечает как сервер', { timeout: 60000 }, async 
   const sup = (await both('manager', 'PATCH', C + '/dtm-mt', { status: 'support', replacement: 'dtm-mc' })).card; assert.equal(sup.values[0], 'На поддержке'); let st2 = await both('manager', 'GET', '/admin/state'); assert.equal(st2.products.find(p => p.sku === 'DTM-MT').active, 0); assert.equal(st2.products.find(p => p.sku === 'DTM-MT').status, 'support'); assert.equal(st2.publish.dirty, true); await states();
   await both('manager', 'PATCH', C + '/dtm-mt', { status: 'archive' }); await both('manager', 'PATCH', C + '/dtm-mt', { status: 'active' }); await both('manager', 'PATCH', C + '/dta-bcs', { status: 'support' }); await both('manager', 'PATCH', C + '/asn', { status: 'archive', replacement: 'uveos' });
   assert.deepEqual((await both('manager', 'GET', C)).dtm.cards.filter(c => /dtm-(mt|x9)/.test(c.id)).map(c => c.status), ['active', 'archive']); await states();
-  // этого в демо нет
-  for (const [m, p] of [['GET', C + '.xlsx'], ['POST', C + '/import'], ['POST', '/admin/publish']]) { const x = await demo.handle(m, p, undefined, tok.manager[1]); assert.equal(x.status, 501); assert.match(x.data.error, /В демо/); assert.equal((await demo.handle(m, p, undefined, tok.a[1])).status, 403); seen.add(`${m} ${p}`); }
+
+  // Excel: книга одинаковая до последней части, ответы на загрузку тоже
+  const X = C + '.xlsx', I = C + '/import', parts = b => { const z = readBook(b).zip; return new Map(z.names.map(n => [n, z.get(n)])); }, blob = b => new Blob([b]);
+  const get = async () => { const [a, b] = [await real.handle('GET', X, undefined, tok.manager[0]), await demo.handle('GET', X, undefined, tok.manager[1])].map(r => { assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data; }); assert.equal(b.type, a.type); const [x, y] = [Buffer.from(await a.arrayBuffer()), Buffer.from(await b.arrayBuffer())]; assert.deepEqual(parts(y), parts(x)); seen.add('GET ' + X); return y; };
+  const load = async (b, st = 200, bad = 422) => { const d = await both('manager', 'POST', I + '?dry=1', b && blob(b), st); await both('manager', 'POST', I, b && blob(b), st === 200 && d.errors.length ? bad : st); return d; };
+  const tweak = (buf, n, fn) => { const e = editBook(buf), s = e.book.sheets[n], rows = Array.from(e.book.sheet(s).rows, r => Array.from(r, c => ({ v: c?.v ?? '', s: c?.s ?? 0 }))); fn(rows, name => rows[0].findIndex(c => c.v.startsWith(name))); e.put(s, { cols: rows[0].map(() => 20), rows: rows.map(cells => ({ ht: 20, cells })) }); return e.save(); };
+  const none = { changes: [], added: [], errors: [], warnings: [] }, own = await get(); assert.deepEqual(await load(own), none); await load(bin('../../data/DuoTEC_Data_Standard_2026.xlsx'));
+  const edited = tweak(tweak(tweak(own, 0, (r, at) => { r[3][at('DTM MB')].v = 'DuoTec 5G & <LTE> 😀'; const mc = at('DTM MC'); r.forEach((x, i) => x.push({ v: i ? x[mc].v : 'DTM NEW (N-серия)', s: x[mc].s })); }), 3, (r, at) => { r[1][at('DTM C4')].v = 'Актуальная'; }), 1, (r, at) => { r[4][at('DTA BWS')].v = ''; });
+  const before = await both('manager', 'GET', C), seenX = await both('manager', 'POST', I + '?dry=1', blob(edited)); assert.deepEqual(await both('manager', 'GET', C), before);   // пробный прогон ничего не пишет
+  assert.equal(seenX.changes.length, 3); assert.deepEqual(seenX.added, [{ id: 'dtm-new', name: 'DTM NEW', kind: 'dtm' }]); assert.deepEqual(await both('manager', 'POST', I, blob(edited)), seenX);
+  const now = (await both('manager', 'GET', C)).dtm.cards; assert.equal(now.find(c => c.id === 'dtm-mb').values[2], 'DuoTEC 5G & <LTE> 😀'); assert.equal(now.find(c => c.id === 'dtm-new').series, 'N'); await states(); assert.deepEqual(await load(await get()), none);
+  // ошибки в книге: адрес занят другой карточкой, статус, формула, лишний параметр
+  await both('manager', 'PATCH', C + '/dtm-new', { name: 'DTM Иное' }, 422); await both('manager', 'PATCH', C + '/dtm-new', { name: 'DTM OTHER' });
+  assert.match((await load(edited, 200, 409)).errors[0], /занят/); assert.match((await load(tweak(own, 0, r => { r[1][4].v = 'Скоро'; r[7][5].v = 'x'.repeat(301); }))).errors.join(), /непонятен.*длиннее/); assert.match((await load(tweak(own, 0, r => { r[5][2].v = 'Свой'; }))).errors[0], /«Свой» нет/);
+  const part = (n, fn) => { const m = parts(own); m.set(n, Buffer.from(fn(String(m.get(n))))); return zip(m); }, S1 = 'xl/worksheets/sheet1.xml';
+  assert.match((await load(part(S1, s => s.replace(/<c r="D5"[^>]*?(\/>|>.*?<\/c>)/, '<c r="D5"><f>1+1</f><v>2</v></c>')))).errors[0], /D5: формула/); assert.equal((await load(part('xl/workbook.xml', s => s.replace(/<sheet [^>]*2_Модули_DTA[^>]*\/>/, '')))).warnings.length, 1);
+  // негодные файлы
+  const xls = Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.alloc(600)]), bomb = part(S1, () => ' '.repeat(100 << 20)), at = bomb.indexOf(Buffer.from(S1), bomb.length - 3000) - 46, liar = Buffer.from(bomb); liar.writeUInt32LE(1000, at + 24);
+  for (const [b, re] of [[undefined, /не файл Excel/], [Buffer.from('%PDF-1.4'), /не файл Excel/], [xls, /старый формат \.xls/], [zip(new Map([['a.xml', Buffer.from('<a/>')]])), /не книга Excel/], [own.subarray(0, own.length - 200), /повреждён/], [bomb, /слишком большой/], [liar, /слишком большой/]]) assert.match((await load(b, 422)).error, re);
+  for (let i = 0, x = 1; i < 60; i++) { const b = Buffer.from(own); for (let j = 0; j < 3; j++) { x = x * 48271 % 2147483647; b[i % 3 ? b.length - 1 - x % 2500 : x % b.length] = x & 255; } const [p, q] = [await real.handle('POST', I + '?dry=1', blob(b), tok.manager[0]), await demo.handle('POST', I + '?dry=1', blob(b), tok.manager[1])]; assert.deepEqual(norm(await plain(q)), norm(p), `порча ${i}`); }
+  for (const [m, p] of [['GET', X], ['POST', I]]) { await both('a', m, p, undefined, 403); await both('none', m, p, undefined, 401); }
+  // публикации в демо нет
+  { const x = await demo.handle('POST', '/admin/publish', undefined, tok.manager[1]); assert.equal(x.status, 501); assert.match(x.data.error, /В демо/); assert.equal((await demo.handle('POST', '/admin/publish', undefined, tok.a[1])).status, 403); seen.add('POST /admin/publish'); }
 
   // выход
   await both('client', 'POST', '/logout'); await both('client', 'GET', '/me', undefined, 401); await both('client', 'POST', '/logout', undefined, 401);
@@ -244,4 +266,13 @@ test('данные сайта: артикулы как в products.json, нов�
   s.site = 'прежняя'; s.cards = s.cards.filter(c => c.id !== 'dtm-mc'); s.products = s.products.filter(p => p.slug !== 'dtm-mc'); s.cards[0].name = 'DTM Правка';
   const d = loadDemo({ 'dt-demo-state': JSON.stringify(s) }); await d.demo.handle('GET', '/health'); const n = JSON.parse(d.store.get('dt-demo-state')); assert.equal(n.cards[0].name, 'DTM Правка'); assert.ok(n.cards.some(c => c.id === 'dtm-mc') && n.products.some(p => p.sku === 'DTM-MC')); assert.equal(n.companies.length, 3);
   const o = loadDemo(); offline.on = true; assert.equal((await o.demo.handle('GET', '/catalog')).status, 503); offline.on = false; assert.equal((await o.demo.handle('GET', '/catalog')).status, 200);
+});
+
+test('Excel в демо: нет сети, общий код в server/ и assets/ свежий, запрос во время разбора не теряется', { timeout: 60000 }, async () => {
+  const src = file('../../src/excel.mjs'); assert.equal(file('../excel.mjs'), src, 'запустите node tools/build.mjs'); assert.equal(file('../../assets/excel.js'), src.replace('export const excel =', 'window.DTExcel ='), 'запустите node tools/build.mjs');
+  const { demo } = loadDemo(); await demo.handle('POST', '/login', { login: 'manager@demo.ru' }); const t = (await demo.handle('POST', '/code', { login: 'manager@demo.ru', code: '000000' })).data.token, go = (m, p, b) => demo.handle(m, '/admin/cards' + p, b, t);
+  offline.on = true; assert.equal((await go('GET', '.xlsx')).status, 503); offline.on = false; const f = Buffer.from(await (await go('GET', '.xlsx')).data.arrayBuffer());
+  const e = editBook(f), s = e.book.sheets[0], rows = e.book.sheet(s).rows.map(r => r.map(c => ({ v: c.v, s: c.s }))); rows[3][3].v = 'Из Excel'; e.put(s, { cols: rows[0].map(() => 20), rows: rows.map(cells => ({ ht: 20, cells })) });
+  const [a, b] = await Promise.all([go('POST', '/import', new Blob([e.save()])), go('PATCH', '/dta-bws', { sort: 7 })]); assert.equal(a.status, 200); assert.equal(b.status, 200);
+  const c = (await go('GET', '')).data; assert.ok(c.dtm.cards.some(x => x.values[2] === 'Из Excel')); assert.ok(c.dta.cards.some(x => x.id === 'dta-bws' && x.sort === 7));
 });

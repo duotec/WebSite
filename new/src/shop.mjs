@@ -4,7 +4,7 @@ import { managerPage } from './shop/manager.mjs';
 
 export const scripts = ['shop-api', 'shop-demo', 'shop', 'account', 'manager', 'manager-prices', 'manager-cards'];
 export const styles = ['src/shop.css', 'src/account.css', 'src/manager.css'];
-export const sources = [...scripts.map(f => `src/${f}.js`), ...styles, 'src/shop.mjs', 'src/shop/account.mjs', 'src/shop/manager.mjs'];
+export const sources = [...scripts.map(f => `src/${f}.js`), ...styles, 'src/excel.mjs', 'src/shop.mjs', 'src/shop/account.mjs', 'src/shop/manager.mjs'];
 
 // SKU присваивается один раз: по нему идут цены, заказы и обмен с 1С. У выпущенных моделей не менять.
 // Сборка добавляет сюда SKU новых карточек из панели, если он не равен id

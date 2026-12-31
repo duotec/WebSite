@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { editBook, readBook, zip } from '../xlsx.mjs';
-import { clean, slug } from '../cards.mjs';
+import { clean, editBook, readBook, slug, zip } from '../xlsx.mjs';
 import { start } from './helpers.mjs';
 
 const SITE = new URL('../..', import.meta.url).pathname, TEMPLATE = readFileSync(SITE + 'data/DuoTEC_Data_Standard_2026.xlsx'), json = f => JSON.parse(readFileSync(SITE + 'data/' + f, 'utf8'));

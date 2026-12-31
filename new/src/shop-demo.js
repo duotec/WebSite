@@ -1,5 +1,5 @@
 /* Демо магазина: тот же ответ, что у server/app.mjs и server/cards.mjs, но всё хранится в этом браузере. Правила меняются там и здесь вместе, расхождение ловит server/test/demo-parity.test.mjs.
-   Не имитируются: письма, Telegram, 1С (/integration/*), Excel, публикация сайта и ограничение частоты запросов. Компании, цены и реквизиты выдуманы, карточки товаров настоящие, из data/*.json. window.DTDemo */
+   Не имитируются: письма, Telegram, 1С (/integration/*), публикация сайта и ограничение частоты запросов. Компании, цены и реквизиты выдуманы, карточки товаров настоящие, из data/*.json. window.DTDemo */
 (() => {
 const V = 2, NS = 'dt-demo-', KEY = NS + 'state', PDF = NS + 'pdf-', HINT = 'Демо: введите любые 6 цифр', MANAGER = 'manager@demo.ru';
 const TIERS = { base: 'Базовый / РРЦ', installer: 'Монтажная организация', integrator: 'Интегратор', dealer: 'Дилер', partner: 'Партнёр / OEM' };
@@ -400,7 +400,7 @@ const checkStatus = (s, c, status, replacement) => {
 const withStatus = (c, st) => ({ ...c, ...st, data: c.kind === 'dtm' && st.status !== c.status ? [STATE[st.status], ...c.data.slice(1)] : c.data });
 const place = (s, kind, series) => { const l = listOf(s, kind), i = l.findLastIndex(c => c.status === 'active' && c.series === series); if (i < 0) return lastSort(s, kind) + 100; const a = l[i].sort, b = l[i + 1]?.sort ?? a + 200; return b - a > 1 ? Math.floor((a + b) / 2) : a; };
 on('manager', 'GET', '/admin/cards', ({ s }) => { const of = k => listOf(s, k).map(cardView); return { dtm: { rows: s.rows.dtm, cards: of('dtm') }, dta: { rows: s.rows.dta, cards: of('dta') }, special: { cards: of('special') } }; });
-on('manager', 'POST', '/admin/cards', ({ s, b }) => {
+const createCard = (s, b) => {
   const kind = b.kind; if (typeof kind !== 'string' || !Object.hasOwn(NAME, kind)) bad('kind', 'Выберите вид карточки');
   const name = checkName(s, kind, b.name), id = b.id ? str(b.id, 60).toLowerCase() : slug(name);
   if (!ID[kind].test(id)) bad(b.id ? 'id' : 'name', 'Из этого названия не получается адрес страницы. Выберите другое');
@@ -411,10 +411,10 @@ on('manager', 'POST', '/admin/cards', ({ s, b }) => {
   const c = { id, kind, sku, name, series, status: 'active', replacement: null, data: kind === 'special' ? checkSpecial(b.special) : checkValues(s, kind, b.values), sort: place(s, kind, series) };
   if (kind === 'dtm') c.data[0] = STATE.active;
   addCard(s, withStatus(c, checkStatus(s, c, b.status ?? 'active', b.replacement))); s.dirty = true;
-  return { card: cardView(s.cards.at(-1)) };
-});
-on('manager', 'PATCH', '/admin/cards/:id', ({ s, p, b }) => {
-  const old = cardOf(s, p.id) || fail(404, 'Карточка не найдена'); let c = { ...old };
+  return s.cards.at(-1);
+};
+const editCard = (s, id, b) => {
+  const old = cardOf(s, id) || fail(404, 'Карточка не найдена'); let c = { ...old };
   if (b.name !== undefined) c.name = checkName(s, c.kind, b.name, c.id);
   if (b.series !== undefined && c.kind === 'dtm') c.series = checkSeries(b.series);
   if (b.sort !== undefined) { if (!Number.isSafeInteger(b.sort) || Math.abs(b.sort) > 1e9) bad('sort', 'Порядок: целое число'); c.sort = b.sort; }
@@ -425,9 +425,36 @@ on('manager', 'PATCH', '/admin/cards/:id', ({ s, p, b }) => {
     const x = bySku(s, c.sku); Object.assign(x, { name: c.name, series: c.series, category: category(c), status: c.status }); if (c.status !== old.status) x.active = c.status === 'active' ? 1 : 0;
     Object.assign(old, c, { updated_at: now() }); s.dirty = true;
   }
-  return { ok: true, card: cardView(old) };
+  return old;
+};
+on('manager', 'POST', '/admin/cards', ({ s, b }) => ({ card: cardView(createCard(s, b)) }));
+on('manager', 'PATCH', '/admin/cards/:id', ({ s, p, b }) => ({ ok: true, card: cardView(editCard(s, p.id, b)) }));
+on('manager', 'POST', '/admin/publish', () => fail(501, 'В демо сайт не публикуется'));
+
+/* ---------- Excel: общий с сервером код из src/excel.mjs, загружается при первом обращении ---------- */
+const crc32 = b => { let c = -1; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 && 0xedb88320); } return ~c >>> 0; };
+// Сжатие в браузере только асинхронное, поэтому готовим куски заранее. null: распакованное больше предела, как в server/xlsx.mjs
+const flate = async (Kind, data, left = Infinity) => {
+  const r = new Blob([data]).stream().pipeThrough(new Kind('deflate-raw')).getReader(), out = [];
+  try { for (let x; !(x = await r.read()).done;) { out.push(x.value); if ((left -= x.value.length) < 0) { r.cancel().catch(() => {}); return null; } } } catch {}   // порчу заметит проверка crc32
+  return new Uint8Array(await new Blob(out).arrayBuffer());
+};
+let template; const once = f => { let p; return () => p ??= f().catch(() => { p = null; fail(503, 'Не удалось загрузить данные демо. Проверьте интернет и повторите.'); }); };
+const loadExcel = once(() => new Promise((ok, no) => { const el = document.createElement('script'); el.src = `${document.body.dataset.assets}assets/excel.js?${window.DT.shop.v}`; el.onload = ok; el.onerror = no; document.head.append(el); }));
+const loadTemplate = once(async () => { const r = await fetch(`${document.body.dataset.assets}data/DuoTEC_Data_Standard_2026.xlsx?${window.DT.shop.v}`); if (!r.ok) throw new Error(r.status); template = new Uint8Array(await r.arrayBuffer()); });
+const openExcel = async (...books) => {
+  await loadExcel(); await loadTemplate();
+  const parts = [], E = window.DTExcel({ crc32, alloc: n => new Uint8Array(n), deflate: d => parts.find(p => p.from === d).to, inflate: raw => parts.find(p => p.from.buffer === raw.buffer && p.from.byteOffset === raw.byteOffset && p.from.length === raw.length).to });
+  let left = 64 << 20;   // на всю книгу, чтобы вкладке хватило памяти
+  for (const b of [template, ...books]) { let l = []; try { l = E.unzip(b).packed(); } catch {} for (const from of l) { const to = await flate(DecompressionStream, from, Math.min(left, 8 << 20)); left -= to?.length || 0; parts.push({ from, to }); } }   // негодный файл объяснит importCards
+  return { E, pack: async t => { for (const from of t.files.values()) parts.push({ from, to: await flate(CompressionStream, from) }); return new Blob([t.save()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); } };
+};
+// Пока шло ожидание, данные мог поменять соседний запрос: читаем их заново и дальше не ждём
+on('manager', 'GET', '/admin/cards.xlsx', async () => { const { E, pack } = await openExcel(), s = stored(); return pack(E.exportBook(template, k => listOf(s, k))); });
+on('manager', 'POST', '/admin/cards/import', async ({ raw, q }) => {
+  const { E } = await openExcel(raw), s = stored(), dry = q.get('dry') === '1';
+  return E.importCards(raw, { dry, fail, list: k => listOf(s, k), names: s.rows, template: () => template, save: (todo, fresh) => { for (const [id, p] of todo) editCard(s, id, p); const added = fresh.map(f => createCard(s, f)); if (!dry) save(s); return added; } });
 });
-for (const [m, p] of [['GET', '/admin/cards.xlsx'], ['POST', '/admin/cards/import'], ['POST', '/admin/publish']]) on('manager', m, p, () => fail(501, 'В демо Excel и публикация сайта недоступны'));
 
 const handle = async (method, path, body, token) => {
   try {
@@ -444,6 +471,7 @@ const handle = async (method, path, body, token) => {
     const b = body && !bin ? JSON.parse(JSON.stringify(body)) : {}; if (!isObj(b)) fail(400, 'Неверный JSON');
     let p; try { p = Object.fromEntries(Object.entries(m.groups || {}).map(([k, v]) => [k, decodeURIComponent(v)])); } catch { fail(400, 'Неверный адрес'); }
     const data = r.fn({ s, p, b, raw, q: url.searchParams, user, company, token });
+    if (data instanceof Promise) return { status: 200, data: await data };   // Excel: сохраняет сам
     if (method !== 'GET') save(s);
     return { status: 200, data };
   } catch (e) {
