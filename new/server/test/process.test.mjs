@@ -14,7 +14,7 @@ const good = { SITE_URL: 'https://a.test', ALLOWED_ORIGINS: 'https://a.test', MA
 
 test('настройки: сервер объясняет, чего не хватает', () => {
   assert.throws(() => config({}), /SITE_URL.*ALLOWED_ORIGINS.*MANAGER_EMAILS.*SMTP_URL.*MAIL_FROM/);
-  assert.throws(() => config({ ...good, INTEGRATION_KEY: 'short' }), /INTEGRATION_KEY/); assert.throws(() => config({ ...good, ONEC_WEBHOOK_URL: 'http://x' }), /ONEC_WEBHOOK_SECRET/); assert.throws(() => config({ ...good, WEBCONF_URL: 'http://x' }), /WEBCONF_KEY/);
+  assert.throws(() => config({ ...good, INTEGRATION_KEY: 'short' }), /INTEGRATION_KEY/); assert.throws(() => config({ ...good, ONEC_WEBHOOK_URL: 'http://x' }), /ONEC_WEBHOOK_SECRET/); assert.throws(() => config({ ...good, WEBCONF_URL: 'http://x' }), /WEBCONF_KEY/); assert.throws(() => config({ ...good, INTEGRATION_KEY: 'k'.repeat(32) }), /API_URL/);
   assert.deepEqual(config(good).managers, ['m@a.test']);
   // каждая настройка из кода описана в примере
   const names = [...readFileSync(file('config.mjs'), 'utf8').matchAll(/env\.([A-Z_]+)/g)].map(m => m[1]).filter(x => x !== 'DEV'), ex = readFileSync(file('.env.example'), 'utf8'); for (const n of names) assert.match(ex, new RegExp(`^#?${n}=`, 'm'), n);
@@ -25,7 +25,7 @@ test('сервер запускается, останавливается по S
   const free = createServer(), port = await listen(free); await new Promise(ok => free.close(ok));
   const p = spawn(process.execPath, [file('server.mjs')], { env: { ...process.env, ...good, PORT: port, DATA_DIR: dir }, stdio: 'pipe' }); let log = ''; p.stdout.on('data', d => log += d); p.stderr.on('data', d => log += d); t.after(() => p.kill('SIGKILL'));
   const url = `http://127.0.0.1:${port}/api`; await until(() => fetch(url + '/health').then(r => r.ok, () => false), 'запуск: ' + log);
-  await fetch(url + '/login', { method: 'POST', body: JSON.stringify({ email: 'm@a.test' }) }); await until(() => /\[mail\] попытка 1/.test(log), 'сбой почты');
+  await fetch(url + '/login', { method: 'POST', body: JSON.stringify({ login: 'm@a.test' }) }); await until(() => /\[mail\] попытка 1/.test(log), 'сбой почты');
   p.kill('SIGTERM'); assert.equal(await new Promise(ok => p.on('exit', ok)), 0); const db = new DatabaseSync(join(dir, 'shop.db')); assert.equal(db.prepare('SELECT count(*) n FROM outbox').get().n, 1); db.close(); assert.ok(!existsSync(join(dir, 'shop.db-wal')));
 });
 

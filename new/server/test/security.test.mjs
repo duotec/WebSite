@@ -8,7 +8,7 @@ import { start, until, PDF, INN2, KEY, SITE, MANAGER } from './helpers.mjs';
 const wrong = c => String((+c + 1) % 1e6).padStart(6, '0');
 
 test('код: 5 попыток, одноразовый, устаревает, новый отменяет прежний', async t => {
-  const S = await start(t); await S.register('a@a.test'); const email = 'a@a.test', ask = async () => { const n = S.mails.length; await S.ok('POST', '/login', { email }); return S.code(email, n); }, enter = code => S.call('POST', '/code', { email, code });
+  const S = await start(t); await S.register('a@a.test'); const email = 'a@a.test', ask = async () => { const n = S.mails.length; await S.ok('POST', '/login', { login: email }); return S.code(email, n); }, enter = code => S.call('POST', '/code', { login: email, code });
   let code = await ask();
   for (let i = 0; i < 5; i++) assert.equal((await enter(wrong(code))).status, 401);
   assert.equal((await enter(code)).status, 401, 'после 5 ошибок верный код не принимается');
@@ -20,17 +20,17 @@ test('код: 5 попыток, одноразовый, устаревает, н
 
 test('коды нельзя запрашивать и перебирать без конца, но один IP не закроет вход владельцу', async t => {
   const S = await start(t), ip = '203.0.113.5', email = 'a@a.test'; await S.register(email);
-  const st = []; for (let i = 0; i < 8; i++) st.push((await S.call('POST', '/login', { email }, { ip })).status);
+  const st = []; for (let i = 0; i < 8; i++) st.push((await S.call('POST', '/login', { login: email }, { ip })).status);
   assert.deepEqual(st, [200, 200, 200, 200, 200, 429, 429, 429]);
-  assert.equal((await S.call('POST', '/login', { email })).status, 200, 'с другого адреса войти можно');
-  let n = 0; for (let i = 0; i < 20; i++) n += (await S.call('POST', '/login', { email })).status === 200; assert.ok(n < 10, 'общий предел на почту есть');
-  const tries = []; for (let i = 0; i < 45; i++) tries.push((await S.call('POST', '/code', { email: `x${i}@a.test`, code: '000000' }, { ip })).status); assert.equal(tries.at(-1), 429);
+  assert.equal((await S.call('POST', '/login', { login: email })).status, 200, 'с другого адреса войти можно');
+  let n = 0; for (let i = 0; i < 20; i++) n += (await S.call('POST', '/login', { login: email })).status === 200; assert.ok(n < 10, 'общий предел на почту есть');
+  const tries = []; for (let i = 0; i < 45; i++) tries.push((await S.call('POST', '/code', { login: `x${i}@a.test`, code: '000000' }, { ip })).status); assert.equal(tries.at(-1), 429);
   // у IPv6 считается вся сеть /64
   const v6 = []; for (let i = 1; i < 14; i++) v6.push((await S.call('POST', '/register', S.form(`v${i}@a.test`), { ip: `2001:db8:1:2::${i}` })).status); assert.equal(v6.at(-1), 429);
 });
 
 test('X-Forwarded-For: верим только последнему адресу и только за прокси', async t => {
-  const hit = async (S, xff) => { const r = []; for (let i = 0; i < 25; i++) r.push((await S.call('POST', '/login', { email: `u${i}@a.test` }, { ip: xff(i) })).status); return r.at(-1); };
+  const hit = async (S, xff) => { const r = []; for (let i = 0; i < 25; i++) r.push((await S.call('POST', '/login', { login: `u${i}@a.test` }, { ip: xff(i) })).status); return r.at(-1); };
   assert.equal(await hit(await start(t), i => `1.1.1.${i}, 9.9.9.9`), 429, 'подделка первого адреса не помогает');
   assert.equal(await hit(await start(t), i => `9.9.9.9, 1.1.1.${i}`), 200);
   assert.equal(await hit(await start(t, { TRUST_PROXY: '' }), i => `1.1.1.${i}`), 429);
@@ -39,8 +39,8 @@ test('X-Forwarded-For: верим только последнему адресу
 test('по ответам нельзя узнать, зарегистрирована ли почта или ИНН', async t => {
   const S = await start(t); await S.register('known@a.test');
   const strip = r => [r.status, r.data];
-  assert.deepEqual(strip(await S.call('POST', '/login', { email: 'known@a.test' })), strip(await S.call('POST', '/login', { email: 'none@a.test' })));
-  const enter = email => S.call('POST', '/code', { email, code: 'xxxxxx' }).then(strip);
+  assert.deepEqual(strip(await S.call('POST', '/login', { login: 'known@a.test' })), strip(await S.call('POST', '/login', { login: 'none@a.test' })));
+  const enter = email => S.call('POST', '/code', { login: email, code: 'xxxxxx' }).then(strip);
   assert.deepEqual(await enter('known@a.test'), await enter('none@a.test'));
   assert.deepEqual(strip(await S.call('POST', '/register', S.form('known@a.test'))), strip(await S.call('POST', '/register', S.form('fresh@a.test'))));
   assert.ok(!S.mails.some(m => m.to === 'none@a.test'));
@@ -73,10 +73,10 @@ test('чужие заказы и счета закрыты, роли разде�
   const S = await start(t); await S.prices(); const a = await S.client('a@a.test'), b = await S.client('b@b.test', { inn: INN2 });
   const o = (await S.order(a.token)).data.order; await S.ok('PUT', `/admin/orders/${o.id}/invoice`, PDF, { token: S.manager });
   assert.equal((await S.call('GET', `/orders/${o.id}/invoice`, undefined, { token: b.token })).status, 404);
-  const adm = [['GET', '/admin/state'], ['PATCH', `/admin/companies/${b.id}`, { tier: 'dealer' }], ['PUT', `/admin/companies/${b.id}/prices/DTM-MB`, { price: 1 }], ['POST', `/admin/companies/${b.id}/webconf`, {}], ['POST', `/admin/companies/${b.id}/merge`, { into: a.id }], ['PATCH', `/admin/orders/${o.id}`, { status: 'paid' }], ['PUT', `/admin/orders/${o.id}/invoice`, PDF], ['GET', `/admin/orders/${o.id}/invoice`], ['PATCH', '/admin/products/DTM-MB', { price_base: 1 }], ['POST', '/admin/prices', { rows: [] }]];
+  const adm = [['GET', '/admin/state'], ['PATCH', `/admin/companies/${b.id}`, { tier: 'dealer' }], ['PUT', `/admin/companies/${b.id}/prices/DTM-MB`, { price: 1 }], ['POST', `/admin/companies/${b.id}/webconf`, {}], ['POST', `/admin/companies/${b.id}/merge`, { into: a.id }], ['PATCH', `/admin/orders/${o.id}`, { status: 'paid' }], ['PUT', `/admin/orders/${o.id}/invoice`, PDF], ['GET', `/admin/orders/${o.id}/invoice`], ['PATCH', '/admin/products/DTM-MB', { price_base: 1 }], ['POST', '/admin/prices', { rows: [] }], ['POST', '/admin/prices/bulk', {}], ['PUT', '/admin/rules', { rules: [] }], ['GET', '/admin/cards.xlsx']];
   for (const [m, p, x] of adm) { assert.equal((await S.call(m, p, x, { token: b.token })).status, 403, p); assert.equal((await S.call(m, p, x)).status, 401, p); assert.equal((await S.call(m, p, x, { key: KEY })).status, 401, p); }
   for (const [m, p, x] of [['GET', '/me'], ['PATCH', '/me', {}], ['PUT', '/me/requisites', {}], ['GET', '/orders'], ['POST', '/orders', {}], ['POST', '/logout', {}]]) assert.equal((await S.call(m, p, x)).status, 401, p);
-  for (const [m, p, x] of [['GET', '/integration/orders'], ['PATCH', `/integration/orders/${o.number}`, { status: 'paid' }], ['PUT', `/integration/orders/${o.number}/invoice`, PDF], ['PUT', '/integration/products', { items: [] }]]) { assert.equal((await S.call(m, p, x, { token: S.manager })).status, 401, p); assert.equal((await S.call(m, p, x, { key: KEY + 'x' })).status, 401, p); }
+  for (const [m, p, x] of [['GET', '/integration/orders'], ['PATCH', `/integration/orders/${o.number}`, { status: 'paid' }], ['PUT', `/integration/orders/${o.number}/invoice`, PDF], ['GET', `/integration/orders/${o.number}/invoice`], ['PUT', '/integration/products', { items: [] }]]) { assert.equal((await S.call(m, p, x, { token: S.manager })).status, 401, p); assert.equal((await S.call(m, p, x, { key: KEY + 'x' })).status, 401, p); }
   assert.equal((await S.call('GET', '/me', undefined, { token: S.manager })).status, 403);
 });
 
@@ -97,11 +97,11 @@ test('мусор в запросах даёт понятную ошибку, а 
   const S = await start(t); await S.prices(); const a = await S.client('a@a.test'), o = (await S.order(a.token)).data.order;
   const junk = [null, 0, 1, -1, 1.5, 1e400, true, '', 'x', 'toString', '__proto__', [], ['new'], {}, { a: 1 }, [null], '\ud800', '\u0000'];
   const T = { token: a.token }, M = { token: S.manager }, K = { key: KEY };
-  const spec = [['POST', '/register', ['inn', 'company', 'city', 'name', 'phone', 'email', 'consent', 'webconf_id'], {}, S.form('z@a.test')], ['POST', '/login', ['email'], {}], ['POST', '/code', ['email', 'code'], {}], ['PATCH', '/me', ['name', 'phone', 'webconf_id'], T], ['PUT', '/me/requisites', ['kpp', 'bik', 'account'], T], ['POST', '/orders', ['key', 'items', 'comment'], T, { key: 'k'.repeat(20), items: [{ sku: 'DTM-MB', qty: 1, price: 75000 }] }],
-    ['PATCH', `/admin/companies/${a.id}`, ['status', 'tier', 'discount', 'note', 'webconf_id'], M], ['PUT', `/admin/companies/${a.id}/prices/DTM-MB`, ['price'], M], ['POST', `/admin/companies/${a.id}/merge`, ['into'], M], ['PATCH', `/admin/orders/${o.id}`, ['prices', 'status'], M], ['PATCH', '/admin/products/DTM-MB', ['price_base', 'code_1c', 'active'], M], ['POST', '/admin/prices', ['rows'], M],
-    ['PATCH', `/integration/orders/${o.number}`, ['status', 'external_id'], K], ['PUT', '/integration/products', ['items'], K]];
-  for (const [m, p, fields, auth, base = {}] of spec) for (const f of fields) for (const v of junk) { const r = await S.call(m, p, { ...base, [f]: v }, auth); assert.notEqual(r.status, 500, `${m} ${p} ${f}=${JSON.stringify(v)}`); assert.ok(r.data.ok || r.data.error || r.data.order || 'updated' in r.data); }
-  for (const v of junk) assert.notEqual((await S.call('PUT', '/integration/products', { items: [{ sku: 'DTM-MB', code_1c: v, base: v }] }, K)).status, 500);
+  const spec = [['POST', '/register', ['inn', 'company', 'city', 'name', 'phone', 'email', 'consent', 'webconf_id'], {}, S.form('z@a.test')], ['POST', '/login', ['login'], {}], ['POST', '/code', ['login', 'code'], {}], ['PATCH', '/me', ['name', 'phone', 'webconf_id'], T], ['PUT', '/me/requisites', ['kpp', 'bik', 'account'], T], ['POST', '/orders', ['key', 'items', 'comment'], T, { key: 'k'.repeat(20), items: [{ sku: 'DTM-MB', qty: 1, price: 75000 }] }],
+    ['PATCH', `/admin/companies/${a.id}`, ['status', 'tier', 'discount', 'note', 'webconf_id'], M], ['PUT', `/admin/companies/${a.id}/prices/DTM-MB`, ['price'], M], ['POST', `/admin/companies/${a.id}/merge`, ['into'], M], ['PATCH', `/admin/orders/${o.id}`, ['prices', 'status', 'payment_status', 'tracking', 'external_id'], M], ['PUT', '/admin/rules', ['rules'], M], ['POST', '/admin/prices/bulk', ['categories', 'tiers', 'percent', 'round_to', 'dry'], M, { categories: ['dta'], tiers: ['base'], percent: 0, round_to: 100, dry: true }], ['PATCH', '/admin/products/DTM-MB', ['price_base', 'price_partner', 'external_1c_id', 'active'], M], ['POST', '/admin/prices', ['rows'], M],
+    ['PATCH', `/integration/orders/${o.number}`, ['status', 'external_id', 'payment_status', 'tracking'], K], ['PUT', '/integration/products', ['items'], K]];
+  for (const [m, p, fields, auth, base = {}] of spec) for (const f of fields) for (const v of junk) { const r = await S.call(m, p, { ...base, [f]: v }, auth); assert.notEqual(r.status, 500, `${m} ${p} ${f}=${JSON.stringify(v)}`); assert.ok(r.data.ok || r.data.error || r.data.order || 'updated' in r.data || r.data.changes); }
+  for (const v of junk) assert.notEqual((await S.call('PUT', '/integration/products', { items: [{ sku: 'DTM-MB', external_1c_id: v, base: v }] }, K)).status, 500);
   for (const s of ['{', '[]', '1', 'null', '"x"', '{"a":']) assert.equal((await S.call('POST', '/login', s)).status, 400, s);
   for (const p of ['/admin/companies/%E0%A4%A', '/orders/%/invoice']) assert.ok([400, 404].includes((await S.call('GET', p, undefined, /admin/.test(p) ? M : T)).status));
   for (const p of ['/orders/1%20OR%201=1/invoice', "/orders/'/invoice", '/nope']) assert.equal((await S.call('GET', p, undefined, T)).status, 404);
@@ -144,4 +144,22 @@ test('счета: одновременная загрузка, отменённ�
 test('поток заказов от одной компании ограничен', async t => {
   const S = await start(t); await S.prices(); const a = await S.client('a@a.test'), st = []; for (let i = 0; i < 31; i++) st.push((await S.order(a.token)).status); assert.equal(st[29], 200); assert.equal(st[30], 429);
   await until(() => S.db.prepare('SELECT count(*) n FROM outbox').get().n === 0, 'письма ушли');
+});
+
+test('вход по телефону: любой вид номера, код уходит на почту', async t => {
+  const S = await start(t); await S.register('a@a.test', { phone: '+7 (900) 123-45-67' });
+  for (const login of ['8 900 123 45 67', '79001234567', '+7-900-123-45-67']) { const n = S.mails.length; await S.ok('POST', '/login', { login }); const { token } = await S.ok('POST', '/code', { login: '8(900)1234567', code: await S.code('a@a.test', n) }); assert.equal((await S.ok('GET', '/me', undefined, { token })).user.email, 'a@a.test'); }
+  // номер у двух человек: непонятно, кому слать, поэтому ответ обычный, а писем нет
+  await S.register('b@b.test', { inn: INN2, phone: '89001234567' }); const n = S.mails.length;
+  await S.ok('POST', '/login', { login: '+79001234567' }); await S.box.run(); assert.equal(S.mails.length, n);
+  for (const login of ['', '123', 'abc1234567', '8900123456789012']) assert.ok((await S.call('POST', '/login', { login })).data.fields.login, login);
+});
+
+test('вход по телефону не выдаёт, что номер есть в базе и чей он', async t => {
+  const S = await start(t); await S.register('a@a.test', { phone: '+7 900 123-45-67' }); await S.ok('POST', '/register', S.form('ghost@a.test', { phone: '+7 900 765-43-21' }));
+  const seen = async login => { const r = []; for (let i = 0; i < 12; i++) { const x = await S.call('POST', '/login', { login }); r.push([x.status, x.data]); } const x = await S.call('POST', '/code', { login, code: 'x' }); return [...r, [x.status, x.data]]; };
+  const known = await seen('+7 900 123-45-67'); assert.deepEqual(known, await seen('+7 900 000-11-11')); assert.equal(known[11][0], 429);
+  assert.deepEqual(known, await seen('+7 900 765-43-21'), 'неподтверждённая регистрация тоже не видна');
+  // предел по телефону исчерпан, но по почте ответ прежний: связь номера и почты не видна. Писем при этом не больше 10 в час
+  assert.equal((await S.call('POST', '/login', { login: 'a@a.test' })).status, 200); await S.box.run(); assert.ok(S.mails.filter(m => m.to === 'a@a.test').length <= 10);
 });

@@ -2,7 +2,7 @@ FROM node:24-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
-COPY *.mjs schema.sql products.json ./
+COPY *.mjs *.sql products.json ./
 RUN rm dev.mjs && mkdir -m 700 /data && chown node:node /data
 ENV NODE_ENV=production PORT=8080 DATA_DIR=/data
 USER node

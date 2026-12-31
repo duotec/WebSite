@@ -5,15 +5,25 @@ services:
     image: duotec-shop
     restart: unless-stopped
     env_file: .env
-    environment: { PORT: 8080, DATA_DIR: /data }
+    environment:
+      PORT: 8080
+      DATA_DIR: /data
+      SITE_SRC: /site
+      SITE_OUT: ${SITE_DIR:+/www}
     # Только для nginx на этом же сервере. Снаружи порт закрыт, иначе X-Forwarded-For можно подделать
     ports: ["127.0.0.1:8080:8080"]
-    volumes: ["data:/data"]
+    volumes:
+      - data:/data
+      # Исходники сайта, папка new/: из них берутся начальные карточки и собирается сайт
+      - ..:/site:ro
+      - ${SITE_DIR:-site}:/www
     read_only: true
-    tmpfs: [/tmp]
+    # /site/server закрыт пустой папкой, чтобы .env не попал в сборку сайта
+    tmpfs: [/tmp, "/site/server:mode=1777"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     stop_grace_period: 15s
     logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
 volumes:
   data:
+  site:

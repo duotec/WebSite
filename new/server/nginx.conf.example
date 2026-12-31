@@ -37,3 +37,18 @@ server {
   }
   location / { return 404; }
 }
+
+# Сам сайт, если его публикуют из панели менеджера (SITE_DIR=/var/www/duotec). Раскомментируйте и подставьте домен.
+# Сайт в корне домена: в new/data/config.json basePath должен быть "/"
+#server {
+#  listen 443 ssl;
+#  listen [::]:443 ssl;
+#  server_name duotec.ru;
+#  ssl_certificate /etc/letsencrypt/live/duotec.ru/fullchain.pem;
+#  ssl_certificate_key /etc/letsencrypt/live/duotec.ru/privkey.pem;
+#  root /var/www/duotec/current;
+#  index index.html;
+#  error_page 404 /404.html;
+#  gzip on;
+#  gzip_types text/css text/javascript application/javascript image/svg+xml;
+#}

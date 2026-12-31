@@ -7,10 +7,11 @@ import { orderExport } from './orders.mjs';
 // Пауза растёт от 1 минуты до 6 часов: 12 попыток занимают сутки, 36 попыток неделю
 const MAX = { mail: 36, telegram: 12, webconf: 36, onec: 36 };
 const now = () => new Date().toISOString();
+const pick = (o, path) => path.split('.').reduce((x, k) => x?.[k], o);
 const post = async (url, body, headers = {}) => {
   const r = await fetch(url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000), headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...headers }, body });
   const text = await r.text();
-  if (!r.ok) throw new Error(`HTTP ${r.status}: ${text.slice(0, 200)}`);
+  if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}: ${text.slice(0, 200)}`), { status: r.status });
   try { return JSON.parse(text); } catch { return {}; }
 };
 
@@ -19,7 +20,7 @@ export function outbox(db, cfg, log = console) {
   const running = new Map(); let stopped = false;
   // expires: после этого времени отправлять незачем (коды входа)
   const add = (kind, payload, companyId = null, expires = null) => {
-    if (kind === 'telegram' && !cfg.tgToken || kind === 'webconf' && !cfg.webconfUrl || kind === 'onec' && !cfg.onecUrl) return;
+    if (kind === 'telegram' && !cfg.tgToken || kind === 'webconf' && !(payload.check ? cfg.webconfCheckUrl : cfg.webconfUrl) || kind === 'onec' && !cfg.onecUrl) return;
     db.prepare('INSERT INTO outbox (kind, company_id, payload, created_at, next_at, expires_at) VALUES (?,?,?,?,?,?)').run(kind, companyId, JSON.stringify(payload), now(), now(), expires);
     setImmediate(run);
   };
@@ -32,15 +33,24 @@ export function outbox(db, cfg, log = console) {
     // Единственное место, которое знает формат API WebConfigurator
     async webconf(p, row) {
       const c = db.prepare('SELECT c.*, u.name AS person, u.phone, u.email FROM companies c LEFT JOIN users u ON u.company_id = c.id WHERE c.id = ? ORDER BY u.id LIMIT 1').get(row.company_id);
-      if (!c || c.webconf_id) return;
-      const r = await post(cfg.webconfUrl, JSON.stringify({ name: c.name, inn: c.inn, city: c.city, contact: c.person, phone: c.phone, email: c.email }), { Authorization: `Bearer ${cfg.webconfKey}`, 'Idempotency-Key': `duotec-company-${c.id}` });
-      const id = cfg.webconfIdField.split('.').reduce((o, k) => o?.[k], r);
+      if (!c) return;
+      const key = { Authorization: `Bearer ${cfg.webconfKey}` };
+      // ID, который указал клиент: привязываем, если в WebConfigurator у него тот же ИНН. Иначе решает менеджер
+      if (p.check) {
+        if (c.webconf_state !== 'claimed') return;
+        const r = await post(cfg.webconfCheckUrl, JSON.stringify({ id: c.webconf_id }), key).catch(e => { if (e.status !== 404) throw e; });
+        if (String(pick(r, cfg.webconfInnField)) === c.inn) db.prepare("UPDATE companies SET webconf_state = 'linked' WHERE id = ? AND webconf_id = ? AND webconf_state = 'claimed'").run(c.id, c.webconf_id);
+        return;
+      }
+      if (c.webconf_id) return;
+      const r = await post(cfg.webconfUrl, JSON.stringify({ name: c.name, inn: c.inn, city: c.city, contact: c.person, phone: c.phone, email: c.email }), { ...key, 'Idempotency-Key': `duotec-company-${c.id}` });
+      const id = pick(r, cfg.webconfIdField);
       if (!['string', 'number'].includes(typeof id) || id === '') throw new Error(`В ответе WebConfigurator нет поля ${cfg.webconfIdField}`);
       db.prepare("UPDATE companies SET webconf_id = ?, webconf_state = 'created' WHERE id = ? AND webconf_id IS NULL").run(String(id), c.id);
     },
     // Заказ берём из базы в момент отправки: после сбоя 1С получит свежее состояние, порядок событий не важен
     onec(p, row) {
-      const body = JSON.stringify({ event: p.event, event_id: row.id, sent_at: now(), order: orderExport(db, db.prepare('SELECT * FROM orders WHERE id = ?').get(p.order_id)) });
+      const body = JSON.stringify({ event: p.event, event_id: row.id, sent_at: now(), order: orderExport(db, db.prepare('SELECT * FROM orders WHERE id = ?').get(p.order_id), cfg.apiUrl) });
       return post(cfg.onecUrl, body, { 'X-Signature': 'sha256=' + createHmac('sha256', cfg.onecSecret).update(body).digest('hex') });
     },
   };
@@ -69,7 +79,11 @@ export function outbox(db, cfg, log = console) {
   // Компании, которые ждали подключения API WebConfigurator
   const sweep = () => { if (cfg.webconfUrl) db.prepare("SELECT id FROM companies c WHERE webconf_state = 'pending' AND webconf_id IS NULL AND status IN ('pending','approved') AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.kind = 'webconf' AND o.company_id = c.id)").all().forEach(c => add('webconf', {}, c.id)); };
   // При запуске пробуем заново всё, что не ушло: обычно сервер перезапускают после исправления настроек
-  const wake = () => db.prepare('UPDATE outbox SET failed = 0, attempts = 0, next_at = ?').run(now());
+  const wake = () => {
+    db.prepare('UPDATE outbox SET failed = 0, attempts = 0, next_at = ?').run(now());
+    // Указанные клиентами ID, которые ещё никто не проверил: проверку могли подключить только сейчас
+    if (cfg.webconfCheckUrl) db.prepare("SELECT id FROM companies c WHERE webconf_state = 'claimed' AND status IN ('pending','approved') AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.kind = 'webconf' AND o.company_id = c.id)").all().forEach(c => add('webconf', { check: true }, c.id));
+  };
   // Дать закончить текущую отправку и больше ничего не начинать
   const stop = () => { stopped = true; return Promise.all(running.values()); };
   return { add, run, sweep, wake, stop };
