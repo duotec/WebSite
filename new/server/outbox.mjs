@@ -64,7 +64,7 @@ export function outbox(db, cfg, log = console) {
         document: { type: 'invoice', number: o.invoice_number, date: DAY(o.invoice_at), file_name: `invoice-${o.number}.pdf`, content_type: 'application/pdf', content_base64: readFileSync(join(cfg.dataDir, 'invoices', o.invoice_file)).toString('base64') },
         seller: { ...party(s), participant_id: cfg.edoParticipant }, buyer: { ...party(b), address: b.legal_address || '', contact: b.contact }, order: orderExport(db, o, cfg.apiUrl),
       }), { ...bearer(cfg.edoKey), 'Idempotency-Key': `duotec-edo-${row.id}` });
-      db.prepare("UPDATE orders SET edo_state = ? WHERE id = ? AND edo_state = 'queued'").run(['signed', 'rejected'].includes(r.state) ? r.state : 'sent', o.id);
+      db.prepare("UPDATE orders SET edo_state = ? WHERE id = ? AND edo_state IN ('queued','failed')").run(['signed', 'rejected'].includes(r.state) ? r.state : 'sent', o.id);
     },
   };
   const failed = (row, e) => {
@@ -107,7 +107,7 @@ export function outbox(db, cfg, log = console) {
       const key = bearer(cfg.webconfKey), out = [];
       if (cfg.webconfCheckUrl) { await post(cfg.webconfCheckUrl, JSON.stringify({ id: 'duotec-ping' }), key, 8000).catch(e => { if (e.status !== 404) throw e; }); out.push('Адрес проверки ID отвечает, ключ подошёл.'); }
       // Компанию не создаём, поэтому о ключе этот запрос говорит не всегда
-      if (cfg.webconfUrl) { const r = await call(cfg.webconfUrl, { method: 'OPTIONS', headers: key, timeout: 8000 }); if ([401, 403, 404].includes(r.status) || r.status >= 500) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status }); out.push('Адрес создания компаний отвечает. Создание проверится на первой регистрации.'); }
+      if (cfg.webconfUrl) { const r = await call(cfg.webconfUrl, { method: 'OPTIONS', headers: key, timeout: 8000 }); if ([401, 403, 404].includes(r.status) || r.status >= 500) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status }); out.push('Адрес создания компаний отвечает. Создание и ключ для него проверятся на первой регистрации.'); }
       return out.join(' ');
     },
     async onec() { if (!cfg.onecUrl) return 'Адрес 1С не задан, проверять нечего: 1С обращается к магазину сама'; await toOnec({ event: 'ping', event_id: 0, sent_at: now(), order: null }, 8000); return '1С приняла проверочное событие ping'; },

@@ -35,7 +35,7 @@ export function parseXml(s) {
     if (s[p + 1] === '?') { p = end('?>', p) + 2; continue; }
     if (s[p + 1] === '/') { const e = end('>', p); if (stack.length < 2 || s.slice(p + 2, e).trim() !== cur.n) broken(); stack.pop(); p = e + 1; continue; }
     let e = p + 1, q = ''; for (; e < s.length && (q || s[e] !== '>'); e++) { const c = s[e]; if (q) { if (c === q) q = ''; } else if (c === '"' || c === "'") q = c; else if (c === '<') broken(); } if (e >= s.length) broken();
-    const self = s[e - 1] === '/', body = s.slice(p + 1, self ? e - 1 : e), m = /^[^\s/=<>"']+/.exec(body); if (!m) broken();
+    const self = s[e - 1] === '/', body = s.slice(p + 1, self ? e - 1 : e), m = /^[^\s/=<>"']+/.exec(body); if (!m || body.length > 1e4) broken();
     if (++nodes > NODES || stack.length > DEPTH) throw new Bad('Файл слишком большой. Выгружайте только товары магазина');
     const el = { n: m[0], a: {}, k: [], t: '' }; for (const x of body.slice(m[0].length).matchAll(/([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) el.a[x[1]] = plain(x[2] ?? x[3]);
     cur.k.push(el); if (!self) stack.push(el); p = e + 1;
@@ -140,7 +140,7 @@ export function commerceml({ db, cfg, box, get, all, run, limit, editOrder, upda
     let done = 0; const trouble = [], docs = kids(root, 'Документ').concat(kids(root, 'Контейнер').flatMap(c => kids(c, 'Документ')));
     for (const d of docs) {
       const r = reqs(d), op = val(d, 'ХозОперация').toLowerCase(), related = /отпуск|отгрузка|реализация/.test(op) ? 'ship' : /оплата|выплата/.test(op) ? 'pay' : '';
-      const key = related ? [val(d, 'Основание')] : [val(d, 'Ид'), val(d, 'Номер')], o = key.map(k => k && get('SELECT * FROM orders WHERE number = ? OR external_id = ? ORDER BY number = ? DESC LIMIT 1', k, k, k)).find(Boolean), name = (val(d, 'Номер') || val(d, 'Ид')).slice(0, 60);
+      const key = related ? [val(d, 'Основание')] : [val(d, 'Ид'), val(d, 'Номер')], o = key.map(k => k && get('SELECT * FROM orders WHERE number = ? OR external_id = ? ORDER BY number = ? DESC, id DESC LIMIT 1', k, k, k)).find(Boolean), name = (val(d, 'Номер') || val(d, 'Ид')).slice(0, 60);
       if (!o) { trouble.push(`заказ ${name} не найден`); continue; }
       const off = yes(r.get('пометкаудаления')) || yes(r.get('отменен')), held = r.get('проведен') === undefined || yes(r.get('проведен')), b = {}; let next = '';
       if (related) { if (off || !held) continue; const sum = num(val(d, 'Сумма')), total = orderView(db, o, { admin: true }).total; if (related === 'pay') { if (total === null || !(Math.round(sum * 100) >= total)) { trouble.push(`${o.number}: оплата не на всю сумму`); continue; } next = 'paid'; } else next = 'shipped'; }
@@ -185,7 +185,8 @@ export function commerceml({ db, cfg, box, get, all, run, limit, editOrder, upda
       return { xml: ordersXml(db, list) };
     }
     // Отмечаем то состояние, которое отдали: изменённое после query уйдёт в следующий раз
-    if (type === 'sale' && mode === 'success') { db.tx(() => s.asked.forEach(x => run('UPDATE orders SET cml_sent = ? WHERE id = ?', ...x))); s.asked = []; return 'success'; }
+    if (type === 'sale' && mode === 'success') { db.tx(() => s.asked.forEach(x => run("UPDATE orders SET cml_sent = max(coalesce(cml_sent, ''), ?) WHERE id = ?", ...x))); s.asked = []; return 'success'; }
+    if (type === 'catalog' && ['complete', 'deactivate'].includes(mode)) return 'success'; // «убрать лишнее»: магазин ничего не удаляет
     throw new Bad('Неизвестная команда');
   };
   const reply = (status, text, type = 'text/plain') => ({ status, file: Buffer.from(text), type: `${type}; charset=utf-8`, headers: status === 401 ? { 'WWW-Authenticate': 'Basic realm="1C"' } : status === 413 ? { Connection: 'close' } : {} });

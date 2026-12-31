@@ -51,3 +51,10 @@ test('восстановление возвращает базу и счета, 
   mkdirSync(join(dir, 'invoices')); writeFileSync(join(dir, 'invoices', 'a.pdf'), PDF); put(1); assert.equal(run().status, 0); const [name] = readdirSync(join(dir, 'backups')); put(2); rmSync(join(dir, 'invoices', 'a.pdf'));
   assert.equal(run('restore', 'нет').status, 1); assert.equal(get(), 2); const r = run('restore', name); assert.equal(r.status, 0, r.stderr); assert.equal(get(), 1); assert.ok(existsSync(join(dir, 'invoices', 'a.pdf'))); assert.ok(readdirSync(dir).some(x => x.startsWith('before-restore')));
 });
+
+test('dev.mjs: сайт, магазин и поддельные сервисы работают вместе', async t => {
+  const free = createServer(), port = await listen(free); await new Promise(ok => free.close(ok));
+  const p = spawn(process.execPath, [file('dev.mjs'), port], { stdio: 'ignore' }); t.after(() => p.kill('SIGKILL')); const site = `http://localhost:${port}`, api = `http://localhost:${port + 1}/api`;
+  await until(() => fetch(api + '/health').then(r => r.ok, () => false), 'запуск'); const co = await fetch(api + '/inn/7736050003').then(r => r.json()); assert.equal(co.found, true); assert.match(co.name, /Тестовая компания/);
+  await until(async () => (await fetch(site + '/dev/mocks').then(r => r.json())).calls.filter(c => c.path === '/webconf/companies').length === 4, 'компании в WebConfigurator'); assert.deepEqual((await fetch(site + '/dev/mocks?onec=503').then(r => r.json())).fail, { onec: 503 }); assert.deepEqual((await fetch(site + '/dev/mocks?onec=0').then(r => r.json())).fail, {});
+});

@@ -101,3 +101,11 @@ test('перезапуск посреди публикации: состояни
 test('без SITE_OUT публикация выключена', async t => {
   const S = await start(t, { SITE_SRC: SITE }), r = await S.call('POST', '/admin/publish', {}, { token: S.manager }); assert.equal(r.status, 409); assert.match(r.data.error, /SITE_OUT/); assert.equal((await S.state()).publish.enabled, false);
 });
+
+test('счётчик, коды и адрес заявок из панели попадают в config.json собираемого сайта', async t => {
+  const S = await open(t); await S.publish(); assert.equal((await S.state1()).dirty, false);
+  // Сборка сама показывает, какой config.json получила
+  writeFileSync(join(S.src, 'tools/build.mjs'), readFileSync(join(S.src, 'tools/build.mjs'), 'utf8') + "\nwriteFileSync(join(ROOT, 'config-seen.txt'), read('data/config.json'));\n");
+  await S.must('PATCH', '/integrations/site', { metrika: '12345678', verify_yandex: 'abcdef0123', form_endpoint: 'https://forms.test/x' }); assert.equal((await S.state1()).dirty, true); await S.publish(); assert.equal((await S.state1()).error, null);
+  const c = JSON.parse(S.page('config-seen.txt')), was = JSON.parse(readFileSync(join(S.src, 'data/config.json'), 'utf8')); assert.deepEqual(c, { ...was, metrika: '12345678', verifyYandex: 'abcdef0123', formEndpoint: 'https://forms.test/x' });
+});

@@ -30,4 +30,6 @@ if (process.argv[2] === 'restore') {
   renameSync(tmp, join(root, name));
   list().slice(0, -keep).forEach(x => rmSync(join(root, x), { recursive: true }));
   console.log('Копия готова:', join(root, name));
+  // Вместе с базой ключ открыл бы все пароли интеграций, поэтому он хранится отдельно
+  if (existsSync(join(data, 'settings.key'))) console.log('Ключ настроек settings.key в копию не входит. Сохраните его отдельно, один раз');
 }

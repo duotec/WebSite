@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { deflateSync, inflateSync } from 'node:zlib';
 import { invoice as I } from '../invoice.mjs';
-import { start, fake, until, INN, INN2, KEY, SECRET } from './helpers.mjs';
+import { createHash } from 'node:crypto';
+import { start, fake, until, INN2, KEY, SECRET, SELLER } from './helpers.mjs';
 
-export const SELLER = { name: 'ООО «Тест Продавец»', inn: INN, kpp: '773601001', address: 'г. Москва, ул. Вавилова, д. 19', bank: 'ПАО Сбербанк', bik: '044525225', account: '40702810200000000001', corr_account: '30101810400000000225', director: 'Тестов Т. Т.', vat: '22', payment_days: '5', prefix: 'ДТ-' };
 const f = x => readFileSync(new URL(`../invoice-${x}.ttf`, import.meta.url));
 const make = o => Buffer.from(I.makeInvoice({ seller: SELLER, buyer: { name: 'ООО «Ромашка»', inn: INN2, kpp: '772801001', legal_address: 'г. Казань' }, number: 'ДТ-26-0001', date: '2026-02-27', font: f('regular'), fontBold: f('bold'), deflate: deflateSync, order: { number: 'DT-00001', items: [{ sku: 'DTM-MB', name: 'DTM MB', qty: 2, price: 75000 }] }, ...o }));
 // Текст страниц через таблицы ToUnicode, как его копирует программа просмотра
-export function textOf(pdf) {
+function textOf(pdf) {
   const s = pdf.toString('latin1'), obj = new Map([...s.matchAll(/(\d+) 0 obj\n([^]*?)\nendobj/g)].map(m => [m[1], m[2]]));
   const data = b => { const i = b.indexOf('stream\n') + 7, x = Buffer.from(b.slice(i, b.lastIndexOf('\nendstream')), 'latin1'); return (b.includes('FlateDecode') ? inflateSync(x) : x).toString('latin1'); };
   const maps = {}; for (const [, k, id] of [...obj.values()].find(b => b.includes('/Type /Page ')).matchAll(/\/([rb]) (\d+) 0 R/g)) maps[k] = new Map([...data(obj.get(/ToUnicode (\d+)/.exec(obj.get(id))[1])).matchAll(/<(\w{4})> <(\w+)>/g)].map(m => [m[1], Buffer.from(m[2], 'hex').swap16().toString('utf16le')]));
@@ -42,13 +43,14 @@ test('платёжная строка по ГОСТ Р 56042-2014', () => {
   assert.match(I.payment({ ...SELLER, name: 'А|Б' }, 1, 'x'), /^ST00012~Name=А\|Б~PersonalAcc/, 'разделитель встретился в названии'); assert.equal(/Purpose=(.*)$/.exec(I.payment(SELLER, 1, 'я'.repeat(500)))[1].length, 210);
 });
 
-// Читает QR без исправления ошибок: маска, обход, чередование блоков
-test('QR: данные читаются обратно, служебные узоры на месте', () => {
+test('QR: служебные узоры, формат, рисунок не изменился', () => {
   for (const text of ['A', I.payment(SELLER, 150000, 'Оплата по счёту'), 'я'.repeat(700)]) {
     const m = I.qr(text), n = m.length, v = (n - 17) / 4; for (const [x, y] of [[0, 0], [n - 7, 0], [0, n - 7]]) assert.equal(m.slice(y, y + 7).map(r => r.slice(x, x + 7).join('')).join('/'), '1111111/1000001/1011101/1011101/1011101/1000001/1111111');
     let f = 0; for (let i = 0; i < 15; i++) { const [x, y] = i < 6 ? [8, i] : i < 8 ? [8, i + 1] : i === 8 ? [7, 8] : [14 - i, 8]; f |= m[y][x] << i; } f ^= 0x5412; assert.equal(f >> 13, 0, 'уровень M'); let r = f >> 10; for (let i = 0; i < 10; i++) r = r << 1 ^ (r >> 9) * 0x537; assert.equal(r, f & 1023);
     assert.ok(v >= 1 && v <= 40);
   }
+  // Этот рисунок прочитан сторонним декодером ZXing. Изменился код QR: проверьте счёт им снова
+  assert.equal(createHash('sha256').update(JSON.stringify(I.qr(I.payment(SELLER, 150000, 'Оплата по счёту № ДТ-26-0001')))).digest('hex'), 'c70311e2a8c0349d5510cd3372c4a02c9fb28e06d6e1af4daf62185d42234090');
   assert.throws(() => I.qr('я'.repeat(2000)), /много данных/);
 });
 
@@ -75,4 +77,11 @@ test('счёт сам после заказа, если это включено 
   assert.equal((await S.order(a.token, [{ sku: 'DTM-MC', qty: 1, price: null }])).data.order.status, 'new'); await S.box.run(); assert.equal(one.calls.at(-1).body.order.invoice === null, true);
   const pdf = (await S.ok('GET', '/integration/orders', undefined, { key: KEY })).orders[0].invoice.pdf_url; assert.equal(textOf((await S.call('GET', new URL(pdf).pathname.slice(4), undefined, { key: KEY })).buf).length, 1);
   await seller(S, { auto: '0' }); assert.equal((await S.order(a.token)).data.order.status, 'new');
+});
+
+test('счёт в браузере: тот же файл, что на сервере, без возможностей Node', async () => {
+  const src = readFileSync(new URL('../../src/invoice.mjs', import.meta.url), 'utf8'), web = readFileSync(new URL('../../assets/invoice.js', import.meta.url), 'utf8');
+  assert.equal(readFileSync(new URL('../invoice.mjs', import.meta.url), 'utf8'), src, 'запустите node tools/build.mjs'); assert.equal(web, src.replace('export const invoice =', 'window.DTInvoice ='));
+  const window = {}; vm.runInContext(web, vm.createContext({ window, TextEncoder })); const o = { seller: SELLER, buyer: { name: 'А', inn: INN2 }, number: '1', date: '2026-01-01', order: { number: 'DT-1', items: [{ sku: 'a', name: 'б', qty: 1, price: 1 }] }, font: new Uint8Array(f('regular')), fontBold: new Uint8Array(f('bold')) };
+  assert.ok(Buffer.from(window.DTInvoice.makeInvoice(o)).equals(Buffer.from(I.makeInvoice(o))));
 });

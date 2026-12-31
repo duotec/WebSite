@@ -386,7 +386,7 @@ export function createApp({ db, cfg, box }) {
     const o = orderOf(p); if (conf.state('edo') !== 'on') fail(409, 'ЭДО не подключён. Заполните раздел «ЭДО» в настройках', { need: 'edo' });
     if (o.status === 'cancelled') fail(409, 'Заказ отменён'); if (!o.invoice_file) fail(409, 'Сначала нужен счёт');
     if (['queued', 'sent', 'signed'].includes(o.edo_state)) fail(409, 'Этот счёт уже отправлен в ЭДО');
-    db.tx(() => { run("UPDATE orders SET edo_state = 'queued' WHERE id = ?", o.id); box.add('edo', { order_id: o.id, file: o.invoice_file }); });
+    db.tx(() => { run("DELETE FROM outbox WHERE kind = 'edo' AND payload ->> 'order_id' = ?", o.id); run("UPDATE orders SET edo_state = 'queued' WHERE id = ?", o.id); box.add('edo', { order_id: o.id, file: o.invoice_file }); });
     return { ok: true, edo: 'queued' };
   });
   on('manager', 'GET', '/admin/journal', ({ q }) => {
