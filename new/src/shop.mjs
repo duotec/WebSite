@@ -2,7 +2,7 @@
 import { accountPage } from './shop/account.mjs';
 import { managerPage } from './shop/manager.mjs';
 
-export const scripts = ['shop-api', 'shop-demo', 'shop', 'account', 'manager'];
+export const scripts = ['shop-api', 'shop-demo', 'shop', 'account', 'manager', 'manager-prices', 'manager-cards'];
 export const styles = ['src/shop.css', 'src/account.css', 'src/manager.css'];
 export const sources = [...scripts.map(f => `src/${f}.js`), ...styles, 'src/shop.mjs', 'src/shop/account.mjs', 'src/shop/manager.mjs'];
 

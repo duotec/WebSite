@@ -18,7 +18,8 @@ const read = i => { const n = parseInt(i.value.replace(/\D/g, ''), 10); return i
 S.qty = read;
 
 /* шапка */
-let access = S.token ? '' : 'guest';
+// прошлый доступ показываем сразу, чтобы карточки не меняли высоту, пока идёт ответ
+let access = S.token ? S.keep('access') || '' : 'guest';
 const enter = $$('.b2b,.b2b-t'), base = enter.map(a => a.innerHTML);
 const head = () => {
   const n = cart.count, c = $('.cart'), m = access === 'manager', who = S.token ? m ? 'Панель менеджера' : S.keep('who') || 'Кабинет' : '';
@@ -26,10 +27,10 @@ const head = () => {
   enter.forEach((a, i) => { if (!who) a.innerHTML = base[i]; else if ($('span', a)) $('span', a).textContent = who; else a.textContent = who; a.classList.toggle('in', !!who); if (who) a.title = who; else a.removeAttribute('title'); a.href = m ? R + 'manager/' : account; });
 };
 // кабинет сообщает имя компании после входа и пустую строку после выхода
-S.who = name => { S.keep('who', name || null); access = S.token ? access : 'guest'; head(); };
+S.who = name => { S.keep('who', name || null); if (!S.token) { S.keep('access', null); access = 'guest'; } head(); };
 
 /* цены */
-const PLATE = { guest: [`${account}#register`, 'Цена после регистрации B2B'], pending: [account, 'Цены откроются после проверки'], blocked: [account, 'Доступ к ценам приостановлен'], manager: [R + 'manager/', 'Цены видны в панели менеджера'] };
+const PLATE = { guest: [`${account}#register`, 'Цена после регистрации B2B'], pending: [account, 'Оптовая цена — после проверки компании'], blocked: [account, 'Доступ к ценам приостановлен'], manager: [R + 'manager/', 'Цены видны в панели менеджера'] };
 const plate = () => { const p = PLATE[access] || PLATE.guest; return `<a href="${p[0]}">${p[1]}</a>`; };
 const price = p => p === null ? '<b class="ask-p">Цену уточнит менеджер</b>' : `<b>${S.money(p)}</b>`;
 const slots = $$('[data-buy]').map(el => ({ el, sku: el.dataset.buy, name: el.closest('article,.mcw,.pd-t')?.querySelector('h1,h3,h4')?.firstChild.textContent.trim() || el.dataset.buy }));
@@ -44,7 +45,7 @@ const drawPrices = cat => {
   const items = cat && Object.fromEntries(cat.items.map(i => [i.sku, i]));
   slots.forEach(s => {
     const it = items?.[s.sku], p = $('.buy-p', s.el); if (cat) s.el.hidden = !it;
-    p.innerHTML = access === 'approved' ? it ? price(it.price) + (it.price === null ? '' : '<small>ваша цена</small>') : '' : access ? plate() : access === null ? 'Нет связи. <button type="button" data-again>Повторить</button>' : '<i class="sk"></i>';
+    p.innerHTML = access === 'approved' ? it ? price(it.price) + (it.price === null ? '' : '<small>ваша цена</small>') : cat ? '' : '<i class="sk"></i>' : access ? plate() : access === null ? 'Нет связи. <button type="button" data-again>Повторить</button>' : '<i class="sk"></i>';
     $('.buy-a', s.el).hidden = access === 'blocked' || access === 'manager';
   });
 };
@@ -65,13 +66,13 @@ const drawCmp = () => {
   if (!cmp?.cols) return; $('.cp', cmp)?.remove(); if (!cmp.cols.length) return;
   const by = Object.fromEntries((cat?.items || []).map(i => [i.slug, i])), own = access === 'approved', short = id => window.DT.models.find(m => m.id === id).n.replace('DTM ', '');
   const cell = g => { const l = g.map(id => [short(id), !by[id] ? 'Не продаётся' : by[id].price === null ? 'Уточнит менеджер' : S.money(by[id].price)]); return new Set(l.map(x => x[1])).size === 1 ? l[0][1] : l.map(x => `<p><small>${x[0]}</small>${x[1]}</p>`).join(''); };
-  $('thead', cmp).insertAdjacentHTML('afterend', `<tbody class="cp"><tr><th scope="row">${own ? 'Ваша цена' : 'Цена'}</th>${own && cat ? cmp.cols.map(g => `<td>${cell(g)}</td>`).join('') : `<td colspan="${cmp.cols.length}">${access ? plate() : access === null ? 'Не загрузилась' : '<i class="sk"></i>'}</td>`}</tr></tbody>`);
+  $('thead', cmp).insertAdjacentHTML('afterend', `<tbody class="cp"><tr><th scope="row">${own ? 'Ваша цена' : 'Цена'}</th>${own && cat ? cmp.cols.map(g => `<td>${cell(g)}</td>`).join('') : `<td colspan="${cmp.cols.length}">${access && !own ? plate() : access === null ? 'Не загрузилась' : '<i class="sk"></i>'}</td>`}</tr></tbody>`);
 };
 cmp?.addEventListener('cmp:draw', drawCmp);
 
 const draw = () => { head(); drawPrices(cat); slots.forEach(drawSlot); drawCmp(); };
 async function load(fresh) {
-  try { cat = await S.catalog(fresh); access = cat.access; if (access === 'guest' && S.token) { S.token = null; S.keep('who', null); } } catch { cat = null; access = S.token ? null : 'guest'; }
+  try { cat = await S.catalog(fresh); access = cat.access; if (access === 'guest' && S.token) { S.token = null; S.keep('who', null); } S.keep('access', S.token ? access : null); } catch { cat = null; access = S.token ? null : 'guest'; }
   draw();
 }
 S.reload = () => load(true);

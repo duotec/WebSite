@@ -34,4 +34,6 @@ html:not(.shop) :is([data-shop-ui],.buy),html:not(.demo) .demo-s{display:none!im
 .shop .pd-t:has(.buy.lg:not([hidden])) .acts .pri{background:transparent;border-color:var(--line2);color:var(--ink)}.shop .pd-t:has(.buy.lg:not([hidden])) .acts .pri:hover{border-color:var(--ink);background:var(--alt)}
 .ct .cp td{font-weight:600}.ct .cp td a{font-weight:500}.ct .cp tr>*{border-bottom:1px solid var(--line)}
 @media(max-width:620px){.fam-X .buy{display:block}.fam-X .buy-a{margin-top:8px}.buy-a .stp button{width:44px}.buy-a .stp input{width:52px}.buy.lg .buy-a{width:100%}:is(.buy.lg,.fam-X) .buy-a .btn{min-width:0}.spc .buy-a .btn{max-width:none}}
+/* место под кнопки до загрузки скрипта */
+.buy:empty{min-height:107px}.buy.lg:empty{min-height:67px}@media(max-width:620px){.buy.lg:empty{min-height:117px}}
 @media print{.demo-s,.buy-a,.b2b,.buy-p:has(a){display:none!important}}

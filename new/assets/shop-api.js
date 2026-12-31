@@ -25,8 +25,8 @@ const S = window.DTShop = {
   esc: s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
   money: k => (k / 100).toLocaleString('ru-RU', { minimumFractionDigits: k % 100 ? 2 : 0, maximumFractionDigits: 2 }) + '\u00a0₽',
   date: s => new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }),
-  STATUS: { new: 'Новый', processing: 'В обработке', invoiced: 'Счёт выставлен', paid: 'Оплачен', shipped: 'Отгружен', cancelled: 'Отменён' },
-  TIERS: { base: 'Базовый (РРЦ)', integrator: 'Интегратор', dealer: 'Дилер', partner: 'Партнёр / Спеццена' },
+  STATUS: { new: 'Новый', processing: 'В обработке', invoiced: 'Счёт выставлен', paid: 'Оплачен', assembling: 'В сборке', shipped: 'Отгружен', cancelled: 'Отменён' },
+  TIERS: { base: 'Базовый / РРЦ', installer: 'Монтажная организация', integrator: 'Интегратор', dealer: 'Дилер', partner: 'Партнёр / OEM' },
   /* корзина в браузере: { SKU: количество }. Событие document «shop:cart» после каждого изменения, в том числе в другой вкладке */
   cart: {
     all() { try { const o = JSON.parse(ls.get(NS + 'cart')) || {}; return Object.fromEntries(Object.entries(o).filter(([, n]) => Number.isInteger(n) && n > 0)); } catch { return {}; } },

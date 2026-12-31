@@ -1,2 +1,2 @@
-// Панель менеджера: каркас страницы, всё остальное рисует src/manager.js
-export const managerPage = () => ({ path: 'manager/', cur: 'manager', title: 'Панель менеджера | DuoTEC', desc: '', js: ['manager'], body: () => `<div class="wrap ph mg"><h1>Панель менеджера</h1><div id="manager"><p class="note">Загружаем…</p><noscript><p>Для работы панели включите JavaScript.</p></noscript></div></div>` });
+// Панель менеджера: каркас страницы, всё остальное рисуют src/manager*.js
+export const managerPage = () => ({ path: 'manager/', cur: 'manager', title: 'Панель менеджера | DuoTEC', desc: '', js: ['manager', 'manager-prices', 'manager-cards'], body: () => `<div class="wrap ph mg"><h1>Панель менеджера</h1><div id="manager"><p class="note">Загружаем…</p><noscript><p>Для работы панели включите JavaScript.</p></noscript></div></div>` });
