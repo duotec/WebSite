@@ -241,7 +241,7 @@ const swap = m => {
   if (n.id === 'dtm-mc') d.push(['Входы', din(m), din(n)], ['Выходы', lc(v(m.values[21])), lc(v(n.values[21]))]);
   const lost = [15, 6].filter(i => get(m, i) && !get(n, i)).map(i => ({ 6: 'Wi-Fi', 15: 'RS-232' })[i]);
   const mc = byId['dtm-mc'], ask = lost.length && n.id !== mc.id && on(mc) && [15, 6].every(i => get(mc, i));
-  return `<span class="sw-d">${d.map(x => `<span><small>${t(x[0])}</small> ${x[1]} <i aria-hidden="true">→</i><span class="vh">${t('у замены')}</span> <b>${x[2]}</b></span>`).join('')}</span>${ask ? `<span class="sw-n">${t('Нужен {0}? Он есть у').replace('{0}', nb0(lost.join(` ${t('или')} `)))} <a href="${href('catalog/dtm-mc/')}">DTM MC</a>.</span>` : ''}`;
+  return `<span class="sw-d">${d.filter(x => x[1] !== x[2]).map(x => `<span><small>${t(x[0])}</small> ${x[1]} <i aria-hidden="true">→</i><span class="vh">${t('у замены')}</span> <b>${x[2]}</b></span>`).join('')}</span>${ask ? `<span class="sw-n">${t('Нужен {0}? Он есть у').replace('{0}', nb0(lost.join(` ${t('или')} `)))} <a href="${href('catalog/dtm-mc/')}">DTM MC</a>.</span>` : ''}`;
 };
 // значение в середине фразы: обычное слово со строчной
 const lc = s => s.replace(/^\p{Lu}(?=\p{Ll}{4})/u, c => c.toLowerCase());
