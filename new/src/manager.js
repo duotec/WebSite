@@ -61,7 +61,7 @@ const act = async (box, fn, done) => {
     const text = await fn(box); say(box, '');
     try { await load(box); } catch (e) { if (!lost(e)) toast('Сохранено, но список обновить не удалось'); return; }
     toast(typeof text === 'string' ? text : done);
-  } catch (e) { if (!lost(e)) { if (e.partial) await load().catch(() => {});
+  } catch (e) { if (lost(e)) say(box, ''); else { if (e.partial) await load().catch(() => {});
     // Сервер назвал поле: ставим туда курсор и говорим, что исправить
     const [k, why] = Object.entries(e.fields || {})[0] || [], i = k && $(`[name="${k}"],[name="s:${k}"]`, box); i?.focus(); say(box, i && i.labels?.[0] ? `${i.labels[0].textContent}: ${why}` : e.message, 'err');
     const to = { seller: 'integrations/seller', edo: 'integrations/edo' }[e.need]; if (to && SEC.integrations) $('.f-msg', box)?.insertAdjacentHTML('beforeend', ` <a href="#${to}">Открыть настройки</a>`); } }
@@ -148,6 +148,8 @@ const show = () => {
   }
   list(sec);
 };
+// Верх раздела, если его уже прокрутили: после сохранения и перехода человек должен видеть, куда попал
+const toTop = () => { const b = $('.mg-bar'); if (b?.getBoundingClientRect().top < 68) b.scrollIntoView({ behavior: 'instant' }); };
 addEventListener('hashchange', () => {
   if (!D || $('.mg-p')?.hidden !== false) return; show();
   const { sec, id } = at0(), box = $(`[data-sec=${sec}]`);
@@ -296,7 +298,15 @@ const boxOf = b => b.closest('[data-box],form'), W = {
   wcnew: b => act(boxOf(b), () => S.api('POST', `/admin/companies/${b.dataset.id}/webconf`), 'Создаём компанию, ID появится сам'),
   to: b => act(boxOf(b), () => S.api('PATCH', `/admin/orders/${b.dataset.id}`, { status: b.dataset.st }), `Статус: ${STATUS[b.dataset.st]}`),
   pdf: async b => { const f = boxOf(b); if (busy) return; busy = true; say(f, 'Скачиваем…', 'wait'); try { dl(await S.api('GET', `/admin/orders/${b.dataset.id}/invoice`, null, { blob: true }), `invoice-${D.orders.find(o => o.id === +b.dataset.id).number}.pdf`); say(f, ''); } catch (e) { if (!lost(e)) say(f, e.message, 'err'); } finally { busy = false; } },
-  mkinv: b => { const f = boxOf(b); if (dirty($('[data-form=prices]', f.closest('article')))) return say(f, 'Сначала сохраните цены в составе заказа', 'err'); act(f, async () => `Счёт ${(await S.api('POST', `/admin/orders/${b.dataset.id}/invoice`, {})).number} создан и отправлен клиенту`); },
+  // Набранные цены сохраняем сами: отдельной кнопки перед счётом не требуем
+  mkinv: b => {
+    const f = boxOf(b), p = $('[data-form=prices]', f.closest('article')), all = p ? $$('[data-rub]', p) : [], hole = all.find(i => !rub(i.value)), l = all.filter(changed), url = `/admin/orders/${b.dataset.id}`;
+    if (hole) { hole.focus({ preventScroll: true }); hole.scrollIntoView({ block: 'center' }); return say(p, 'Укажите цену у каждого товара, потом создайте счёт', 'err'); }
+    act(f, async () => {
+      if (l.length) await S.api('PATCH', url, { prices: Object.fromEntries(l.map(i => [i.name.slice(3), rub(i.value)])) });
+      try { return `Счёт ${(await S.api('POST', url + '/invoice', {})).number} создан и отправлен клиенту`; } catch (e) { e.partial = l.length > 0; throw e; }
+    });
+  },
   edo: b => act(boxOf(b), () => S.api('POST', `/admin/orders/${b.dataset.id}/edo`), 'Счёт передан в ЭДО'),
   pay: b => act(boxOf(b), () => S.api('PATCH', `/admin/orders/${b.dataset.id}`, { payment_status: b.dataset.st }), b.dataset.st === 'paid' ? 'Оплата отмечена' : 'Отметка об оплате снята'),
   untrack: b => act(boxOf(b), () => S.api('PATCH', `/admin/orders/${b.dataset.id}`, { tracking: null }), 'Трек-номер убран'),
@@ -355,6 +365,6 @@ const boot = () => {
 if (!S.on) door('<p class="lead">Магазин на сайте ещё не подключён. Панель заработает, когда в настройках сайта появится адрес сервера.</p>');
 else if (S.token) start(); else gate();
 };
-window.DTManager = { root, S, $, $$, X, W, F, cards, plural, when, rub, fmt, money, esc, msg, say, toast, st, put, changed, dirty, fields, act, load, refresh, lost, options, list, show, draw, dl, can, get D() { return D; }, get busy() { return busy; } };
+window.DTManager = { root, S, $, $$, X, W, F, cards, plural, when, rub, fmt, money, esc, msg, say, toast, st, put, changed, dirty, fields, act, load, refresh, lost, options, list, show, draw, dl, toTop, can, get D() { return D; }, get busy() { return busy; } };
 document.addEventListener('DOMContentLoaded', boot);   // после manager-prices.js и manager-cards.js
 })();

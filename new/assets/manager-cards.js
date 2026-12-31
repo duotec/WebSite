@@ -6,7 +6,7 @@ const LIFE = { active: 'Актуальная', support: 'Поддержка', ar
 const ICONS = { bus: 'Автобус', sos: 'Кнопка SOS', truck: 'Грузовик', car: 'Автомобиль', crane: 'Кран', signal: 'Связь', chip: 'Плата', wrench: 'Инструмент' };
 const ORDER = ['M', 'S', 'X', '', 'dta', 'special'], cat = c => c.kind === 'dtm' ? c.series : c.kind, rank = c => { const i = ORDER.indexOf(cat(c)); return i < 0 ? 3 + ' ' + cat(c) : String(i); };
 const catName = c => c.kind === 'dtm' ? `DTM ${c.series} series` : c.kind === 'dta' ? 'Модули DTA' : 'Спецпроекты';
-const PUB = S.demo ? '' : ' Опубликуйте сайт, когда закончите.', SENT = 'Отправлено на согласование. Ответ увидите в разделе «Согласование».', edit = () => M.can('cards.edit'), may = () => edit() || M.can('cards.propose');
+const PUB = () => M.D.publish.enabled && !S.demo ? ' Опубликуйте сайт, когда закончите.' : '', SENT = 'Отправлено на согласование. Ответ увидите в разделе «Согласование».', edit = () => M.can('cards.edit'), may = () => edit() || M.can('cards.propose');
 let C = null, l = null, props = [], err = '', from = { kind: 'dtm', id: '' }, goSku = '', running = false, poll;
 const byId = id => l.find(c => c.id === id), rowNames = k => k === 'dta' ? C.dta.rows.map(name => ({ group: '', name })) : C.dtm.rows;
 const slug = s => s.toUpperCase().replace(/ДУТ/g, 'DUT').replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, ''), letter = s => /^DTM\s+([A-Z])/i.exec(s.trim())?.[1].toUpperCase() || '';
@@ -74,7 +74,7 @@ W.ul = b => {
 // Верх карточки: что это, где показывается и чего не хватает. Живёт от полей формы
 const hero = (k, f, name, series) => {
   const ph = photosOf(f), v = k === 'special' ? null : readValues(f, k).slice(k === 'dtm' ? 1 : 0).map(x => G().clean(x)), p = v && G().percent(v), sh = f.elements.short.value.trim(), ab = f.elements.about.value.trim(), step = (g, ok, t) => `<li><button type="button" data-act="jump" data-g="${g}" class="${ok ? 'ok' : ''}">${t}</button></li>`;
-  return { photo: ph[0] ? `<img src="${esc(M.photo(ph[0]))}" alt="${esc(ph[0].alt || name)}">` : `<span>Нет фото</span>`, text: sh ? `<p>${esc(sh)}</p>` : '<p class="mut">Краткого описания пока нет.</p>', steps: step('Фото', ph.length, ph.length ? plural(ph.length, 'фото', 'фото', 'фото') : 'Добавить фото') + step('Описание', sh && ab, sh && ab ? 'Описание есть' : ab ? 'Добавить кратко' : 'Добавить описание') + (v ? step($('[data-grp]:nth-of-type(n+4)', f)?.textContent || 'Параметры', p === 100, `Параметры ${p}\u00a0%`) : ''), pct: p };
+  return { photo: ph[0] ? `<img src="${esc(M.photo(ph[0]))}" alt="${esc(ph[0].alt || name)}">` : `<span>Нет фото</span>`, text: sh ? `<p>${esc(sh)}</p>` : '<p class="mut">Краткого описания пока нет.</p>', steps: step('Фото', ph.length, ph.length ? plural(ph.length, 'фото', 'фото', 'фото') : 'Добавить фото') + step('Описание', sh && ab, sh && ab ? 'Описание есть' : ab ? 'Добавить краткое описание' : 'Добавить описание') + (v ? step($('[data-grp]:nth-of-type(n+4)', f)?.textContent || 'Параметры', p === 100, `Параметры ${p}\u00a0%`) : ''), pct: p };
 };
 const nav = (k, p) => `<nav class="mc-nav" aria-label="Группы карточки">${[...(/^cn/.test(p) ? ['Основное', 'Фото', 'Описание'] : ['Фото', 'Описание', 'Основное']), ...(k === 'special' ? ['Документы'] : [...new Set(rowNames(k).slice(k === 'dtm' ? 1 : 0).map(r => r.group || 'Параметры'))])].map(g => `<button type="button" data-act="jump" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</nav>`;
 W.jump = b => { const a = b.closest('article'), h = $$('[data-grp]', a).find(x => x.textContent === b.dataset.g); if (!h) return; const f = $('.mg-card', a); if (f.classList.contains('mg-only')) W.only($('[data-act=only]', f)); h.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'instant' : 'smooth' }); h.focus({ preventScroll: true }); };
@@ -137,7 +137,7 @@ document.addEventListener('drop', e => { const f = here(); if (moving || !f || !
 document.addEventListener('paste', e => { const f = here(), l = [...(e.clipboardData?.files || [])].filter(x => /^image\//.test(x.type)); if (!f || !l.length || e.target.closest?.('input,textarea') && e.clipboardData.getData('text/plain')) return; e.preventDefault(); addFiles(f, l); $('.mc-ph', f).scrollIntoView({ block: 'nearest', behavior: 'instant' }); });
 
 /* ---------- карточка ---------- */
-const FIELDS = { name: 'название', series: 'серия', status: 'статус', replacement: 'замена', short: 'кратко', about: 'описание', photos: 'фото', special: 'данные спецпроекта' };
+const FIELDS = { name: 'название', series: 'серия', status: 'статус', replacement: 'замена', short: 'краткое описание', about: 'описание', photos: 'фото', special: 'данные спецпроекта' };
 const waiting = c => props.filter(p => p.items.some(i => i.id === c.id)).map(p => { const n = p.items.find(i => i.id === c.id).changes, what = [...new Set(n.map(x => x.row != null ? 'характеристики' : FIELDS[x.field] || x.field))].join(', '); return `<p class="mc-wait"><b>${p.by?.email === M.D.me?.email ? 'Вы предложили правки' : `${esc(p.by?.name)} предлагает правки`}:</b> ${esc(what)}. <a href="#review">${edit() ? 'Рассмотреть' : 'Посмотреть'}</a></p>`; }).join('');
 const save = (p, t) => `${edit() ? '' : `<div class="mc-note"><label class="vh" for="${p}-nt">Пояснение редактору</label><input id="${p}-nt" name="note" maxlength="500" autocomplete="off" placeholder="Пояснение редактору, необязательно"></div>`}<button class="btn pri sm" type="submit" id="${p}-ok">${edit() ? t : 'Отправить на согласование'}</button>`;
 const card = id => {
@@ -165,7 +165,7 @@ F.card = (f, force) => {
   act(f, async () => {
     await settled(f); const o = diffOf(f, c), n = f.elements.note?.value.trim(); if (Object.keys(o).length < 3) return 'Менять нечего';
     let r; try { r = await S.api('PATCH', '/admin/cards', { changes: [o], ...(n ? { note: n } : {}), ...(force === true ? { force: true } : {}) }); } catch (e) { const l = e.data?.conflicts, bad = e.data?.errors; if (l) clash(f, l); if (bad?.length) e.message = bad.slice(0, 3).map(x => `${M.X.table.label(c.id, x)}: ${x.text}`).join('. '); throw e; }
-    f.closest('article')._rev = null; return r.proposal ? SENT : 'Карточка сохранена.' + PUB;
+    f.closest('article')._rev = null; return r.proposal ? SENT : 'Карточка сохранена.' + PUB();
   });
 };
 const clash = (f, l) => { const el = $('.mc-cf', f), T = M.X.table; el.hidden = false; el.innerHTML = `<ul>${l.map(x => `<li><b>${esc(T.label(x.id, x))}</b>: ${esc(x.by?.name || 'другой сотрудник')} поставил «${esc(T.text(x.id, x, x.theirs)).slice(0, 200) || 'пусто'}»</li>`).join('')}</ul><div class="mg-row"><button class="btn sm" type="button" data-act="cforce">Сохранить моё поверх</button><button class="btn txt sm" type="button" data-act="ctake" data-f="${esc(l.map(x => x.row != null ? `v:${byId(x.id).kind}:${x.row}` : x.field).join())}">Оставить их вариант</button></div>`; };
@@ -217,7 +217,7 @@ const dry = async x => {
   el.innerHTML = `<h2>${esc(x.name)}</h2>${r.errors.length ? `<p class="mg-hl"><b>В файле ошибки, загрузить нельзя.</b> Исправьте их и выберите файл снова.</p>${ul(r.errors, 'mg-hl')}` : `<p><b>${!k ? 'Менять нечего: в файле то же, что в карточках.' : [n ? `Изменится: ${plural(n, 'карточка', 'карточки', 'карточек')}` : '', r.added.length ? `добавится: ${r.added.map(a => esc(a.name)).join(', ')}` : ''].filter(Boolean).join('; ')}</b></p>`}${ul(r.warnings, 'note')}
 ${r.changes.length ? `<div class="tw"><table class="mg-t mg-xt"><thead><tr><th>Модель</th><th>Параметр</th><th>Было</th><th>Станет</th></tr></thead><tbody>${r.changes.map((c, i) => `<tr><td>${r.changes[i - 1]?.id === c.id ? '' : `<b>${esc(c.name)}</b>`}</td><td>${esc(c.field)}</td><td class="mut">${esc(c.from)}</td><td>${esc(c.to)}</td></tr>`).join('')}</tbody></table></div>` : ''}<div class="mg-row" data-box>${k && !r.errors.length ? '<button class="btn pri sm" type="button" data-act="xlgo">Загрузить в карточки</button>' : ''}${close}${msg}</div>`;
 };
-W.xlgo = b => act(b.closest('[data-box]'), async () => { await S.api('POST', '/admin/cards/import', file); W.xlclose(); return 'Карточки обновлены.' + PUB; });
+W.xlgo = b => act(b.closest('[data-box]'), async () => { await S.api('POST', '/admin/cards/import', file); W.xlclose(); return 'Карточки обновлены.' + PUB(); });
 
 /* ---------- раздел ---------- */
 const X = Object.assign(X0, {
@@ -230,7 +230,7 @@ const X = Object.assign(X0, {
     if (running && !p.running) toast(p.error ? 'Опубликовать не получилось' : 'Сайт опубликован'); running = p.running; clearTimeout(poll); if (running) poll = setTimeout(() => M.refresh(), 2000);
     if (!X.on) return;
     if (!l) { $('[data-sec=cards] .mg-list').innerHTML = `<p class="empty">${esc(err)}</p>`; return; }
-    if (goSku) { const c = l.find(c => c.sku.toLowerCase() === goSku.toLowerCase()); goSku = ''; if (c) history.replaceState(null, '', `#cards/${c.id}`); }
+    if (goSku) { const c = l.find(c => c.sku.toLowerCase() === goSku.toLowerCase()); goSku = ''; if (c) { history.replaceState(null, '', `#cards/${c.id}`); M.toTop(); } }
     M.options('cards'); $$('[id^=dl-]', $('[data-sec=cards]')).forEach(x => x.remove()); $('.mg-ct').insertAdjacentHTML('beforeend', lists('dtm') + lists('dta'));
   },
   text: c => [c.id, c.name, c.sku, c.short, c.about, ...(c.values || []), ...(c.special ? [c.special.title, c.special.name, c.special.text, ...(c.special.tags || [])] : [])],

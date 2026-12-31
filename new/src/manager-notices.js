@@ -67,7 +67,7 @@ F.notice = f => {
     const old = byId(k), body = { ...n, enabled: on }; let r;
     // rev: чужую правку не затираем молча. Набранное остаётся в полях, «Сохранить» ещё раз запишет поверх
     try { r = await (k === 'new' ? S.api('POST', '/admin/notices', body) : S.api('PATCH', `/admin/notices/${k}`, { rev: old.rev, ...body })); } catch (e) { if (e.status === 409) { await load(); e.message = 'Объявление только что изменил другой сотрудник. Ваш текст на месте: проверьте и сохраните ещё раз.'; } throw e; }
-    const el = eds.get(k); el?.remove(); eds.delete(k); await load(); history.replaceState(null, '', '#notices'); paint(); return on ? n.from && n.from > new Date().toISOString() ? 'Запланировано' : 'Объявление на сайте' : r && 'Сохранено, на сайте его нет';
+    const el = eds.get(k); el?.remove(); eds.delete(k); await load(); history.replaceState(null, '', '#notices'); paint(); M.toTop(); return on ? n.from && n.from > new Date().toISOString() ? 'Запланировано' : 'Объявление на сайте' : r && 'Сохранено, на сайте его нет';
   });
 };
 M.root.addEventListener('click', e => { const b = e.target.closest('[data-form=notice] [type=submit]'); if (b) b.form._on = b.dataset.on; }, true);
