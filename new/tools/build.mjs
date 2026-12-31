@@ -1,7 +1,7 @@
 // Сборка сайта: node tools/build.mjs   (без зависимостей)
 // С ключом --publish (так её запускает сервер магазина) строки без перевода не ошибка: на EN, ES и KZ остаётся русский текст, список уходит в вывод
 // data/*.json + src/* -> index.html, catalog/, compare/ ... и копии en/ es/ kz/
-import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -463,6 +463,9 @@ out('assets/site.css', faces + '\n' + read('src/site.css') + shop.styles.map(rea
 for (const f of shop.scripts) out(`assets/${f}.js`, read(`src/${f}.js`));
 // Excel для сервера и для демо: один исходник
 out('server/excel.mjs', read('src/excel.mjs')); out('assets/excel.js', read('src/excel.mjs').replace('export const excel =', 'window.DTExcel ='));
+// Счёт в PDF: так же, плюс шрифты рядом с сервером
+out('server/invoice.mjs', read('src/invoice.mjs')); out('assets/invoice.js', read('src/invoice.mjs').replace('export const invoice =', 'window.DTInvoice ='));
+for (const f of ['invoice-regular.ttf', 'invoice-bold.ttf', 'invoice-OFL.txt']) copyFileSync(join(ROOT, 'assets/fonts', f), join(ROOT, 'server', f));
 out('server/products.json', showJson(shop.products(models, dta.modules, specials), 1) + '\n');
 out('assets/site.js', read('src/site.js'));
 out('assets/inside.js', read('src/inside.js')); out('assets/three.min.js', read('src/vendor/three-r160.min.js')); out('assets/dtm-x-model.js', read('src/vendor/dtm-x-model.js'));

@@ -1,16 +1,21 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
-import { readdirSync, statSync, unlinkSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { deflateSync } from 'node:zlib';
 import * as check from './checks.mjs';
 import { hide } from './config.mjs';
 import { registerCards } from './cards.mjs';
+import { commerceml } from './commerceml.mjs';
+import { invoice as pdf } from './invoice.mjs';
 import { STATUS, orderExport, orderView } from './orders.mjs';
 import { ROUND, TIERS, TIER_NAMES, badPercent, effective, percentOf, priceFor } from './prices.mjs';
+import { settings } from './settings.mjs';
 
 const REQ = ['kpp', 'ogrn', 'legal_address', 'bank', 'bik', 'account', 'corr_account'];
-const DAY = 864e5;
+const DAY = 864e5, FONT = ['regular', 'bold'].map(f => readFileSync(new URL(`./invoice-${f}.ttf`, import.meta.url)));
+const moscow = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(new Date()); // ГГГГ-ММ-ДД
 
 class Fail extends Error { constructor(status, message, extra) { super(message); this.status = status; this.extra = extra; } }
 const fail = (...a) => { throw new Fail(...a); };
@@ -30,6 +35,7 @@ const rub = k => k === null ? 'цена уточняется' : new Intl.NumberF
 
 export function createApp({ db, cfg, box }) {
   const get = (q, ...a) => db.prepare(q).get(...a), all = (q, ...a) => db.prepare(q).all(...a), run = (q, ...a) => db.prepare(q).run(...a);
+  const conf = settings({ db, cfg, fail, now });
 
   /* ---------- ограничение частоты ---------- */
   const hits = new Map();
@@ -51,7 +57,7 @@ export function createApp({ db, cfg, box }) {
 
   /* ---------- вход ---------- */
   const checkWc = id => box.add('webconf', { check: true }, id);
-  const isManager = u => !!u && cfg.managers.includes(u.email);
+  const isManager = u => !!u && cfg.managers.includes(u.email), isAdmin = u => isManager(u) && (!cfg.admins.length || cfg.admins.includes(u.email));
   // Код 6 цифр, 5 попыток. Не больше 30 кодов в сутки на адрес: подобрать нереально. Предел на адрес с одного IP ниже,
   // чтобы посторонний не занял весь запас и не закрыл владельцу вход
   const limitCode = (login, ip) => { limit(`code ${login} ${ip}`, 5, 3600e3); limit('codeh ' + login, 10, 3600e3); limit('coded ' + login, 30, DAY); };
@@ -87,6 +93,8 @@ export function createApp({ db, cfg, box }) {
   // Метка изменения строго растёт: 1С по ней забирает новые заказы и не должна пропустить два в одну миллисекунду
   let last = Date.parse(get('SELECT max(updated_at) t FROM orders').t) || 0; const stamp = () => new Date(last = Math.max(Date.now(), last + 1)).toISOString();
   const toOnec = (event, id) => box.add('onec', { event, order_id: id });
+  // 1С уже знает о своей правке: если остальное она забрала раньше, второй раз этот заказ не отдаём
+  const fromOnec = (o, actor) => { if (actor === '1С') run('UPDATE orders SET cml_sent = updated_at WHERE id = ? AND cml_sent >= ?', o.id, o.updated_at); };
   const mailBuyer = (o, subject, body) => { const u = get('SELECT email FROM users WHERE id = ?', o.user_id); if (u) mail(u.email, `заказ ${o.number}: ${subject}`, body); };
   const trackText = t => `Доставка: ${t.carrier}, номер отправления ${t.number}.${t.url ? `\nОтследить: ${t.url}` : ''}`;
   const setStatus = (o, status, actor) => {
@@ -98,19 +106,44 @@ export function createApp({ db, cfg, box }) {
     if (status === 'paid') run("UPDATE orders SET payment_status = 'paid' WHERE id = ?", o.id);
     const track = status === 'shipped' && JSON.parse(o.tracking);
     mailBuyer(o, STATUS[status].toLowerCase(), `Статус заказа ${o.number}: ${STATUS[status]}.\n${track ? trackText(track) + '\n' : ''}${status === 'invoiced' ? 'Счёт можно скачать в личном кабинете' : 'Подробности в личном кабинете'}: ${accountUrl}`);
-    if (actor !== '1С') toOnec('order.status', o.id);
+    if (actor !== '1С') toOnec('order.status', o.id); else fromOnec(o, actor);
   };
-  const saveInvoice = async (o, pdf, number, source) => {
+  // source: manager, 1c или auto. rev: updated_at заказа, по которому собран счёт
+  const saveInvoice = async (o, pdf, number, source, actor = source === '1c' ? '1С' : 'Менеджер', rev) => {
     if (pdf.length < 5 || pdf.subarray(0, 5).toString('latin1') !== '%PDF-') fail(422, 'Нужен файл счёта в формате PDF');
     const file = randomBytes(16).toString('hex') + '.pdf';
     await writeFile(join(cfg.dataDir, 'invoices', file), pdf, { flag: 'wx', flush: true });
     db.tx(() => {
       o = get('SELECT * FROM orders WHERE id = ?', o.id); // пока писали файл, заказ мог измениться
       if (o.status === 'cancelled') fail(409, 'Заказ отменён');
-      run('UPDATE orders SET invoice_file = ?, invoice_number = ?, invoice_source = ?, invoice_at = ?, updated_at = ? WHERE id = ?', file, str(number, 60) || null, source, now(), stamp(), o.id);
-      if (['new', 'processing'].includes(o.status)) setStatus({ ...o, invoice_file: file }, 'invoiced', source === '1c' ? '1С' : 'Менеджер');
+      if (rev && o.updated_at !== rev) fail(409, 'Заказ только что изменился. Создайте счёт ещё раз');
+      if (o.edo_state) { run('UPDATE orders SET edo_state = NULL WHERE id = ?', o.id); run("DELETE FROM outbox WHERE kind = 'edo' AND payload ->> 'order_id' = ?", o.id); } // в ЭДО уходил прежний файл
+      run('UPDATE orders SET invoice_file = ?, invoice_number = ?, invoice_source = ?, invoice_at = ?, updated_at = ? WHERE id = ?', file, str(number, 60) || null, source, now(), stamp(), o.id); if (source === '1c') fromOnec(o, '1С');
+      if (['new', 'processing'].includes(o.status)) setStatus({ ...o, invoice_file: file }, 'invoiced', actor);
       else mailBuyer(o, 'счёт обновлён', `Мы обновили счёт к заказу ${o.number}. Скачать: ${accountUrl}`);
     }); // прежний файл уберёт clean
+  };
+  /* ---------- счёт в PDF ---------- */
+  // Свой номер заказ получает один раз и держит его при повторах. Год внутри номера: счётчик каждый год начинается с 1
+  const numberFor = (o, given) => db.tx(() => {
+    const busy = n => get('SELECT 1 FROM invoice_numbers WHERE number = ? AND order_id <> ? UNION SELECT 1 FROM orders WHERE invoice_number = ? AND id <> ?', n, o.id, n, o.id);
+    if (given) { if (busy(given)) fail(409, `Номер ${given} уже у другого заказа`); run('INSERT INTO invoice_numbers (number, order_id) VALUES (?,?) ON CONFLICT(order_id) DO UPDATE SET number = excluded.number', given, o.id); return given; }
+    const own = get('SELECT number FROM invoice_numbers WHERE order_id = ?', o.id); if (own) return own.number;
+    const year = +moscow().slice(0, 4); let n; do n = `${cfg.seller.prefix || ''}${year % 100}-${String(get('INSERT INTO invoice_seq (year, last) VALUES (?, 1) ON CONFLICT(year) DO UPDATE SET last = last + 1 RETURNING last', year).last).padStart(4, '0')}`; while (busy(n));
+    run('INSERT INTO invoice_numbers (number, order_id) VALUES (?,?)', n, o.id); return n;
+  });
+  const making = new Set();
+  const issue = async (id, given, actor) => {
+    if (making.has(id)) fail(409, 'Счёт уже создаётся'); making.add(id);
+    try {
+      const o = get('SELECT * FROM orders WHERE id = ?', id), v = orderView(db, o, { admin: true });
+      if (o.status === 'cancelled') fail(409, 'Заказ отменён');
+      const miss = pdf.missing(cfg.seller); if (miss.length) fail(409, `Заполните данные продавца: ${miss.map(x => x[1]).join(', ')}`, { need: 'seller' });
+      if (v.total === null) fail(409, 'Сначала укажите цену у каждого товара', { need: 'prices' });
+      if (!Number.isSafeInteger(v.total)) fail(422, 'Слишком большая сумма заказа');
+      const number = numberFor(o, given), file = pdf.makeInvoice({ seller: cfg.seller, buyer: v.buyer, order: v, number, date: moscow(), font: FONT[0], fontBold: FONT[1], deflate: deflateSync });
+      await saveInvoice(o, Buffer.from(file), number, 'auto', actor, o.updated_at); return number;
+    } finally { making.delete(id); }
   };
   // Общее для панели и 1С: номер документа, доставка, оплата, статус. changed: до этого уже поменяли цены
   const editOrder = (o, b, actor, changed = false) => {
@@ -127,7 +160,7 @@ export function createApp({ db, cfg, box }) {
       if (!['unpaid', 'paid'].includes(b.payment_status)) fail(422, 'Неизвестное состояние оплаты');
       if (b.payment_status !== o.payment_status && b.status !== 'paid') { set('payment_status', b.payment_status); if (b.payment_status === 'paid') run("INSERT INTO order_events (order_id, status, actor, at) VALUES (?, 'paid', ?, ?)", o.id, actor, now()); }
     }
-    if (changed) { run('UPDATE orders SET updated_at = ? WHERE id = ?', stamp(), o.id); if (actor !== '1С') toOnec('order.updated', o.id); }
+    if (changed) { run('UPDATE orders SET updated_at = ? WHERE id = ?', stamp(), o.id); if (actor !== '1С') toOnec('order.updated', o.id); else fromOnec(o, actor); }
     if (b.status != null) setStatus(get('SELECT * FROM orders WHERE id = ?', o.id), b.status, actor);
   };
   const kop = v => { if (v === null || v === '') return null; if (!Number.isSafeInteger(v) || v <= 0 || v > 1e11) fail(422, 'Проверьте цену: она должна быть больше нуля'); return v; };
@@ -162,9 +195,7 @@ export function createApp({ db, cfg, box }) {
     if (!check.inn(p.inn)) fail(422, 'Проверьте ИНН: контрольные цифры не сходятся');
     if (!cfg.dadataToken) return { found: false };
     try {
-      const r = await fetch(cfg.dadataBase + '/findById/party', { method: 'POST', signal: AbortSignal.timeout(6000), headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: 'Token ' + cfg.dadataToken }, body: JSON.stringify({ query: p.inn, count: 1, branch_type: 'MAIN' }) });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const d = (await r.json()).suggestions?.[0]; if (!d) return { found: false };
+      const d = await box.party(p.inn); if (!d) return { found: false };
       const a = d.data.address?.data;
       return { found: true, name: d.value, city: a?.city || a?.settlement || a?.region_with_type || '', closed: ['LIQUIDATED', 'LIQUIDATING', 'BANKRUPT'].includes(d.data.state?.status), kpp: d.data.kpp || '', ogrn: d.data.ogrn || '', legal_address: d.data.address?.unrestricted_value || d.data.address?.value || '' };
     } catch (e) { console.error('[dadata]', hide(e.message, cfg)); return { found: false }; }
@@ -250,7 +281,7 @@ export function createApp({ db, cfg, box }) {
   // Цены в заказах, как и в каталоге, видит только проверенная компания
   const myOrder = (o, c) => orderView(db, o, { prices: c.status === 'approved' });
   on('client', 'GET', '/orders', ({ company }) => ({ orders: all('SELECT * FROM orders WHERE company_id = ? ORDER BY id DESC', company.id).map(o => myOrder(o, company)) }));
-  on('client', 'POST', '/orders', ({ user, company, b }) => {
+  on('client', 'POST', '/orders', async ({ user, company, b }) => {
     const key = str(b.key, 60); if (key.length < 16) fail(422, 'Нет ключа запроса');
     const old = get('SELECT * FROM orders WHERE company_id = ? AND request_key = ?', company.id, key); if (old) return { order: myOrder(old, company) };
     if (company.status !== 'approved') fail(403, 'Заказ можно оформить после проверки компании менеджером');
@@ -267,7 +298,7 @@ export function createApp({ db, cfg, box }) {
     const buyer = JSON.stringify({ inn: company.inn, name: company.name, city: company.city, ...Object.fromEntries(REQ.map(k => [k, company[k]])), webconf_id: company.webconf_id, contact: { name: user.name, phone: user.phone, email: user.email } });
     limit('order ' + company.id, 30, 3600e3);
     const at = stamp();
-    return db.tx(() => {
+    const made = db.tx(() => {
       const id = Number(run('INSERT INTO orders (company_id, user_id, request_key, comment, buyer, created_at, updated_at) VALUES (?,?,?,?,?,?,?)', company.id, user.id, key, text(b.comment, 2000), buyer, at, at).lastInsertRowid);
       run('UPDATE orders SET number = ? WHERE id = ?', `DT-${String(id).padStart(5, '0')}`, id);
       for (const i of items) run('INSERT INTO order_items (order_id, sku, name, qty, price) VALUES (?,?,?,?,?)', id, i.sku, i.name, i.qty, i.price);
@@ -278,6 +309,9 @@ export function createApp({ db, cfg, box }) {
       toOnec('order.created', o.id);
       return { order: v };
     });
+    // Счёт сразу после заказа. Если не вышло, заказ уже принят, а счёт создаст менеджер
+    if (cfg.seller.auto === '1' && made.order.total !== null && !pdf.missing(cfg.seller).length) try { await issue(made.order.id, '', 'Магазин'); return { order: myOrder(get('SELECT * FROM orders WHERE id = ?', made.order.id), company) }; } catch (e) { console.error('[счёт]', hide(e.message, cfg)); }
+    return made;
   });
   const invoice = async o => { if (!o?.invoice_file) fail(404, 'Счёта пока нет'); return { file: await readFile(join(cfg.dataDir, 'invoices', o.invoice_file)), type: 'application/pdf', name: `invoice-${o.number}.pdf` }; };
   on('client', 'GET', '/orders/:id/invoice', ({ company, p }) => {
@@ -288,13 +322,14 @@ export function createApp({ db, cfg, box }) {
   /* ---------- менеджер ---------- */
   const companyOf = p => get("SELECT * FROM companies WHERE id = ? AND status <> 'unverified'", p.id) || fail(404, 'Компания не найдена');
   const orderOf = p => get('SELECT * FROM orders WHERE id = ?', p.id) || fail(404, 'Заказ не найден');
-  on('manager', 'GET', '/admin/state', () => ({
+  on('manager', 'GET', '/admin/state', ({ user }) => ({
+    me: { email: user.email, admin: isAdmin(user) },
     companies: all("SELECT * FROM companies WHERE status <> 'unverified' ORDER BY status = 'pending' DESC, id DESC").map(c => ({ ...companyView(c), webconf_state: c.webconf_state, tier: c.tier, discount: c.discount, note: c.note, created_at: c.created_at, users: all('SELECT name, phone, email FROM users WHERE company_id = ? ORDER BY id', c.id), prices: Object.fromEntries(fixedOf(c.id)), same_inn: all("SELECT id FROM companies WHERE inn = ? AND id <> ? AND status <> 'unverified'", c.inn, c.id).map(x => x.id), orders: get('SELECT count(*) n FROM orders WHERE company_id = ?', c.id).n })),
     orders: all('SELECT * FROM orders ORDER BY id DESC LIMIT 1000').map(o => orderView(db, o, { admin: true })),
     products: all('SELECT * FROM products ORDER BY active DESC, rowid').map(p => ({ ...p, effective: effective(p, rules()) })),
     rules: rules(), publish: cards.publish(),
     problems: all('SELECT kind, count(*) AS n, max(error) AS error FROM outbox WHERE attempts > 0 GROUP BY kind'),
-    services: { dadata: !!cfg.dadataToken, webconf: !!cfg.webconfUrl, telegram: !!cfg.tgToken, mail: !!cfg.smtpUrl, onec: !!cfg.onecUrl },
+    services: { dadata: !!cfg.dadataToken, webconf: !!(cfg.webconfUrl && cfg.webconfKey), telegram: !!(cfg.tgToken && cfg.tgChat), mail: !!cfg.smtpUrl, onec: !!cfg.onecUrl },
   }));
   on('manager', 'PATCH', '/admin/companies/:id', ({ p, b }) => {
     const c = companyOf(p), n = { status: b.status ?? c.status, tier: b.tier ?? c.tier, discount: b.discount ?? c.discount, note: 'note' in b ? text(b.note, 2000) : c.note, wc: 'webconf_id' in b ? str(b.webconf_id, 60) || null : c.webconf_id };
@@ -313,7 +348,7 @@ export function createApp({ db, cfg, box }) {
     return { ok: true };
   });
   on('manager', 'POST', '/admin/companies/:id/webconf', ({ p }) => {
-    const c = companyOf(p); if (c.webconf_id) fail(409, 'ID уже привязан'); if (!cfg.webconfUrl) fail(409, 'API WebConfigurator ещё не подключён. Впишите ID вручную.');
+    const c = companyOf(p); if (c.webconf_id) fail(409, 'ID уже привязан'); if (!cfg.webconfUrl || !cfg.webconfKey) fail(409, 'API WebConfigurator ещё не подключён. Впишите ID вручную.');
     run("DELETE FROM outbox WHERE kind = 'webconf' AND company_id = ?", c.id); run("UPDATE companies SET webconf_state = 'pending' WHERE id = ?", c.id); box.add('webconf', {}, c.id);
     return { ok: true };
   });
@@ -343,6 +378,35 @@ export function createApp({ db, cfg, box }) {
   });
   on('manager', 'PUT', '/admin/orders/:id/invoice', async ({ p, raw, q }) => { await saveInvoice(orderOf(p), raw, q.get('number') || '', 'manager'); return { ok: true }; });
   on('manager', 'GET', '/admin/orders/:id/invoice', ({ p }) => invoice(orderOf(p)));
+  on('manager', 'POST', '/admin/orders/:id/invoice', async ({ p, b }) => {
+    if (b.number != null && typeof b.number !== 'string') fail(422, 'Номер счёта должен быть строкой');
+    return { ok: true, number: await issue(orderOf(p).id, str(b.number, 60), 'Менеджер') };
+  });
+  on('manager', 'POST', '/admin/orders/:id/edo', ({ p }) => {
+    const o = orderOf(p); if (conf.state('edo') !== 'on') fail(409, 'ЭДО не подключён. Заполните раздел «ЭДО» в настройках', { need: 'edo' });
+    if (o.status === 'cancelled') fail(409, 'Заказ отменён'); if (!o.invoice_file) fail(409, 'Сначала нужен счёт');
+    if (['queued', 'sent', 'signed'].includes(o.edo_state)) fail(409, 'Этот счёт уже отправлен в ЭДО');
+    db.tx(() => { run("UPDATE orders SET edo_state = 'queued' WHERE id = ?", o.id); box.add('edo', { order_id: o.id, file: o.invoice_file }); });
+    return { ok: true, edo: 'queued' };
+  });
+  on('manager', 'GET', '/admin/journal', ({ q }) => {
+    const kind = q.get('kind') || '', n = +(q.get('limit') || 100); if (kind && !['mail', 'telegram', 'webconf', 'onec', 'edo'].includes(kind)) fail(422, 'Неизвестный вид записи');
+    if (!Number.isInteger(n) || n < 1) fail(422, 'limit: целое число от 1 до 500');
+    return { rows: box.journal(kind, Math.min(n, 500)) };
+  });
+
+  /* ---------- настройки интеграций, только администратор ---------- */
+  on('admin', 'GET', '/admin/integrations', () => conf.list());
+  on('admin', 'PATCH', '/admin/integrations/:id', ({ p, b, user }) => {
+    if (conf.set(p.id, b, user.email)) { if (p.id === 'site') cards.touch(); else if (['telegram', 'webconf', 'onec', 'edo'].includes(p.id)) box.wake(p.id); }
+    return conf.list();
+  });
+  on('admin', 'POST', '/admin/integrations/:id/test', async ({ p, user }) => {
+    const g = conf.group(p.id), st = conf.state(g.id); limit(`test ${user.id} ${g.id}`, 10, 600e3);
+    if (g.id === 'seller') { const m = pdf.missing(cfg.seller); return conf.remember(g.id, !m.length, m.length ? `Не хватает: ${m.map(x => x[1]).join(', ')}` : 'Реквизиты сходятся, счета можно выставлять'); }
+    if (g.id !== 'mail' && st !== 'on') fail(409, st === 'off' ? 'Сначала заполните и сохраните настройки' : 'Заполнены не все обязательные поля');
+    return conf.remember(g.id, ...await box.test(g.id, user.email));
+  });
   on('manager', 'PATCH', '/admin/products/:sku', ({ p, b }) => { updateProducts([[productOf(p.sku) || fail(404, 'Товар не найден'), b]]); return { ok: true }; });
   on('manager', 'POST', '/admin/prices', ({ b }) => {
     if (!Array.isArray(b.rows) || b.rows.length > 5000) fail(422, 'Нет строк');
@@ -377,7 +441,17 @@ export function createApp({ db, cfg, box }) {
     const since = new Date(q.get('since') || 0); if (isNaN(since)) fail(422, 'since: дата вида 2026-01-31T09:00:00.000Z');
     return { orders: all('SELECT * FROM orders WHERE updated_at > ? ORDER BY updated_at LIMIT 200', since.toISOString()).map(o => orderExport(db, o, cfg.apiUrl)) };
   });
-  on('api', 'PATCH', '/integration/orders/:number', ({ p, b }) => { const o = orderByNo(p); db.tx(() => editOrder(o, b, '1С')); return { ok: true }; });
+  on('api', 'PATCH', '/integration/orders/:number', ({ p, b }) => {
+    const o = orderByNo(p);
+    db.tx(() => {
+      if (b.edo_state !== undefined) {
+        if (!['sent', 'signed', 'rejected', 'failed'].includes(b.edo_state)) fail(422, 'edo_state: sent, signed, rejected или failed');
+        if (!o.edo_state) fail(409, 'Счёт этого заказа не отправляли в ЭДО'); run('UPDATE orders SET edo_state = ? WHERE id = ?', b.edo_state, o.id);
+      }
+      editOrder(o, b, '1С');
+    });
+    return { ok: true };
+  });
   on('api', 'GET', '/integration/orders/:number/invoice', ({ p }) => invoice(orderByNo(p)));
   on('api', 'PUT', '/integration/orders/:number/invoice', async ({ p, raw, q }) => { await saveInvoice(orderByNo(p), raw, q.get('number') || '', '1c'); return { ok: true }; });
   on('api', 'PUT', '/integration/products', ({ b }) => {
@@ -391,6 +465,10 @@ export function createApp({ db, cfg, box }) {
     updateProducts(list); return { updated: list.length, unknown };
   });
 
+  // Стандартный обмен 1С с сайтом. Вход и ответы у него свои, см. commerceml.mjs
+  const exchange = commerceml({ db, cfg, box, get, all, run, limit, editOrder, updateProducts });
+  for (const m of ['GET', 'POST']) on('exchange', m, '/1c/exchange', exchange);
+
   /* ---------- HTTP ---------- */
   const body = (req, max) => new Promise((ok, no) => {
     const parts = []; let n = 0;
@@ -403,16 +481,18 @@ export function createApp({ db, cfg, box }) {
     const ip = cfg.trustProxy && String(req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress || '';
     let r, m; for (const x of R) if (x.method === req.method && (m = x.re.exec(url.pathname))) { r = x; break; }
     if (!r) fail(404, 'Нет такого адреса');
+    if (r.role === 'exchange') return r.fn({ req, q: url.searchParams, ip: net(ip), body: max => body(req, max) });
     let user, company;
     if (r.role === 'api' && !(cfg.integrationKey && same(String(req.headers['x-api-key'] || ''), cfg.integrationKey))) { limit('key ' + net(ip), 20, 3600e3); fail(401, 'Неверный ключ'); }
     const access = () => {
       user = r.role === 'api' ? null : auth(req); company = user?.company_id ? get('SELECT * FROM companies WHERE id = ?', user.company_id) : null;
-      if (['user', 'client', 'manager'].includes(r.role) && !user) fail(401, 'Войдите в кабинет');
+      if (['user', 'client', 'manager', 'admin'].includes(r.role) && !user) fail(401, 'Войдите в кабинет');
       if (r.role === 'client' && !company) fail(403, 'Это раздел клиента');
       if (r.role === 'manager' && !isManager(user)) fail(403, 'Раздел доступен менеджерам');
+      if (r.role === 'admin' && !isAdmin(user)) fail(403, 'Настройки меняет администратор');
     };
     access();
-    const file = /\/(invoice|cards\/import)$/.test(url.pathname), raw = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await body(req, file ? 10 << 20 : ['manager', 'api'].includes(r.role) ? 2 << 20 : 100 << 10) : null;
+    const file = /\/(invoice|cards\/import)$/.test(url.pathname) && !(r.role === 'manager' && req.method === 'POST' && url.pathname.endsWith('/invoice')), raw = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await body(req, file ? 10 << 20 : ['manager', 'api'].includes(r.role) ? 2 << 20 : 100 << 10) : null;
     if (raw) access(); // пока шло тело запроса, менеджер мог закрыть доступ или сменить уровень
     let b = {}; if (raw && !file && raw.length) { try { b = JSON.parse(raw); } catch { fail(400, 'Неверный JSON'); } if (!b || typeof b !== 'object' || Array.isArray(b)) fail(400, 'Неверный JSON'); }
     let p; try { p = Object.fromEntries(Object.entries(m.groups || {}).map(([k, v]) => [k, decodeURIComponent(v)])); } catch { fail(400, 'Неверный адрес'); }
@@ -426,7 +506,7 @@ export function createApp({ db, cfg, box }) {
     try {
       if (!URL.canParse(req.url, 'http://x')) fail(400, 'Неверный адрес');
       const x = await handle(req, new URL(req.url, 'http://x'));
-      if (x.file) res.writeHead(200, { 'Content-Type': x.type, 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(x.name)}` }).end(x.file); else json(200, x);
+      if (x.file) res.writeHead(x.status || 200, { 'Content-Type': x.type, ...x.headers, ...(x.name ? { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(x.name)}` } : {}) }).end(x.file); else json(200, x);
     } catch (e) {
       if (e instanceof Fail) json(e.status, { error: e.message, ...e.extra });
       else { console.error(e); json(500, { error: 'Ошибка сервера. Попробуйте ещё раз.' }); }
@@ -435,7 +515,7 @@ export function createApp({ db, cfg, box }) {
   const clean = () => {
     const t = Date.now(); for (const [k, h] of hits) if (h.until < t) hits.delete(k);
     run('DELETE FROM sessions WHERE expires_at < ?', now()); run('DELETE FROM codes WHERE expires_at < ?', now()); run("DELETE FROM companies WHERE status = 'unverified' AND created_at < ?", later(-DAY));
-    run('DELETE FROM outbox WHERE created_at < ?', later(-30 * DAY));
+    run('DELETE FROM outbox WHERE created_at < ?', later(-30 * DAY)); run('DELETE FROM journal WHERE at < ?', later(-30 * DAY));
     // Заменённые счета и файлы от прерванных загрузок
     const dir = join(cfg.dataDir, 'invoices'), used = new Set(all('SELECT invoice_file f FROM orders WHERE invoice_file IS NOT NULL').map(x => x.f));
     for (const f of readdirSync(dir)) if (!used.has(f) && statSync(join(dir, f)).mtimeMs < t - DAY) unlinkSync(join(dir, f));

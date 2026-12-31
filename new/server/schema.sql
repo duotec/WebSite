@@ -73,7 +73,9 @@ CREATE TABLE IF NOT EXISTS orders (
   comment TEXT NOT NULL DEFAULT '',
   buyer TEXT NOT NULL,                  -- JSON: реквизиты и контакт на момент заказа
   external_id TEXT,                     -- номер или GUID документа в 1С
-  invoice_file TEXT, invoice_number TEXT, invoice_source TEXT CHECK (invoice_source IN ('manager','1c')), invoice_at TEXT,
+  invoice_file TEXT, invoice_number TEXT, invoice_source TEXT CHECK (invoice_source IN ('manager','1c','auto')), invoice_at TEXT,
+  edo_state TEXT CHECK (edo_state IN ('queued','sent','signed','rejected','failed')),
+  cml_sent TEXT,                        -- updated_at, с которым 1С уже забрала заказ через CommerceML
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
   UNIQUE (company_id, request_key)
 );
@@ -95,7 +97,7 @@ CREATE INDEX IF NOT EXISTS order_events_order ON order_events(order_id);
 -- Очередь писем, Telegram, WebConfigurator и 1С: сбой внешнего сервиса ничего не теряет
 CREATE TABLE IF NOT EXISTS outbox (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  kind TEXT NOT NULL CHECK (kind IN ('mail','telegram','webconf','onec')),
+  kind TEXT NOT NULL CHECK (kind IN ('mail','telegram','webconf','onec','edo')),
   company_id INTEGER REFERENCES companies(id) ON DELETE CASCADE,
   payload TEXT NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0,
@@ -105,3 +107,22 @@ CREATE TABLE IF NOT EXISTS outbox (
   next_at TEXT NOT NULL,
   expires_at TEXT                       -- письма с кодом входа после этого времени удаляются
 );
+-- Что уже ушло: без текстов писем и без кодов входа. Номера общие с outbox. Хранится 30 дней
+CREATE TABLE IF NOT EXISTS journal (
+  id INTEGER PRIMARY KEY,
+  at TEXT NOT NULL, kind TEXT NOT NULL, address TEXT NOT NULL, subject TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('sent','failed')), attempts INTEGER NOT NULL, error TEXT
+);
+-- Настройки интеграций из панели: «группа.поле». Секреты зашифрованы, см. settings.mjs
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL
+);
+-- Последняя проверка кнопкой «Проверить»
+CREATE TABLE IF NOT EXISTS integration_tests (
+  id TEXT PRIMARY KEY, at TEXT NOT NULL, ok INTEGER NOT NULL, text TEXT NOT NULL
+);
+-- Номера счетов, которые выдал магазин: один заказ держит свой номер, даже если счёт создают заново
+CREATE TABLE IF NOT EXISTS invoice_numbers (
+  number TEXT PRIMARY KEY, order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS invoice_seq (year INTEGER PRIMARY KEY, last INTEGER NOT NULL);

@@ -30,7 +30,10 @@ export function publisher({ db, cfg, get, run, now, ready, list }) {
   const files = () => {
     const sku = c => (own.get(c.id) ?? c.id.toUpperCase()) === c.sku ? {} : { sku: c.sku }, on = c => c.status === 'active', dtm = list('dtm'), old = c => ({ ...(on(c) ? {} : { status: c.status }), ...(c.replacement ? { replacement: c.replacement } : {}) });
     const read = f => JSON.parse(readFileSync(join(cfg.siteSrc, 'data', f), 'utf8')).rows;
+    // Счётчик, коды и адрес заявок из настроек панели. Пустые не трогаем: остаётся то, что в config.json
+    const set = Object.entries(cfg.site || {}).filter(([, v]) => v), conf = set.length ? { 'config.json': { ...JSON.parse(readFileSync(join(cfg.siteSrc, 'data/config.json'), 'utf8')), ...Object.fromEntries(set) } } : {};
     return {
+      ...conf,
       'dtm.json': { rows: read('dtm.json'), models: dtm.filter(on).map(c => ({ id: c.id, name: c.name, series: c.series, values: c.data, ...sku(c) })) },
       'legacy.json': dtm.filter(c => !on(c)).map(c => ({ id: c.id, name: c.name, series: c.series, replacement: c.replacement, price: c.price, values: c.data, ...sku(c), status: c.status })),
       'dta.json': { rows: read('dta.json'), modules: list('dta').map(c => ({ id: c.id, name: c.name, values: c.data, ...sku(c), ...old(c) })) },

@@ -4,3 +4,5 @@
 !package-lock.json
 !*.sql
 !products.json
+!*.ttf
+!invoice-OFL.txt
