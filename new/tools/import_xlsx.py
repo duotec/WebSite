@@ -15,8 +15,27 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "data/DuoTEC_Data_Standard_2026.xlsx"
 wb = openpyxl.load_workbook(SRC, data_only=True)
 
+# Правки владельца от 01.01.2027: в таблице Excel пока прежние формулировки
+FIX = {
+    "Базовый 2G": "GNSS-трекер с Bluetooth-шлюзом, 2G",
+    "Базовый 4G": "GNSS-трекер с Bluetooth-шлюзом, LTE",
+    "Бюджетный 4G-флагман": "LTE-терминал с CAN и RS-485",
+    "Младший 4G CAN": "LTE-терминал с шиной CAN FD",
+    "Средний 4G CAN": "Двухшинный LTE-терминал CAN FD",
+    "Топ-флагман 4G CAN FD": "Мультишинный телематический контроллер, 3× CAN FD",
+    "Автономный маяк-закладка": "Автономный LPWAN-маяк скрытой установки",
+    "DTA BWS": "DTA BAS",
+    "Бесконтактное чтение CAN без нарушения изоляции": "Беспроводной считыватель данных CAN-шины",
+    "До 2 линий CAN одновременно": "До 3 линий CAN одновременно"
+}
+
 def grid(name):
     rows = [[("" if c is None else str(c).strip().replace("подъема", "подъёма").replace("DuoTec", "DuoTEC").replace("X-Line", "X series").replace("защиты и температуры", "защиты и температура").replace("подъёма кузова, стрелы, угла", "подъёма кузова и стрелы, угла наклона").replace("Беспроводной контроль топлива без кабеля", "Контроль уровня топлива по Bluetooth, без кабеля").replace("Высокоточный контроль холодовой цепи", "Точный контроль температуры в холодовой цепи").replace("Детекция помех GPS/ГЛОНАСС", "Обнаружение помех GPS / ГЛОНАСС").replace("р/сут", "раза в сутки").replace("2.4 ГГц", "2,4 ГГц")) for c in r] for r in wb[name].iter_rows(values_only=True)]
+    rows = [[FIX.get(c, c) for c in r] for r in rows]
+    for r in rows:   # у DTA BCS связь с трекером беспроводная
+        for i, c in enumerate(r):
+            if c == "CAN / RS-485":
+                r[i] = "BLE / RS-485"
     return [r for r in rows if any(r)]
 
 def dump(name, obj):
@@ -53,6 +72,7 @@ g = grid("2_Модули_DTA")
 mods = []
 for c, head in enumerate(g[0][2:], 2):
     name = head.split("(")[0].strip()
+    name = FIX.get(name, name)
     if not name or name.startswith("Модуль №"):   # незаполненный резервный столбец
         continue
     mods.append({"id": slug(name.replace("ДУТ", "dut")), "name": name, "values": [r[c] or "—" for r in g[1:]]})

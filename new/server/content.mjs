@@ -30,7 +30,7 @@ export const wording = (() => {
   const area = s => String(s ?? '').replace(/\r\n?|[\u2028\u2029]/g, '\n').split('\n').map(x => clean(x).replace(/^[•–—-]\s+/, '- ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   const LAT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ы: 'y', э: 'e', ю: 'yu', я: 'ya' };
   const slug = s => s.toLowerCase().replace(/[а-яё]/g, c => LAT[c] ?? '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const NAME = { dtm: [/^DTM [A-Za-z0-9][A-Za-z0-9 .+-]{0,29}$/, 'Название начинается с «DTM», дальше латинские буквы и цифры, например DTM MT'], dta: [/^(DTA|ДУТ) [A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9 .+-]{0,29}$/, 'Название начинается с «DTA» или «ДУТ», дальше буквы и цифры, например DTA BWS'], special: [/^[^<>&"]{2,80}$/, 'Название от 2 до 80 знаков, без < > & и прямых кавычек'] };
+  const NAME = { dtm: [/^DTM [A-Za-z0-9][A-Za-z0-9 .+-]{0,29}$/, 'Название начинается с «DTM», дальше латинские буквы и цифры, например DTM MT'], dta: [/^(DTA|ДУТ) [A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9 .+-]{0,29}$/, 'Название начинается с «DTA» или «ДУТ», дальше буквы и цифры, например DTA BAS'], special: [/^[^<>&"]{2,80}$/, 'Название от 2 до 80 знаков, без < > & и прямых кавычек'] };
   return { STATE, TEXT, SHORT: 160, ABOUT: 4000, line, clean, area, slug, NAME, same: (a, b) => a.toLowerCase() === b.toLowerCase() };
 })();
 
@@ -140,7 +140,7 @@ export const content = ({ D, fail, now, mail, panel }) => {
   const { STATE, TEXT, SHORT, ABOUT, NAME, clean, line, area, slug, same } = wording, EMPTY = 'Заполните это поле', KEYS = ['name', 'series', 'status', 'replacement', 'sort', 'short', 'about', 'photos', 'special', 'cells'];
   const ID = { dtm: /^dtm-[a-z0-9][a-z0-9-]{0,40}$/, dta: /^(dta|dut)-[a-z0-9][a-z0-9-]{0,40}$/, special: /^[a-z][a-z0-9-]{1,40}$/ };
   // Карточка спецпроекта это раздел главной страницы, эти имена на ней и в адресах заняты
-  const TAKEN = new Set(['dtm-x-line', 'main', 'nav', 'ask', 'bar', 'live', 'live-btn', 'pos', 'map', 'world', 'tip', 'cities', 'cmp', 'cmp-sub', 'compare', 'diff', 'csv', 'pdf', 'rfq', 'cab', 'day', 'day-r', 'ecosystem', 'open', 'special', 'rd', 'rd-block', 'in', 'lg', 'catalog', 'coverage', 'custom', 'partners', 'about', 'news', 'contacts', 'dta', 'equipment', 'custom-order', 'sq', 'k2', 'f1']);
+  const TAKEN = new Set(['dtm-x-line', 'dta-bws', 'main', 'nav', 'ask', 'bar', 'live', 'live-btn', 'pos', 'map', 'world', 'tip', 'cities', 'cmp', 'cmp-sub', 'compare', 'diff', 'csv', 'pdf', 'rfq', 'cab', 'day', 'day-r', 'ecosystem', 'open', 'special', 'rd', 'rd-block', 'in', 'lg', 'catalog', 'coverage', 'custom', 'partners', 'about', 'news', 'contacts', 'dta', 'equipment', 'custom-order', 'sq', 'k2', 'f1']);
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x), eq = (a, b) => JSON.stringify(a) === JSON.stringify(b), can = (who, p) => who.can.includes(p), person = w => ({ email: w.email, name: w.name });
   const str = (v, max) => typeof v === 'string' ? line(v).slice(0, max) : '', bad = (field, msg) => fail(422, msg, { fields: { [field]: msg } });
   const rowName = (kind, i) => { const r = D.rows(kind)[i]; return r?.name ?? r; };

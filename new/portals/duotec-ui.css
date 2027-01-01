@@ -1,0 +1,52 @@
+/* DuoTEC UI: общий стиль сайта и порталов. Источник: duotec/WebSite, new/portals/. В порталах лежат копии, правьте здесь.
+   Правило цвета: синий = можно нажать, бирюза = сведения и бренд, изумруд = живые данные. */
+@font-face{font-family:"Geologica";font-weight:100 900;font-display:swap;src:url(fonts/geologica-cyrillic-wght-normal.woff2) format("woff2");unicode-range:U+D,U+20,U+A0,U+301,U+401-40C,U+40E-44F,U+451-45C,U+45E-45F,U+490-491,U+4B0-4B1,U+2116}
+@font-face{font-family:"Geologica";font-weight:100 900;font-display:swap;src:url(fonts/geologica-cyrillic-ext-wght-normal.woff2) format("woff2");unicode-range:U+492-49D,U+4A0-4A5,U+4AA-4AB,U+4AE-4AF,U+4B2-4B3,U+4B6-4BB,U+4C0,U+4C3-4C4,U+4C7-4C8,U+4CB-4CC,U+4CF-4DF,U+4E2-4EB,U+4EE-4F5,U+4F8-4F9,U+512-513}
+@font-face{font-family:"Geologica";font-weight:100 900;font-display:swap;src:url(fonts/geologica-latin-wght-normal.woff2) format("woff2");unicode-range:U+21-7E,U+A1-FF,U+131,U+152-153,U+2BC,U+2C6,U+2DA,U+2DC,U+2009,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+20AC,U+2122,U+2212}
+@font-face{font-family:"Geologica";font-weight:100 900;font-display:swap;src:url(fonts/geologica-latin-ext-wght-normal.woff2) format("woff2");unicode-range:U+100-130,U+132-151,U+154-17F,U+2020,U+20BD,U+20B8}
+@font-face{font-family:"Golos Text";font-weight:400 900;font-display:swap;src:url(fonts/golos-text-cyrillic-wght-normal.woff2) format("woff2");unicode-range:U+D,U+20,U+A0,U+301,U+401-40C,U+40E-44F,U+451-45C,U+45E-45F,U+490-491,U+4B0-4B1,U+2116}
+@font-face{font-family:"Golos Text";font-weight:400 900;font-display:swap;src:url(fonts/golos-text-cyrillic-ext-wght-normal.woff2) format("woff2");unicode-range:U+492-49D,U+4A0-4A5,U+4AA-4AB,U+4AE-4AF,U+4B2-4B3,U+4B6-4BB,U+4C0,U+4C3-4C4,U+4C7-4C8,U+4CB-4CC,U+4CF-4DF,U+4E2-4EB,U+4EE-4F5,U+4F8-4F9,U+512-513}
+@font-face{font-family:"Golos Text";font-weight:400 900;font-display:swap;src:url(fonts/golos-text-latin-wght-normal.woff2) format("woff2");unicode-range:U+21-7E,U+A1-FF,U+131,U+152-153,U+2BC,U+2C6,U+2DA,U+2DC,U+2009,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+20AC,U+2122,U+2212}
+@font-face{font-family:"Golos Text";font-weight:400 900;font-display:swap;src:url(fonts/golos-text-latin-ext-wght-normal.woff2) format("woff2");unicode-range:U+100-130,U+132-151,U+154-17F,U+2020,U+20BD,U+20B8}
+@font-face{font-family:"Golos fb";font-weight:400 500;src:local("Arial"),local("Liberation Sans");size-adjust:106.6%;ascent-override:92%;descent-override:20.6%;line-gap-override:0%}
+@font-face{font-family:"Golos fb";font-weight:600 900;src:local("Arial Bold"),local("Liberation Sans Bold");size-adjust:99.7%;ascent-override:98%;descent-override:22%;line-gap-override:0%}
+@font-face{font-family:"Geologica fb";font-weight:100 900;src:local("Arial Bold"),local("Liberation Sans Bold");size-adjust:102.2%;ascent-override:96%;descent-override:27.4%;line-gap-override:0%}
+:root{color-scheme:light;
+--dt-bg:#fff;--dt-alt:#f8fafc;--dt-raise:#fff;--dt-field:#fff;--dt-ink:#0f172a;--dt-mut:#475569;--dt-line:#dbe2ea;--dt-line2:#64748b;
+--dt-blue:#2563eb;--dt-blue-h:#1d4ed8;--dt-link:#1d4ed8;--dt-tint:#eaf0ff;--dt-focus:#2563eb;
+--dt-teal:#0f766e;--dt-teal-t:#e3f5f3;--dt-live:#10b981;--dt-ok:#047857;--dt-warn:#b45309;--dt-warn-t:#fef3c7;--dt-bad:#b91c1c;--dt-bad-t:#fee2e2;
+--dt-duo:#0095a8;--dt-tec:#0e9c87;--dt-panel:#0f172a;--dt-on-panel:#cbd5e1;
+--dt-r:6px;--dt-r-card:10px;--dt-r-dialog:12px;--dt-shadow:0 18px 40px -12px #0f172a40;
+--dt-text:"Golos Text","Golos fb","Segoe UI",Arial,sans-serif;--dt-head:Geologica,"Geologica fb","Segoe UI",Arial,sans-serif}
+:root[data-theme=dark]{color-scheme:dark;
+--dt-bg:#0b1120;--dt-alt:#111a2e;--dt-raise:#16213a;--dt-field:#0b1120;--dt-ink:#f1f5f9;--dt-mut:#a8b5c7;--dt-line:#263349;--dt-line2:#5b6b82;
+--dt-link:#93b4ff;--dt-tint:#1a2a52;--dt-focus:#93b4ff;
+--dt-teal:#2dd4bf;--dt-teal-t:#10333a;--dt-ok:#34d399;--dt-warn:#fbbf24;--dt-warn-t:#3b2a0a;--dt-bad:#fca5a5;--dt-bad-t:#43171c;
+--dt-duo:#00b7cb;--dt-tec:#19d1b8;--dt-panel:#050a15;--dt-shadow:0 18px 40px -12px #000a}
+
+/* Знак и начертание: как в шапке сайта */
+.dt-logo{display:inline-flex;align-items:center;gap:9px;min-height:44px;color:var(--dt-ink);text-decoration:none}
+.dt-mark{width:34px;height:34px;flex:none;animation:dt-spin 18s linear infinite}
+.dt-wm{width:118px;height:auto;flex:none}.dt-wm .d{stroke:var(--dt-duo)}.dt-wm .t{stroke:var(--dt-tec)}
+.dt-prod{font:600 17px/1 var(--dt-head);letter-spacing:-.01em;color:var(--dt-ink);padding-left:11px;border-left:1px solid var(--dt-line2)}
+@keyframes dt-spin{to{transform:rotate(360deg)}}
+
+/* Полоса сервисов: одна на все порталы, стоит на месте верхней полосы сайта */
+.dt-strip{position:relative;z-index:60;background:var(--dt-panel);color:var(--dt-on-panel);font:400 14px/1.3 var(--dt-text)}
+.dt-strip-in{display:flex;align-items:center;gap:2px;min-height:38px;width:min(1280px,100% - clamp(32px,6vw,96px));margin-inline:auto}
+.dt-strip-in.wide{width:auto;margin-inline:16px}
+.dt-strip a{display:inline-flex;align-items:center;min-height:38px;padding:0 11px;color:inherit;text-decoration:none;white-space:nowrap}
+.dt-strip a:first-child{margin-left:-11px;color:#fff;font-weight:500}
+.dt-strip a:hover{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.dt-strip a[aria-current]{color:#fff;font-weight:500;box-shadow:inset 0 -2px #2dd4bf}
+.dt-strip .r{margin-left:auto;margin-right:-11px}
+.dt-strip :focus-visible,.dt-apps :focus-visible{outline:3px solid #93b4ff;outline-offset:-3px;border-radius:4px}
+.dt-apps{display:none;position:relative;width:100%}
+.dt-apps>summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;color:#fff;font-weight:500;cursor:pointer;list-style:none}
+.dt-apps>summary::-webkit-details-marker{display:none}
+.dt-apps>summary::after{content:"";width:8px;height:8px;margin:-4px 4px 0 0;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);transition:transform .15s}
+.dt-apps[open]>summary::after{transform:rotate(225deg);margin-top:4px}
+.dt-apps nav{display:grid;padding-bottom:10px}
+.dt-strip .dt-apps a{min-height:44px;margin:0;padding:0 11px}.dt-strip .dt-apps a[aria-current]{box-shadow:inset 2px 0 #2dd4bf}
+@media(max-width:760px){.dt-strip-in>a{display:none}.dt-apps{display:block}}
+@media print{.dt-strip{display:none}}

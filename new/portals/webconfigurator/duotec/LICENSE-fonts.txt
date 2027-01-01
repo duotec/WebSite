@@ -1,0 +1,2 @@
+Geologica: Copyright The Geologica Project Authors. Golos Text: Copyright The Golos Text Project Authors.
+Шрифты в папке fonts распространяются по лицензии SIL Open Font License 1.1: https://openfontlicense.org

@@ -3,6 +3,7 @@
 const S = window.DTShop, html = document.documentElement, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 html.classList.toggle('shop', S.on); html.classList.toggle('demo', S.demo);
 if (!S.on) return;
+$$('template[data-shop-a]').forEach(t => t.replaceWith(t.content));
 const R = document.body.dataset.root, { esc, cart } = S, account = R + 'account/';
 const say = document.createElement('p'); say.className = 'vh'; say.setAttribute('role', 'status'); document.body.append(say);
 S.say = t => { say.textContent = ''; setTimeout(() => { say.textContent = t; }, 60); };

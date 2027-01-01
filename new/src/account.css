@@ -40,3 +40,4 @@ ol.trk{grid-template-columns:1fr}ol.trk li{padding:0 0 12px 28px;display:flex;ga
 /* контакты и ЭДО */
 .ac-w h3{font-size:18px}.ac-w+.ac-w{margin-top:36px;padding-top:28px;border-top:1px solid var(--line)}.ac-w .note{margin-top:8px}.ac-em b{display:block;font-weight:500;padding:10px 0 2px}.ac-em .lnk{min-height:44px}.ac-ne{margin-top:16px;padding:20px 24px;border:1px solid var(--line);border-radius:var(--rc);background:var(--raise);max-width:560px}.ac-ne .form{margin-top:0}.ac-wc [data-f]{margin:18px 0 0}
 @media(max-width:620px){.ac-ne{padding:16px}}
+.shop .ac-page{padding-top:clamp(20px,2vw,28px)}.shop .ac-page h1{font-size:clamp(28px,2.6vw,36px);margin-bottom:10px}

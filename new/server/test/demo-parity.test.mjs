@@ -245,7 +245,7 @@ test('демо отвечает как сервер', { timeout: 60000 }, async 
   const load = async (b, st = 200, bad = 422) => { const d = await both('manager', 'POST', I + '?dry=1', b && blob(b), st); await both('manager', 'POST', I, b && blob(b), st === 200 && d.errors.length ? bad : st); return d; };
   const tweak = (buf, n, fn) => { const e = editBook(buf), s = e.book.sheets[n], rows = Array.from(e.book.sheet(s).rows, r => Array.from(r, c => ({ v: c?.v ?? '', s: c?.s ?? 0 }))); fn(rows, name => rows[0].findIndex(c => c.v.startsWith(name))); e.put(s, { cols: rows[0].map(() => 20), rows: rows.map(cells => ({ ht: 20, cells })) }); return e.save(); };
   const none = { changes: [], added: [], errors: [], warnings: [] }, own = await get(); assert.deepEqual(await load(own), none); await load(bin('../../data/DuoTEC_Data_Standard_2026.xlsx'));
-  const edited = tweak(tweak(tweak(own, 0, (r, at) => { r[3][at('DTM MB')].v = 'DuoTec 5G & <LTE> 😀'; const mc = at('DTM MC'); r.forEach((x, i) => x.push({ v: i ? x[mc].v : 'DTM NEW (N-серия)', s: x[mc].s })); }), 3, (r, at) => { r[1][at('DTM C4')].v = 'Актуальная'; }), 1, (r, at) => { r[4][at('DTA BWS')].v = ''; });
+  const edited = tweak(tweak(tweak(own, 0, (r, at) => { r[3][at('DTM MB')].v = 'DuoTec 5G & <LTE> 😀'; const mc = at('DTM MC'); r.forEach((x, i) => x.push({ v: i ? x[mc].v : 'DTM NEW (N-серия)', s: x[mc].s })); }), 3, (r, at) => { r[1][at('DTM C4')].v = 'Актуальная'; }), 1, (r, at) => { r[4][at('DTA BAS')].v = ''; });
   const before = await both('manager', 'GET', C), seenX = await both('manager', 'POST', I + '?dry=1', blob(edited)); assert.deepEqual(await both('manager', 'GET', C), before);   // пробный прогон ничего не пишет
   assert.equal(seenX.changes.length, 3); assert.deepEqual(seenX.added, [{ id: 'dtm-new', name: 'DTM NEW', kind: 'dtm' }]); assert.deepEqual(await both('manager', 'POST', I, blob(edited)), seenX);
   const now = (await both('manager', 'GET', C)).dtm.cards; assert.equal(now.find(c => c.id === 'dtm-mb').values[2], 'DuoTEC 5G & <LTE> 😀'); assert.equal(now.find(c => c.id === 'dtm-new').series, 'N'); await states(); assert.deepEqual(await load(await get()), none);
@@ -345,8 +345,8 @@ test('Excel в демо: нет сети, общий код в server/ и assets
   const { demo } = loadDemo(); await demo.handle('POST', '/login', { login: 'manager@demo.ru' }); const t = (await demo.handle('POST', '/code', { login: 'manager@demo.ru', code: '000000' })).data.token, go = (m, p, b) => demo.handle(m, '/admin/cards' + p, b, t);
   offline.on = true; assert.equal((await go('GET', '.xlsx')).status, 503); offline.on = false; const f = Buffer.from(await (await go('GET', '.xlsx')).data.arrayBuffer());
   const e = editBook(f), s = e.book.sheets[0], rows = e.book.sheet(s).rows.map(r => r.map(c => ({ v: c.v, s: c.s }))); rows[3][3].v = 'Из Excel'; e.put(s, { cols: rows[0].map(() => 20), rows: rows.map(cells => ({ ht: 20, cells })) });
-  const [a, b] = await Promise.all([go('POST', '/import', new Blob([e.save()])), go('PATCH', '/dta-bws', { sort: 7 })]); assert.equal(a.status, 200); assert.equal(b.status, 200);
-  const c = (await go('GET', '')).data; assert.ok(c.dtm.cards.some(x => x.values[2] === 'Из Excel')); assert.ok(c.dta.cards.some(x => x.id === 'dta-bws' && x.sort === 7));
+  const [a, b] = await Promise.all([go('POST', '/import', new Blob([e.save()])), go('PATCH', '/dta-bas', { sort: 7 })]); assert.equal(a.status, 200); assert.equal(b.status, 200);
+  const c = (await go('GET', '')).data; assert.ok(c.dtm.cards.some(x => x.values[2] === 'Из Excel')); assert.ok(c.dta.cards.some(x => x.id === 'dta-bas' && x.sort === 7));
 });
 
 test('«Поделиться демо»: правки доезжают до другого браузера, чужая разметка и подделка нет', async () => {

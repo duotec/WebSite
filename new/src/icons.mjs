@@ -48,10 +48,10 @@ export function drawing(id, name) {
   const big = (w, d, h, t, extra = '') => { const b = iso(w, d, h); return shadow + extra + b.faces + label(b, h, w / 2 - 12, d / 2 - 12, t); };
   if (/dut-hls/.test(id)) s = probe('HLS', '<path class="d-c" d="M218 84c30 4 46 20 44 48s14 40 30 40"/>' + waves(214, 34));
   else if (/dut-bls/.test(id)) s = probe('BLS', waves(214, 34));
-  else if (/bcs/.test(id)) s = '<path class="d-c d-c2" d="M20 96 300 236"/>' + big(92, 70, 40, 'BCS');
+  else if (/bcs/.test(id)) s = '<path class="d-c d-c2" d="M20 96 120 146"/>' + big(92, 70, 40, 'BCS') + waves(246, 76);
   else if (/jsd/.test(id)) s = big(110, 78, 26, 'JSD', cable);
   else if (/bts/.test(id)) s = big(84, 64, 24, id.endsWith('6') ? 'v6' : 'v5') + waves(226, 84);
-  else if (/bws/.test(id)) s = big(84, 84, 30, 'BWS') + '<path class="d-w" d="M52 196a110 110 0 0 1 40-108m-12 2 14-4 2 15"/>' + waves(232, 84);
+  else if (/bas/.test(id)) s = big(84, 84, 30, 'BAS') + '<path class="d-w" d="M52 196a110 110 0 0 1 40-108m-12 2 14-4 2 15"/>' + waves(232, 84);
   else if (/dtm-x/.test(id)) s = big(150, 104, 44, name.replace('DTM ', '')) + waves(252, 66);
   else s = big(156, 104, 30, name.replace(' series', ''), cable);
   return `<svg class="drawing" viewBox="20 24 280 236" aria-hidden="true">${s}</svg>`;

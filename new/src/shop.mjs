@@ -23,7 +23,7 @@ export const demoStrip = () => '<p class="demo-s" role="note"><span><b>Демо-
 export const loginButton = ({ href, icon, cur }) => cabinet(href, cur, `${icon('user')}<span>Вход<i> / Регистрация</i> B2B</span>`, 'b2b');
 export const cartButton = ({ href, icon }) => `<a class="ib cart" data-shop-ui href="${href('account/')}#cart" aria-label="Корзина">${icon('cart')}<b hidden></b></a>`;
 export const menuItem = ({ href, cur }) => `<li class="b2b-m" data-shop-ui>${cabinet(href, cur, 'Вход / Регистрация B2B', 'b2b-t')}</li>`;
-export const footerLink = ({ href }) => cabinet(href, '', 'Кабинет партнёра&nbsp;B2B', '');
+export const footerLink = ({ href }) => `<template data-shop-a>${cabinet(href, '', 'Кабинет партнёра&nbsp;B2B', '')}</template>`;
 // Какие модули DTA работают с трекерами: подсказка в корзине
 export const kit = (models, modules, compat, v) => { const mods = modules.filter(d => (d.status || 'active') === 'active'); return { fit: Object.fromEntries(models.map(m => [skuOf(m.id), mods.filter(d => compat(d, m)).map(d => skuOf(d.id))]).filter(x => x[1].length)), about: Object.fromEntries(mods.map(d => [skuOf(d.id), v(d.values[1])])) }; };
 export const pages = o => [accountPage(o), managerPage(o)];
