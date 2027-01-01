@@ -64,9 +64,9 @@ test('клиент компании стал сотрудником: прежн�
 });
 
 test('таблица: несколько моделей сразу, все ошибки вместе, всё или ничего', async t => {
-  const S = await open(t); await S.hire('editor'); const mb = await S.card('dtm-mb'), bws = await S.card('dta-bws');
-  const r = await S.must('editor', 'PATCH', '/cards', { note: ' Уточнили по паспорту ', changes: [{ id: 'dtm-mb', rev: mb.rev, cells: { 5: 'BLE 5.2', 3: mb.values[3] }, name: 'DTM MB2' }, { id: 'dta-bws', rev: bws.rev, cells: { 0: 'Угол', 9: '' } }] });
-  assert.deepEqual(r.changes, [{ id: 'dtm-mb', name: 'DTM MB2', field: 'name', from: 'DTM MB', to: 'DTM MB2' }, { id: 'dtm-mb', name: 'DTM MB2', field: 'cells', row: 5, from: mb.values[5], to: 'BLE 5.2' }, { id: 'dta-bws', name: 'DTA BWS', field: 'cells', row: 0, from: bws.values[0], to: 'Угол' }, { id: 'dta-bws', name: 'DTA BWS', field: 'cells', row: 9, from: bws.values[9], to: '—' }]);
+  const S = await open(t); await S.hire('editor'); const mb = await S.card('dtm-mb'), bws = await S.card('dta-bas');
+  const r = await S.must('editor', 'PATCH', '/cards', { note: ' Уточнили по паспорту ', changes: [{ id: 'dtm-mb', rev: mb.rev, cells: { 5: 'BLE 5.2', 3: mb.values[3] }, name: 'DTM MB2' }, { id: 'dta-bas', rev: bws.rev, cells: { 0: 'Угол', 9: '' } }] });
+  assert.deepEqual(r.changes, [{ id: 'dtm-mb', name: 'DTM MB2', field: 'name', from: 'DTM MB', to: 'DTM MB2' }, { id: 'dtm-mb', name: 'DTM MB2', field: 'cells', row: 5, from: mb.values[5], to: 'BLE 5.2' }, { id: 'dta-bas', name: 'DTA BAS', field: 'cells', row: 0, from: bws.values[0], to: 'Угол' }, { id: 'dta-bas', name: 'DTA BAS', field: 'cells', row: 9, from: bws.values[9], to: '—' }]);
   assert.deepEqual(r.cards.map(c => c.rev), [mb.rev + 1, bws.rev + 1]); assert.equal(((await S.state()).products.find(p => p.sku === 'DTM-MB')).name, 'DTM MB2');
   const { rows } = await S.must('editor', 'GET', '/history'); assert.equal(rows.length, 2); assert.deepEqual([rows[1].card, rows[1].kind, rows[1].note, rows[1].by, rows[1].changes.length], ['dtm-mb', 'edit', 'Уточнили по паспорту', { email: E.editor, name: 'Сотрудник editor' }, 2]);
   const bad = await S.no(422, 'editor', 'PATCH', '/cards', { changes: [{ id: 'dtm-mc', rev: 1, cells: { 4: 'x'.repeat(301), 1: ' ', 0: 'Архив', 77: 'x', 6: 5, 7: 'годится' }, series: 'Ю' }, { id: 'dtm-mb', rev: 2, name: 'dtm mc', status: 'archive' }, { id: 'нет', rev: 1, cells: {} }] });
@@ -101,13 +101,13 @@ test('расхождения: только в той же ячейке, с ав�
 });
 
 test('история: страницы, возврат правки, возврат поверх чужой правки только с force', async t => {
-  const S = await open(t); for (let i = 0; i < 5; i++) await S.must('root', 'PATCH', '/cards/dtm-mc', { sort: 1000 + i }); await S.must('root', 'PATCH', '/cards/dta-bws', { sort: 1 });
+  const S = await open(t); for (let i = 0; i < 5; i++) await S.must('root', 'PATCH', '/cards/dtm-mc', { sort: 1000 + i }); await S.must('root', 'PATCH', '/cards/dta-bas', { sort: 1 });
   const h = q => S.must('root', 'GET', '/history?' + q), a = (await h('card=dtm-mc&limit=2')).rows; assert.equal(a.length, 2); const b = (await h(`card=dtm-mc&limit=10&before=${a[1].id}`)).rows; assert.equal(b.length, 3); assert.ok(b[0].id < a[1].id); assert.equal((await h('')).rows.length, 6);
   for (const q of ['limit=0', 'limit=x', 'before=-1', 'before=1.5']) await S.no(422, 'root', 'GET', '/history?' + q); assert.deepEqual(Object.keys(a[0]), ['id', 'at', 'by', 'card', 'name', 'kind', 'note', 'changes']);
   const undo = (id, o = {}) => S.as('root', 'POST', `/history/${id}/undo`, o); let r = await undo(a[1].id); assert.equal(r.status, 409); assert.deepEqual([r.data.conflicts[0].yours, r.data.conflicts[0].theirs], [1002, 1004]);
   r = await undo(a[1].id, { force: true }); assert.equal(r.data.cards[0].sort, 1002); assert.equal((await h('limit=1')).rows[0].kind, 'restore'); assert.equal((await undo(999)).status, 404); assert.equal((await undo('x')).status, 422);
   // статус возвращается вместе с заменой и продажей
-  await S.must('root', 'PATCH', '/cards/dta-bws', { status: 'archive', replacement: 'dta-bcs' }); const top = (await h('limit=1')).rows[0]; assert.deepEqual(top.changes.map(c => c.field), ['status', 'replacement']); await undo(top.id); const c = await S.card('dta-bws'); assert.deepEqual([c.status, c.replacement, c.product.active], ['active', null, true]);
+  await S.must('root', 'PATCH', '/cards/dta-bas', { status: 'archive', replacement: 'dta-bcs' }); const top = (await h('limit=1')).rows[0]; assert.deepEqual(top.changes.map(c => c.field), ['status', 'replacement']); await undo(top.id); const c = await S.card('dta-bas'); assert.deepEqual([c.status, c.replacement, c.product.active], ['active', null, true]);
   const n = await S.must('root', 'POST', '/cards', { kind: 'dta', name: 'DTA NEW', values: (await S.card('dta-bcs')).values }); const cr = (await h('limit=1')).rows[0]; assert.deepEqual([cr.kind, cr.card, cr.changes], ['create', n.card.id, []]); assert.equal((await undo(cr.id)).status, 409);
 });
 

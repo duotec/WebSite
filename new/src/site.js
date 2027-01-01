@@ -19,6 +19,21 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); openSearch(); }
 });
 $('[data-theme-btn]').addEventListener('click', () => { const h = document.documentElement, d = h.dataset.theme === 'dark' ? 'light' : 'dark'; h.dataset.theme = d; try { localStorage.setItem('dt-theme', d); } catch {} });
+// Тема и язык переходят между сайтом и порталами вместе с человеком (portals/README.md)
+{
+  const q = new URLSearchParams(location.search), lg = q.get('dt-lang');
+  if (lg || q.has('dt-theme')) {
+    q.delete('dt-theme'); q.delete('dt-lang');
+    const rest = (q + '' ? '?' + q : '') + location.hash, to = lg && lg !== document.documentElement.lang && $$('[data-lang]').find(a => a.lang === lg);
+    if (to) location.replace(to.href.split(/[?#]/)[0] + rest); else history.replaceState(history.state, '', location.pathname + rest);
+  }
+  const tag = e => {
+    const a = e.target.closest?.('a[href^="https://"]'); if (!a || !/^((hub|monitor|can)\.duotec\.ru|webconfigurator\.ru)$/.test(a.hostname) || a.pathname !== '/') return;
+    const u = new URL(a.href), th = document.documentElement.dataset.theme; if (/^(light|dark)$/.test(th)) u.searchParams.set('dt-theme', th);
+    u.searchParams.set('dt-lang', document.documentElement.lang); a.href = u;
+  };
+  ['click', 'auxclick'].forEach(k => document.addEventListener(k, tag, true));
+}
 $$('[data-lang]').forEach(a => a.addEventListener('click', () => { a.href = a.href.split(/[?#]/)[0] + location.search + location.hash; }));
 
 subs.forEach(s => s.addEventListener('mouseleave', () => s.classList.remove('noh')));
@@ -287,7 +302,9 @@ if (cmp) {
       b.innerHTML = `<details class="pick"${wasOpen ? ' open' : ''}><summary>${u('Выбрано моделей')}: ${st.pick.length} ${u('из')} 6. ${u('Изменить')}</summary>${[['active', 'Актуальные линейки'], ['support', 'На поддержке'], ['archive', 'Сняты с производства']].map(([k, n]) => `<h4>${u(n)}</h4><div class="chips">${M.filter(m => m.st === k).map(m => { const on = st.pick.includes(m.id); return `<button type="button" data-p="${m.id}" aria-pressed="${on}"${!on && st.pick.length > 5 ? ' disabled' : ''}>${m.n}</button>`; }).join('')}</div>`).join('')}</details>`;
     }
   }
-  const fitT = () => { const box = $('#cmp-t'); box.classList.remove('fit'); if (innerWidth > 1000 && box.scrollWidth <= box.clientWidth + 1) box.classList.add('fit'); };
+  const fitT = () => { const box = $('#cmp-t'); box.classList.remove('fit'); if (innerWidth > 1000 && box.scrollWidth <= box.clientWidth + 1) box.classList.add('fit'); edge(); };
+  const edge = () => { const b = $('#cmp-t'); b.classList.toggle('more-r', b.scrollLeft + b.clientWidth < b.scrollWidth - 4); };
+  $('#cmp-t').addEventListener('scroll', edge, { passive: true });
   let fw = innerWidth; addEventListener('resize', () => { if (innerWidth !== fw) { fw = innerWidth; fitT(); } });
   function draw() {
     $$('[data-mode]', cmp).forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === st.mode)); sub();

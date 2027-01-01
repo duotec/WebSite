@@ -90,10 +90,10 @@ test('Excel: выгрузка и загрузка без правок ничег
 test('Excel: правки, новая модель, архивный лист; пробный прогон ничего не пишет', async t => {
   const S = await open(t); let f = await S.export();
   f = tweak(f, DTM, r => { r[3][col(r, 'DTM MB')].v = 'DuoTec 5G & <LTE>'; const mc = col(r, 'DTM MC'); r.forEach((x, i) => x.push({ v: i ? x[mc].v : 'DTM MT (M-серия, новый)', s: x[mc].s })); });
-  f = tweak(f, OLD, r => { r[4][col(r, 'DTM L1')].v = 'EMEA'; r[1][col(r, 'DTM C4')].v = 'Актуальная'; }); f = tweak(f, DTA, r => { r[4][col(r, 'DTA BWS')].v = ''; });
+  f = tweak(f, OLD, r => { r[4][col(r, 'DTM L1')].v = 'EMEA'; r[1][col(r, 'DTM C4')].v = 'Актуальная'; }); f = tweak(f, DTA, r => { r[4][col(r, 'DTA BAS')].v = ''; });
   const d = await S.must('POST', '/cards/import?dry=1', f), ch = Object.fromEntries(d.changes.map(c => [`${c.id} ${c.field}`, [c.from, c.to]]));
   assert.deepEqual(d.errors, []); assert.deepEqual(d.added, [{ id: 'dtm-mt', name: 'DTM MT', kind: 'dtm' }]);
-  assert.deepEqual(ch, { 'dtm-mb Поколение и стандарт связи': ['4G LTE Cat.1 + 2G', 'DuoTEC 5G & <LTE>'], 'dtm-l1 Региональные диапазоны (Bands)': ['н/д', 'EMEA'], 'dtm-c4 Статус жизненного цикла': ['Поддержка', 'Актуальная'], 'dta-bws Измеряемый параметр и точность': ['Точность угла ±1°', '—'] });
+  assert.deepEqual(ch, { 'dtm-mb Поколение и стандарт связи': ['4G LTE Cat.1 + 2G', 'DuoTEC 5G & <LTE>'], 'dtm-l1 Региональные диапазоны (Bands)': ['н/д', 'EMEA'], 'dtm-c4 Статус жизненного цикла': ['Поддержка', 'Актуальная'], 'dta-bas Измеряемый параметр и точность': ['Точность угла ±1°', '—'] });
   let c = await S.cards(); assert.equal(c('dtm-mt'), undefined); assert.equal(c('dtm-c4').status, 'support');
   assert.deepEqual(await S.must('POST', '/cards/import', f), d);
   c = await S.cards(); assert.equal(c('dtm-mt').series, 'M'); assert.equal(c('dtm-mb').values[2], 'DuoTEC 5G & <LTE>'); assert.deepEqual([c('dtm-c4').status, c('dtm-c4').replacement], ['active', null]); assert.equal((await S.product('DTM-C4')).active, 1); assert.ok(await S.product('DTM-MT'));

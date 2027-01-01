@@ -29,7 +29,7 @@ test('карточки без правок: сайт байт в байт как
   const S = await open(t); assert.deepEqual(await S.state1(), { enabled: true, dirty: true, at: null, running: false, error: null, warnings: [], diff: [] });
   const r = spawnSync(process.execPath, ['tools/build.mjs'], { cwd: S.src, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr);
   const p = await S.publish(); assert.deepEqual([p.dirty, p.error, p.warnings], [false, null, []]); assert.ok(p.at);
-  const want = files(S.src).filter(f => !/^(src|data|tools|server)\/|\.md$/.test(f)); assert.deepEqual(files(S.live), want); assert.ok(want.length > 200);
+  const want = files(S.src).filter(f => !/^(src|data|tools|server)\/|^[^/]*\.md$/.test(f)); assert.deepEqual(files(S.live), want); assert.ok(want.length > 200);
   for (const f of want) assert.equal(sum(S.live, f), sum(S.src, f), f);
   // собранное лежит в репозитории: оно должно совпадать с исходниками
   for (const f of want) assert.equal(sum(SITE, f), sum(S.src, f), `${f}: запустите node tools/build.mjs`);
@@ -40,7 +40,7 @@ test('новая модель, новая серия, снятая модель 
   const S = await open(t), v = await S.values('dtm-mc'), X = '<img src=x onerror=alert(1)>"&';
   const w = [...v]; w[1] = `Терминал ${X}`; await S.must('POST', '/cards', { kind: 'dtm', sku: 'MT-77', name: 'DTM MT', values: w });
   const q = [...v]; q[1] = 'Для тракторов'; await S.must('POST', '/cards', { kind: 'dtm', sku: 'DTM-T1', name: 'DTM T1', values: q });
-  const d = await S.values('dta-bws'); d[1] = 'Давление в шинах'; d[0] = 'Давление'; d[8] = 'M, T, S (SC, SB)'; await S.must('POST', '/cards', { kind: 'dta', sku: 'DTA-TPS', name: 'DTA TPS', values: d });
+  const d = await S.values('dta-bas'); d[1] = 'Давление в шинах'; d[0] = 'Давление'; d[8] = 'M, T, S (SC, SB)'; await S.must('POST', '/cards', { kind: 'dta', sku: 'DTA-TPS', name: 'DTA TPS', values: d });
   await S.must('PATCH', '/cards/dtm-mb', { status: 'archive', replacement: 'dtm-mc' }); await S.must('PATCH', '/cards/dta-bts-v5', { status: 'archive', replacement: 'dta-bts-v6' }); await S.must('PATCH', '/cards/dta-jsd', { status: 'support' });
   await S.must('POST', '/cards', { kind: 'special', sku: 'TAHO', name: 'Тахограф', special: { title: 'Т&Т', name: `Проект ${X}`, text: `Описание ${X}`, badge: '', tags: [X], docs: 'https://docs.duotec.ru/?a=1&b=2' } }); await S.must('PATCH', '/cards/uveos', { status: 'archive' });
   const p = await S.publish(); assert.equal(p.error, null); assert.ok(p.warnings.some(x => x.includes('Для тракторов'))); assert.ok(p.warnings.some(x => /DTM MB больше не выпускается/.test(x)));
@@ -63,7 +63,7 @@ test('крайние случаи: пустые серии, снятые мод�
   const S = await open(t);
   for (const c of (await S.must('GET', '/cards')).dtm.cards) if (c.status !== 'active' && c.replacement !== 'dtm-mc') await S.must('PATCH', `/cards/${c.id}`, { replacement: 'dtm-mc' });
   for (const id of ['dtm-sa', 'dtm-sb', 'dtm-sc', 'dtm-mb', 'dtm-mf', 'dtm-x-series']) await S.must('PATCH', `/cards/${id}`, { status: 'support', replacement: 'dtm-mc' });
-  for (const id of ['dta-bcs', 'dta-jsd', 'dta-bts-v5', 'dta-bts-v6', 'dut-hls', 'dut-bls', 'dta-bws']) await S.must('PATCH', `/cards/${id}`, { status: 'archive' });
+  for (const id of ['dta-bcs', 'dta-jsd', 'dta-bts-v5', 'dta-bts-v6', 'dut-hls', 'dut-bls', 'dta-bas']) await S.must('PATCH', `/cards/${id}`, { status: 'archive' });
   const p = await S.publish(); assert.equal(p.error, null); for (const f of files(S.live).filter(f => /\.html$/.test(f))) assert.doesNotMatch(S.page(f), /undefined|\[object|NaN/, f);
   assert.doesNotMatch(S.page('catalog/index.html'), /fam-S|fam-X/);
 });
@@ -115,7 +115,7 @@ test('загруженные фото, описание и объявления 
   const S = await open(t), up = async b => (await S.call('POST', '/admin/photos', b, { token: S.manager, headers: { 'Content-Type': b === IMG.jpg ? 'image/jpeg' : 'image/webp' } })).data.id, a = await up(IMG.webp), b = await up(IMG.jpg), c = await up(IMG.webp2), pics = () => existsSync(join(S.live, 'assets/photos')) ? readdirSync(join(S.live, 'assets/photos')).sort() : [];
   // чужой файл остаётся, старое фото с именем по образцу убирается
   mkdirSync(join(S.src, 'assets/photos'), { recursive: true }); writeFileSync(join(S.src, `assets/photos/${'a'.repeat(32)}.webp`), 'старое'); writeFileSync(join(S.src, 'assets/photos/readme.txt'), 'x');
-  await S.must('PATCH', '/cards/dtm-mc', { short: 'Кратко <b>', about: 'Первый абзац\n\n- пункт', photos: [{ id: a, alt: 'Спереди "&' }, { id: 'dtm-mf-sim', alt: 'SIM' }] }); await S.must('PATCH', '/cards/dta-bws', { photos: [{ id: b, alt: '' }] });
+  await S.must('PATCH', '/cards/dtm-mc', { short: 'Кратко <b>', about: 'Первый абзац\n\n- пункт', photos: [{ id: a, alt: 'Спереди "&' }, { id: 'dtm-mf-sim', alt: 'SIM' }] }); await S.must('PATCH', '/cards/dta-bas', { photos: [{ id: b, alt: '' }] });
   for (const n of [{ title: 'Всем', enabled: true }, { title: 'Гостям', audience: 'guests', place: 'catalog', enabled: true, from: '2099-01-01T00:00' }, { title: 'Дилерам ТАЙНА', audience: 'dealer', enabled: true }, { title: 'Клиентам ТАЙНА', audience: 'clients', enabled: true }, { title: 'Черновик ТАЙНА' }, { title: 'Прошло ТАЙНА', enabled: true, to: '2020-01-01T00:00' }, { title: 'Кабинет ТАЙНА', place: 'account', enabled: true }]) await S.must('POST', '/notices', n);
   writeFileSync(join(S.src, 'tools/build.mjs'), readFileSync(join(S.src, 'tools/build.mjs'), 'utf8') + "\nwriteFileSync(join(ROOT, 'notices-seen.txt'), read('data/notices.json'));\nwriteFileSync(join(ROOT, 'dtm-seen.txt'), read('data/dtm.json'));\n");
   await S.must('POST', '/news', { title: 'Запись <b>из панели', date: '2099', text: 'x', enabled: true }); await S.must('POST', '/news', { title: 'Черновик ТАЙНА' });
@@ -127,7 +127,7 @@ test('загруженные фото, описание и объявления 
   // объявление не для файлов сайта публикации не требует, для всех требует: этот сайт собран без адреса сервера
   await S.must('POST', '/notices', { title: 'x', audience: 'dealer', enabled: true }); assert.equal((await S.state1()).dirty, false); await S.must('POST', '/notices', { title: 'y', enabled: true }); assert.equal((await S.state1()).dirty, true);
   // фото сняли с карточки: с сайта оно ушло
-  await S.must('PATCH', '/cards/dta-bws', { photos: [{ id: c, alt: '' }] }); assert.equal((await S.publish()).error, null); assert.deepEqual(pics(), [`${a}.webp`, `${c}.webp`, 'readme.txt'].sort());
+  await S.must('PATCH', '/cards/dta-bas', { photos: [{ id: c, alt: '' }] }); assert.equal((await S.publish()).error, null); assert.deepEqual(pics(), [`${a}.webp`, `${c}.webp`, 'readme.txt'].sort());
   // файл пропал с диска: на сайте прежняя версия и понятная ошибка
-  rmSync(join(S.dir, `photos/${c}.webp`)); await S.must('PATCH', '/cards/dta-bws', { sort: 1 }); assert.match((await S.publish()).error, /фото потерялся.*прежняя версия/); assert.ok(pics().includes(`${c}.webp`));
+  rmSync(join(S.dir, `photos/${c}.webp`)); await S.must('PATCH', '/cards/dta-bas', { sort: 1 }); assert.match((await S.publish()).error, /фото потерялся.*прежняя версия/); assert.ok(pics().includes(`${c}.webp`));
 });

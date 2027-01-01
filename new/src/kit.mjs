@@ -89,7 +89,7 @@ const kit = (input, data) => {
   want.forEach(w => need.push(['mod-' + w[0], '', m => !!w[1] && compat(w[1], m), null, { fuel: 'датчик топлива', can: 'модуль CAN', temp: 'датчик температуры', tilt: 'датчик наклона' }[w[0]]]));
   if (ble) need.push(['ble', 'Датчики по Bluetooth', m => bleMax(m) >= ble, m => `${m.values[I.ble]}, в комплекте ${ble}`, 'количество датчиков Bluetooth']);
   if (wired) need.push(['rs485', 'Проводные датчики', m => has(m.values[I.rs485]), m => m.values[I.rs485], 'датчик по RS-485']);
-  if (on('can') && x.canBy === 'bcs') need.push(['bcs', '', () => x.lines <= canMax, null, 'бесконтактное чтение CAN: модуль работает не больше чем с двумя шинами']);
+  if (on('can') && x.canBy === 'bcs') need.push(['bcs', '', () => x.lines <= canMax, null, 'считыватель DTA BCS: модуль работает не больше чем с тремя шинами']);
   if (bus) {
     need.push(['bus', 'Шина CAN', m => lines(m) >= x.lines && !DOUBT[m.id]?.bus, m => m.values[I.can], 'количество шин CAN']);
     // третья линия CAN занимает контакты RS-485
@@ -110,7 +110,7 @@ const kit = (input, data) => {
   out.modules = want.map(w => ({ task: w[0], module: w[1], qty: w[2] }));
   if (on('beacon') && beacon) out.extra = beacon;
   if (on('jam') && M.jam && compat(M.jam, m)) out.optional.push({ module: M.jam, why: 'Терминал замечает глушение сам. Отдельный модуль нужен, если помехи важно ловить в другом месте машины.' });
-  if (on('can') && x.canBy === 'bus' && x.lines <= canMax && M.can && compat(M.can, m)) out.optional.push({ module: M.can, why: 'Если в проводку машины вмешиваться нельзя.' });
+  if (on('can') && x.canBy === 'bus' && x.lines <= canMax && M.can && compat(M.can, m)) out.optional.push({ module: M.can, why: 'Если до терминала удобнее передать данные по Bluetooth.' });
   // подходят тоже: модели богаче и модель попроще, которой не хватает только 4G
   out.others = fit.slice(1).map(b => ({ model: b, why: gain(b).slice(0, 3).join(', ') })).filter(o => o.why).slice(0, 2);
   const g2 = board.find(b => !need[0][2](b) && ok(b, 'net')); if (g2) out.others.push({ model: g2, why: `связь только ${g2.values[I.net]}` });

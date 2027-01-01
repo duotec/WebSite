@@ -128,7 +128,7 @@
    "series": "S",
    "values": [
     "Актуальная",
-    "Базовый 2G",
+    "GNSS-трекер с Bluetooth-шлюзом, 2G",
     "2G (GSM/GPRS)",
     "Quad-Band Global",
     "1× nano-SIM",
@@ -166,7 +166,7 @@
    "series": "S",
    "values": [
     "Актуальная",
-    "Базовый 4G",
+    "GNSS-трекер с Bluetooth-шлюзом, LTE",
     "4G LTE Cat.1 + 2G",
     "EMEA / СНГ",
     "1× nano-SIM",
@@ -204,7 +204,7 @@
    "series": "S",
    "values": [
     "Актуальная",
-    "Бюджетный 4G-флагман",
+    "LTE-терминал с CAN и RS-485",
     "4G LTE Cat.1 + 2G",
     "EMEA / СНГ (LATAM опц.)",
     "1× nano-SIM + eSIM (опц.)",
@@ -252,7 +252,7 @@
    "series": "M",
    "values": [
     "Актуальная",
-    "Младший 4G CAN",
+    "LTE-терминал с шиной CAN FD",
     "4G LTE Cat.1 + 2G",
     "EMEA / СНГ (LATAM опц.)",
     "1× nano-SIM + eSIM (опц.)",
@@ -308,7 +308,7 @@
    "series": "M",
    "values": [
     "Актуальная",
-    "Средний 4G CAN",
+    "Двухшинный LTE-терминал CAN FD",
     "4G LTE Cat.1 + 2G",
     "EMEA / СНГ (LATAM опц.)",
     "2× nano-SIM",
@@ -364,7 +364,7 @@
    "series": "M",
    "values": [
     "Актуальная",
-    "Топ-флагман 4G CAN FD",
+    "Мультишинный телематический контроллер, 3× CAN FD",
     "4G LTE Cat.1 + 2G",
     "EMEA / СНГ (LATAM опц.)",
     "1× nano-SIM + eSIM",
@@ -420,7 +420,7 @@
    "series": "X",
    "values": [
     "Актуальная",
-    "Автономный маяк-закладка",
+    "Автономный LPWAN-маяк скрытой установки",
     "4G LTE Cat.M1 / NB-IoT / 2G",
     "Global",
     "1× nano-SIM + eSIM",

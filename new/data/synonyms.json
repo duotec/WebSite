@@ -8,7 +8,7 @@
  "dta-bts-v6": "датчик температуры термодатчик термометр рефрижератор холодильник temperature sensor reefer sensor de temperatura frigorífico рефрижераторы реф",
  "dut-hls": "датчик топлива уровень топлива слив топлива заправка дут бак fuel level sensor de combustible бензовоз цистерна",
  "dut-bls": "датчик топлива уровень топлива слив топлива заправка дут бак fuel level sensor de combustible бензовоз цистерна",
- "dta-bws": "датчик наклона угла подъём кузова tilt angle sensor de inclinación экскаватор самосвал кран стрела",
+ "dta-bas": "датчик наклона угла подъём кузова tilt angle sensor de inclinación экскаватор самосвал кран стрела",
  "catalog/": "каталог трекер терминал цены tracker catalogue rastreador",
  "partners/#partner": "дистрибьютор партнёрство dealer distributor reseller distribuidor",
  "partners/#install": "монтаж установка монтажник installer installation instalador",

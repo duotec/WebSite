@@ -48,7 +48,7 @@ const parse = text => {
   }
   return out;
 };
-const quickBox = () => status() === 'blocked' ? '' : `<section class="ah-z"><div><h3>Быстрый заказ</h3><p>Вставьте список из Excel или письма: модель и количество в каждой строке. Понимаем артикулы, названия и русскую раскладку.</p></div><div class="fld"><label for="z-t">Список</label><textarea id="z-t" rows="4" maxlength="20000" spellcheck="false" placeholder="DTM MB 20&#10;ДТМ СА — 5 шт.&#10;DTA BWS × 10">${esc(st.draft['z-t'] || '')}</textarea></div><div class="ah-p" aria-live="polite"></div></section>`;
+const quickBox = () => status() === 'blocked' ? '' : `<section class="ah-z"><div><h3>Быстрый заказ</h3><p>Вставьте список из Excel или письма: модель и количество в каждой строке. Понимаем артикулы, названия и русскую раскладку.</p></div><div class="fld"><label for="z-t">Список</label><textarea id="z-t" rows="4" maxlength="20000" spellcheck="false" placeholder="DTM MB 20&#10;ДТМ СА — 5 шт.&#10;DTA BAS × 10">${esc(st.draft['z-t'] || '')}</textarea></div><div class="ah-p" aria-live="polite"></div></section>`;
 function quick(el) {
   const t = el.querySelector('#z-t'), out = el.querySelector('.ah-p'); if (!t) return;
   const draw = () => {

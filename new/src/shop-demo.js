@@ -57,7 +57,7 @@ const wording = (() => {
   const area = s => String(s ?? '').replace(/\r\n?|[\u2028\u2029]/g, '\n').split('\n').map(x => clean(x).replace(/^[•–—-]\s+/, '- ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   const LAT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ы: 'y', э: 'e', ю: 'yu', я: 'ya' };
   const slug = s => s.toLowerCase().replace(/[а-яё]/g, c => LAT[c] ?? '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const NAME = { dtm: [/^DTM [A-Za-z0-9][A-Za-z0-9 .+-]{0,29}$/, 'Название начинается с «DTM», дальше латинские буквы и цифры, например DTM MT'], dta: [/^(DTA|ДУТ) [A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9 .+-]{0,29}$/, 'Название начинается с «DTA» или «ДУТ», дальше буквы и цифры, например DTA BWS'], special: [/^[^<>&"]{2,80}$/, 'Название от 2 до 80 знаков, без < > & и прямых кавычек'] };
+  const NAME = { dtm: [/^DTM [A-Za-z0-9][A-Za-z0-9 .+-]{0,29}$/, 'Название начинается с «DTM», дальше латинские буквы и цифры, например DTM MT'], dta: [/^(DTA|ДУТ) [A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9 .+-]{0,29}$/, 'Название начинается с «DTA» или «ДУТ», дальше буквы и цифры, например DTA BAS'], special: [/^[^<>&"]{2,80}$/, 'Название от 2 до 80 знаков, без < > & и прямых кавычек'] };
   return { STATE, TEXT, SHORT: 160, ABOUT: 4000, line, clean, area, slug, NAME, same: (a, b) => a.toLowerCase() === b.toLowerCase() };
 })();
 
@@ -167,7 +167,7 @@ const content = ({ D, fail, now, mail, panel }) => {
   const { STATE, TEXT, SHORT, ABOUT, NAME, clean, line, area, slug, same } = wording, EMPTY = 'Заполните это поле', KEYS = ['name', 'series', 'status', 'replacement', 'sort', 'short', 'about', 'photos', 'special', 'cells'];
   const ID = { dtm: /^dtm-[a-z0-9][a-z0-9-]{0,40}$/, dta: /^(dta|dut)-[a-z0-9][a-z0-9-]{0,40}$/, special: /^[a-z][a-z0-9-]{1,40}$/ };
   // Карточка спецпроекта это раздел главной страницы, эти имена на ней и в адресах заняты
-  const TAKEN = new Set(['dtm-x-line', 'main', 'nav', 'ask', 'bar', 'live', 'live-btn', 'pos', 'map', 'world', 'tip', 'cities', 'cmp', 'cmp-sub', 'compare', 'diff', 'csv', 'pdf', 'rfq', 'cab', 'day', 'day-r', 'ecosystem', 'open', 'special', 'rd', 'rd-block', 'in', 'lg', 'catalog', 'coverage', 'custom', 'partners', 'about', 'news', 'contacts', 'dta', 'equipment', 'custom-order', 'sq', 'k2', 'f1']);
+  const TAKEN = new Set(['dtm-x-line', 'dta-bws', 'main', 'nav', 'ask', 'bar', 'live', 'live-btn', 'pos', 'map', 'world', 'tip', 'cities', 'cmp', 'cmp-sub', 'compare', 'diff', 'csv', 'pdf', 'rfq', 'cab', 'day', 'day-r', 'ecosystem', 'open', 'special', 'rd', 'rd-block', 'in', 'lg', 'catalog', 'coverage', 'custom', 'partners', 'about', 'news', 'contacts', 'dta', 'equipment', 'custom-order', 'sq', 'k2', 'f1']);
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x), eq = (a, b) => JSON.stringify(a) === JSON.stringify(b), can = (who, p) => who.can.includes(p), person = w => ({ email: w.email, name: w.name });
   const str = (v, max) => typeof v === 'string' ? line(v).slice(0, max) : '', bad = (field, msg) => fail(422, msg, { fields: { [field]: msg } });
   const rowName = (kind, i) => { const r = D.rows(kind)[i]; return r?.name ?? r; };
@@ -631,7 +631,7 @@ const edits = s => {
     const c = cardOf(s, id); if (!c) return; const changes = l.filter(i => c.data[i] && c.data[i] !== '—').map(row => ({ field: 'cells', row, from: '—', to: c.data[row] })); if (!changes.length) return;
     c.rev++; c.site_rev = c.rev; c.updated_at = later(-days * DAY); s.history.push({ id: ++s.seq.history, at: c.updated_at, by: by(who), card: id, name: c.name, kind, note, changes, rev: c.rev, decided_by: kind === 'proposal' ? by(2) : null });
   };
-  past('dtm-mc', 21, 0, 'import', '', [12, 13, 14]); past('dtm-mb', 12, 2, 'edit', 'Заполнили по таблице характеристик', [5, 6]); past('dta-bws', 5, 3, 'proposal', 'Дописал диапазон и питание', [4, 6]);
+  past('dtm-mc', 21, 0, 'import', '', [12, 13, 14]); past('dtm-mb', 12, 2, 'edit', 'Заполнили по таблице характеристик', [5, 6]); past('dta-bas', 5, 3, 'proposal', 'Дописал диапазон и питание', [4, 6]);
   // Программа в нескольких карточках названа сокращённо
   const l = s.cards.filter(c => c.kind === 'dtm' && c.status === 'active' && / · HUB$/.test(c.data[28])).slice(0, 3); if (!l.length) return;
   s.proposals.push({ id: ++s.seq.proposal, at: later(-DAY / 4), by: by(3), state: 'open', note: 'Назовём программу одинаково во всех карточках', answer: '', decided_by: null, decided_at: null, items: l.map(c => ({ id: c.id, name: c.name, changes: [{ field: 'cells', row: 28, from: c.data[28], to: c.data[28].replace(/ · HUB$/, ' · DuoTEC HUB') }] })), mailed: true });
@@ -686,7 +686,9 @@ const save = s => {
   if (put(KEY, t)) return;
   drop(PDF); if (!put(KEY, t) && !put(KEY, JSON.stringify({ ...s, log: [] }))) mem = t;   // счета, а потом и журнал уступают место данным
 };
-const stored = () => { try { const s = JSON.parse(mem || read(KEY)); return valid(s) ? s : null; } catch { return null; } };
+// Датчик угла раньше назывался DTA BWS: переименовываем в уже сохранённых данных
+const bas = t => t.replaceAll('dta-bws', 'dta-bas').replaceAll('DTA-BWS', 'DTA-BAS').replaceAll('DTA BWS', 'DTA BAS');
+const stored = () => { try { const s = JSON.parse(bas(mem || read(KEY))); return valid(s) ? s : null; } catch { return null; } };
 // Файлы сайта нужны при первом входе и после пересборки сайта. После ожидания читаем хранилище заново: его мог заполнить соседний запрос
 const fresh = () => { const s = stored(); return s?.site === window.DT.shop.v && s; };
 const ready = async () => {
@@ -1241,7 +1243,7 @@ const accept = async x => {
   window.DTDemo.reset(); for (const [id, type, u] of pics) keepShot(id, new Blob([u], { type }));
   save(s); if (pics.length) await idb('readwrite', st => { for (const [id, type, u] of pics) st.put(new Blob([u], { type }), id); }).catch(() => {});
 };
-const readShared = async t => { try { return check(JSON.parse(await unzip(t))); } catch (e) { if (e instanceof Fail) throw e; fail(422, BROKEN); } };
+const readShared = async t => { try { return check(JSON.parse(bas(await unzip(t)))); } catch (e) { if (e instanceof Fail) throw e; fail(422, BROKEN); } };
 
 const box = (id, title, html) => { const d = Object.assign(document.createElement('dialog'), { className: 'ask dg' }); d.setAttribute('aria-labelledby', id); d.innerHTML = `<div class="ask-h"><h2 id="${id}">${title}</h2><button class="btn txt sm" type="button" data-x>Закрыть</button></div>${html}<p class="f-msg" role="status"></p>`; document.body.append(d); d.addEventListener('close', () => d.remove()); d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.close(); }); d.showModal(); return d; };
 const num = (n, a, b, c) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c}`;
@@ -1265,7 +1267,7 @@ ${n ? `<p><b>Есть загруженные фото: ${n}.</b> В ссылку
     m.textContent = 'Файл скачан. Коллега открывает демо, нажимает «Поделиться» и «Открыть файл».';
   };
   $('[data-pick]').onclick = () => pick.click();
-  pick.onchange = async () => { const f = pick.files[0]; pick.value = ''; if (!f) return; try { if (f.size > 60e6) fail(422, BROKEN); const x = check(JSON.parse(await f.text())); d.close(); await incoming(x); } catch (e) { m.textContent = e instanceof Fail ? e.message : BROKEN; } };
+  pick.onchange = async () => { const f = pick.files[0]; pick.value = ''; if (!f) return; try { if (f.size > 60e6) fail(422, BROKEN); const x = check(JSON.parse(bas(await f.text()))); d.close(); await incoming(x); } catch (e) { m.textContent = e instanceof Fail ? e.message : BROKEN; } };
 };
 const openLink = async t => { try { await incoming(await readShared(t)); } catch (e) { box('dg-in', 'Демо от коллеги', `<p>${e instanceof Fail ? e.message : BROKEN}</p>`); } };
 

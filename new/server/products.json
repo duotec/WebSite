@@ -294,12 +294,12 @@
   "active": true
  },
  {
-  "sku": "DTA-BWS",
-  "slug": "dta-bws",
+  "sku": "DTA-BAS",
+  "slug": "dta-bas",
   "kind": "dta",
   "category": "dta",
   "status": "active",
-  "name": "DTA BWS",
+  "name": "DTA BAS",
   "active": true
  },
  {
