@@ -213,7 +213,7 @@ const modFacts = m => { const x = m.values, life = (x[6].match(/\((до .*?)\)/)
 // место для цены и кнопки «В заказ»: наполняет src/shop.js, на других языках магазина нет
 const buy = (id, c, off) => L ? '' : shop.buySlot(id, c, off);
 const more = id => `<p class="mc-l">${ext(wiki(id), `${t('Документация')}<span class="vh"> ${nameOf(id)}</span>`)}${canBase(id) ? ext(cfg.links.can, `DuoTEC CAN<span class="vh"> ${nameOf(id)}</span>`) : ''}</p>`;
-const modCards = links => `<div class="mods" id="mods">${mods.map(m => `${links ? `<div class="mcw" data-cat="${catOf(m)}">` : ''}<a class="mod" href="${href(`catalog/${m.id}/`)}">${drawing(m.id, m.name)}<div><h3>${v(m.name)}</h3><p>${v(m.values[1])}</p><b class="fx">${modFacts(m)}</b> <span>${v(m.values[2])}</span></div></a>${links ? more(m.id) + buy(m.id) + '</div>' : ''}`).join('')}<a class="mod all" data-cat="" href="${href('catalog/')}#matrix">${t('Матрица совместимости')}${icon('right')}</a></div>`;
+const modCards = links => `<div class="mods" id="mods">${mods.map(m => `${links ? `<div class="mcw" data-cat="${catOf(m)}">` : ''}<a class="mod" href="${href(`catalog/${m.id}/`)}">${pics(m).length ? `<span class="mph">${pic(pics(m)[0], '', '200px')}</span>` : drawing(m.id, m.name)}<div><h3>${v(m.name)}</h3><p>${v(m.values[1])}</p><b class="fx">${modFacts(m)}</b> <span>${v(m.values[2])}</span></div></a>${links ? more(m.id) + buy(m.id) + '</div>' : ''}`).join('')}<a class="mod all" data-cat="" href="${href('catalog/')}#matrix">${t('Матрица совместимости')}${icon('right')}</a></div>`;
 
 const nameOf = id => byId[id]?.name || v(modById[id].name);
 

@@ -8,7 +8,7 @@ const ORDER = ['M', 'S', 'X', '', 'dta', 'special'], cat = c => c.kind === 'dtm'
 const catName = c => c.kind === 'dtm' ? `DTM ${c.series} series` : c.kind === 'dta' ? 'Модули DTA' : 'Спецпроекты';
 const PUB = () => M.D.publish.enabled && !S.demo ? ' Опубликуйте сайт, когда закончите.' : '', SENT = 'Отправлено на согласование. Ответ увидите в разделе «Согласование».', edit = () => M.can('cards.edit'), may = () => edit() || M.can('cards.propose');
 let C = null, l = null, props = [], err = '', from = { kind: 'dtm', id: '' }, goSku = '', running = false, poll;
-const byId = id => l.find(c => c.id === id), rowNames = k => k === 'dta' ? C.dta.rows.map(name => ({ group: '', name })) : C.dtm.rows;
+const byId = id => l.find(c => c.id === id), rowNames = k => k === 'dta' ? C.dta.rows.map(r => typeof r === 'string' ? { group: '', name: r } : r) : C.dtm.rows;
 const slug = s => s.toUpperCase().replace(/ДУТ/g, 'DUT').replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, ''), letter = s => /^DTM\s+([A-Z])/i.exec(s.trim())?.[1].toUpperCase() || '';
 
 const X0 = M.X.cards = {};

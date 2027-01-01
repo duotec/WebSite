@@ -23,18 +23,21 @@ $('[data-theme-btn]').addEventListener('click', () => { const h = document.docum
 {
   const q = new URLSearchParams(location.search), lg = q.get('dt-lang');
   if (lg || q.has('dt-theme')) {
-    q.delete('dt-theme'); q.delete('dt-lang');
+    q.delete('dt-theme'); q.delete('dt-lang'); if (/^(ru|en|es|kk)$/.test(lg)) try { localStorage.setItem('dt-lang', lg); } catch {}
     const rest = (q + '' ? '?' + q : '') + location.hash, to = lg && lg !== document.documentElement.lang && $$('[data-lang]').find(a => a.lang === lg);
     if (to) location.replace(to.href.split(/[?#]/)[0] + rest); else history.replaceState(history.state, '', location.pathname + rest);
   }
+  const picked = () => { try { return localStorage.getItem('dt-lang') === 'ru'; } catch { return false; } };
   const tag = e => {
-    const a = e.target.closest?.('a[href^="https://"]'); if (!a || !/^((hub|monitor|can)\.duotec\.ru|webconfigurator\.ru)$/.test(a.hostname) || a.pathname !== '/') return;
-    const u = new URL(a.href), th = document.documentElement.dataset.theme; if (/^(light|dark)$/.test(th)) u.searchParams.set('dt-theme', th);
-    u.searchParams.set('dt-lang', document.documentElement.lang); a.href = u;
+    const a = e.target.closest?.('a[href^="https://"]'); if (!a || !/^((hub|monitor|can)\.duotec\.ru|webconfigurator\.ru)$/.test(a.hostname)) return;
+    const u = new URL(a.href), th = document.documentElement.dataset.theme, l = document.documentElement.lang;
+    // только то, что человек выбрал: значение по умолчанию не должно стирать его выбор в портале
+    if (/^(light|dark)$/.test(th)) u.searchParams.set('dt-theme', th);
+    if (l !== 'ru' || picked()) u.searchParams.set('dt-lang', l); a.href = u;
   };
   ['click', 'auxclick'].forEach(k => document.addEventListener(k, tag, true));
 }
-$$('[data-lang]').forEach(a => a.addEventListener('click', () => { a.href = a.href.split(/[?#]/)[0] + location.search + location.hash; }));
+$$('[data-lang]').forEach(a => a.addEventListener('click', () => { try { localStorage.setItem('dt-lang', a.lang); } catch {} a.href = a.href.split(/[?#]/)[0] + location.search + location.hash; }));
 
 subs.forEach(s => s.addEventListener('mouseleave', () => s.classList.remove('noh')));
 $('.hdr').addEventListener('focusout', e => { if (e.relatedTarget && !e.relatedTarget.closest('.hdr')) { openNav(false); closeSubs(); } });
