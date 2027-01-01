@@ -42,6 +42,11 @@ roles.forEach(b => { b.onclick = () => S.enter(b.dataset.enter).catch(e => { b.t
 const guide = $('.demo-s [data-guide]');
 if (S.demo && guide) guide.onclick = () => S.api('GET', '/health').then(() => DTDemo.guide()).catch(e => { guide.textContent = e.message; });
 
+const shareB = $('.demo-s [data-share]'), got = /^#demo=([\w-]+)$/.exec(location.hash);
+if (S.demo && shareB) shareB.onclick = () => S.api('GET', '/health').then(() => DTDemo.share()).catch(e => { shareB.textContent = e.message; });
+// Ссылка от коллеги: содержимое сразу убираем из адреса, чтобы обновление страницы не спрашивало снова
+if (S.demo && got) { history.replaceState(null, '', location.pathname + location.search); S.api('GET', '/catalog').catch(() => {}).then(() => DTDemo.openLink(got[1])); }
+
 /* поиск Ctrl K: личная цена у товаров и переходы в кабинет */
 const GO = [['account/#home', 'Обзор кабинета', 'обзор кабинет ход заказов'], ['account/#orders', 'Мои заказы', 'мои заказы заказ счёт счет трек'], ['account/#cart', 'Корзина и быстрый заказ', 'корзина быстрый заказ список excel'], ['account/#company', 'Реквизиты', 'реквизиты инн банк']];
 document.addEventListener('search:draw', ({ detail: { box, raw } }) => {
