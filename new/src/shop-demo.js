@@ -8,6 +8,12 @@ const V = 7, NS = 'dt-demo-', KEY = NS + 'state', PDF = NS + 'pdf-', HINT = 'Д�
 const STAFF = [[MANAGER, 'Администратор', 'admin', 'env'], ['sales@demo.ru', 'Менеджер', 'manager'], ['editor@demo.ru', 'Редактор', 'editor'], ['author@demo.ru', 'Автор', 'author']];
 const TIERS = { base: 'Базовый / РРЦ', installer: 'Монтажная организация', integrator: 'Интегратор', dealer: 'Дилер', partner: 'Партнёр / OEM' };
 const TIER = Object.keys(TIERS), ROUND = [100, 1000, 5000, 10000], STATUS = ['new', 'processing', 'invoiced', 'paid', 'assembling', 'shipped', 'cancelled'];
+const EDO_OPS = ['Диадок', 'Saby (СБИС)', 'Такском', 'Калуга Астрал', 'Другой']; // как в server/app.mjs
+const EDO_ID = /^[\w.@-]{3,100}$/, edoCheck = (b, str, fail) => {
+  const operator = str(b.operator, 40), id = str(b.id, 100).replace(/\s/g, ''), e = {};
+  if (operator ? !EDO_OPS.includes(operator) : id) e.operator = 'Выберите оператора'; if (id && !EDO_ID.test(id)) e.id = 'Только латинские буквы, цифры, дефис и точка, от 3 знаков';
+  if (Object.keys(e).length) fail(422, 'Проверьте выделенные поля', { fields: e }); return { operator, id };
+};
 const REQ = ['kpp', 'ogrn', 'legal_address', 'bank', 'bik', 'account', 'corr_account'];
 const DAY = 864e5, EMPTY = 'Заполните это поле', BAD_CODE = 'Код неверный или устарел. Проверьте его или запросите новый.';
 
@@ -594,14 +600,14 @@ const syncCards = (s, [dtm, dta, legacy, specials, journal]) => {
 
 const addCompany = (s, u, c) => {
   const id = ++s.seq.company, at = now();
-  s.companies.push({ id, status: 'unverified', tier: 'base', discount: 0, webconf_id: null, webconf_state: 'pending', note: '', prices: {}, created_at: at, ...Object.fromEntries(REQ.map(k => [k, null])), ...c });
+  s.companies.push({ id, edo_operator: null, edo_id: null, status: 'unverified', tier: 'base', discount: 0, webconf_id: null, webconf_state: 'pending', note: '', prices: {}, created_at: at, ...Object.fromEntries(REQ.map(k => [k, null])), ...c });
   s.users.push({ id: ++s.seq.user, company_id: id, last_at: null, ...u });
   return s.companies.at(-1);
 };
 const addOrder = (s, c, u, o, at = now()) => {
   const id = ++s.seq.order;
   s.orders.push({ id, number: `DT-${String(id).padStart(5, '0')}`, company_id: c.id, user_id: u.id, status: 'new', payment_status: 'unpaid', tracking: null, external_id: null, invoice_file: null, invoice_number: null, invoice_at: null, edo: null, edo_at: null, created_at: at, events: [{ status: 'new', actor: 'Клиент', at }],
-    buyer: { inn: c.inn, name: c.name, city: c.city, ...Object.fromEntries(REQ.map(k => [k, c[k]])), webconf_id: c.webconf_id, contact: { name: u.name, phone: u.phone, email: u.email } }, ...o });
+    buyer: { inn: c.inn, name: c.name, city: c.city, ...Object.fromEntries(REQ.map(k => [k, c[k]])), edo_operator: c.edo_operator || null, edo_id: c.edo_id || null, webconf_id: c.webconf_id, contact: { name: u.name, phone: u.phone, email: u.email } }, ...o });
   return s.orders.at(-1);
 };
 const setStatus = (o, status, at = now()) => {
@@ -740,7 +746,7 @@ const byRule = (a, b) => a.category + ' ' + a.tier < b.category + ' ' + b.tier ?
 const effective = (s, p) => Object.fromEntries(TIER.map(t => { const r = p['price_' + t] === null && p.price_base && s.rules.find(r => r.category === p.category && r.tier === t); return [t, r ? percentOf(p.price_base, r.percent, r.round_to) : p['price_' + t]]; }));
 const priceFor = (s, c, p) => c.tier !== 'partner' ? effective(s, p)[c.tier] : c.prices[p.sku] ?? (c.discount > 0 ? p.price_base && percentOf(p.price_base, -c.discount) : effective(s, p).partner);
 const totalOf = o => o.items.some(i => i.price === null) ? null : o.items.reduce((s, i) => s + i.price * i.qty, 0);
-const companyView = c => ({ id: c.id, inn: c.inn, name: c.name, city: c.city, status: c.status, webconf_id: c.webconf_id, webconf_state: c.webconf_state === 'duplicate' ? 'pending' : c.webconf_state, ...(c.status === 'approved' ? { tier: c.tier, tier_name: TIERS[c.tier] } : {}), requisites: Object.fromEntries(REQ.map(k => [k, c[k] || ''])), requisites_ok: !Object.keys(checkReq(c, c.inn)).length });
+const companyView = c => ({ id: c.id, inn: c.inn, name: c.name, city: c.city, status: c.status, webconf_id: c.webconf_id, webconf_state: c.webconf_state === 'duplicate' ? 'pending' : c.webconf_state, ...(c.status === 'approved' ? { tier: c.tier, tier_name: TIERS[c.tier] } : {}), edo: { operator: c.edo_operator || '', id: c.edo_id || '' }, requisites: Object.fromEntries(REQ.map(k => [k, c[k] || ''])), requisites_ok: !Object.keys(checkReq(c, c.inn)).length });
 const orderView = (o, { admin = false, prices = true } = {}) => { const items = prices ? o.items : o.items.map(i => ({ ...i, price: null })); return { id: o.id, number: o.number, status: o.status, payment_status: o.payment_status, comment: o.comment, created_at: o.created_at, items, total: totalOf({ items }), invoice: o.invoice_file && prices ? { number: o.invoice_number, at: o.invoice_at } : null, tracking: o.tracking, events: o.events.map(e => admin ? e : { status: e.status, at: e.at }), ...(prices ? {} : { prices_hidden: true }), ...(admin ? { company_id: o.company_id, buyer: o.buyer, external_id: o.external_id, edo: edoOf(o) } : {}) }; };
 // В демо шлюз «подписывает» счёт через несколько секунд
 const edoOf = o => o.edo && (Date.now() - Date.parse(o.edo_at) < 8000 ? 'sent' : 'signed');
@@ -805,7 +811,9 @@ on('any', 'POST', '/register', ({ s, b }) => {
 });
 // Вход по почте или телефону: номер подходит, если он в базе у одного человека
 const loginOf = b => { const s = str(b.login).toLowerCase(); return s.includes('@') ? okEmail(s) ? s : '' : /^[\d\s()+.-]+$/.test(s) && okPhone(s) ? phoneKey(s) : ''; };
-const userOf = (s, login) => { if (login.includes('@')) return s.users.find(u => u.email === login); const l = login ? s.users.filter(u => phoneKey(u.phone) === login && (byId(s.companies, u.company_id)?.status ?? 'unverified') !== 'unverified') : []; return l.length === 1 ? l[0] : undefined; };
+// Кнопка «Войти как клиент» работает и после того, как в кабинете сменили почту: начальные участники записаны первыми
+const FIRST = ['client@demo.ru', 'partner@demo.ru', 'new@demo.ru'];
+const userOf = (s, login) => { if (login.includes('@')) return s.users.find(u => u.email === login) || byId(s.users, FIRST.indexOf(login) + 1); const l = login ? s.users.filter(u => phoneKey(u.phone) === login && (byId(s.companies, u.company_id)?.status ?? 'unverified') !== 'unverified') : []; return l.length === 1 ? l[0] : undefined; };
 on('any', 'POST', '/login', ({ s, b }) => {
   const login = loginOf(b), m = 'Укажите почту или телефон из регистрации'; if (!login) fail(422, m, { fields: { login: m } });
   const x = login.includes('@') && staffOf(s, login); if (x && !s.users.some(u => u.email === login)) s.users.push({ id: ++s.seq.user, company_id: null, email: login, name: x.name, phone: '', last_at: null });
@@ -843,6 +851,23 @@ on('client', 'PUT', '/me/requisites', ({ company, b }) => {
   const r = Object.fromEntries(REQ.map(k => [k, str(b[k], 300)])); if (company.inn.length === 12) r.kpp = '';
   const e = checkReq(r, company.inn); if (Object.keys(e).length) fail(422, 'Проверьте реквизиты', { fields: e });
   Object.assign(company, r); return { ok: true };
+});
+
+on('client', 'PUT', '/me/edo', ({ company, b }) => { const v = edoCheck(b, str, fail); Object.assign(company, { edo_operator: v.operator || null, edo_id: v.id || null }); return { ok: true }; });
+const newEmail = (user, b) => { const email = str(b.email).toLowerCase(), bad = !okEmail(email) ? 'Проверьте адрес, например name@company.ru' : email === user.email ? 'Это ваша нынешняя почта' : ''; if (bad) fail(422, bad, { fields: { email: bad } }); return email; };
+const taken = (s, email) => !!staffOf(s, email) || s.users.some(u => u.email === email), changeKey = (user, email) => `смена ${user.id} ${email}`;
+on('client', 'POST', '/me/email', ({ s, user, b }) => {
+  const email = newEmail(user, b);
+  if (taken(s, email)) mail(email, 'почта уже используется', 'Эту почту хотели указать в другом кабинете магазина DuoTEC. Она уже занята, поэтому ничего не изменилось. Если это были не вы, просто удалите письмо.');
+  else { for (const k of Object.keys(s.codes)) if (k.startsWith(`смена ${user.id} `)) delete s.codes[k]; s.codes[changeKey(user, email)] = { tries: 0, expires_at: later(6e5) }; }
+  return { ok: true };
+});
+on('client', 'POST', '/me/email/code', ({ s, user, b, token }) => {
+  const email = newEmail(user, b), key = changeKey(user, email), c = s.codes[key], no = () => fail(422, BAD_CODE, { fields: { code: BAD_CODE } });
+  if (!c || c.expires_at <= now() || c.tries >= 5) no(); if (!/^\d{6}$/.test(str(b.code).replace(/\s/g, ''))) { c.tries++; save(s); no(); } if (taken(s, email)) no();
+  const old = user.email; delete s.codes[key]; delete s.codes[old]; user.email = email; s.sessions = s.sessions.filter(x => x.user_id !== user.id || x.token === token);
+  mail(old, 'почта для входа изменена', `Теперь вход в кабинет магазина и письма о заказах идут на ${email}. Если это сделали не вы, сразу напишите нам: ${s.settings['mail.notify_email']}`);
+  return { ok: true };
 });
 
 on('client', 'GET', '/orders', ({ s, company }) => ({ orders: s.orders.filter(o => o.company_id === company.id).reverse().map(o => myOrder(o, company)) }));
@@ -908,6 +933,7 @@ on('shop', 'POST', '/admin/companies/:id/webconf', ({ s, p }) => { const c = com
 on('shop', 'POST', '/admin/companies/:id/merge', ({ s, p, b }) => {
   const c = companyOf(s, p.id), to = companyOf(s, Number.isInteger(b.into) ? b.into : NaN); if (c === to || c.inn !== to.inn) fail(422, 'Объединить можно только компании с одним ИНН');
   if (!to.webconf_id && c.webconf_id) Object.assign(to, { webconf_id: c.webconf_id, webconf_state: c.webconf_state }), checkWc(to);
+  if (!to.edo_operator && c.edo_operator) Object.assign(to, { edo_operator: c.edo_operator, edo_id: c.edo_id });
   if (!to.bik && c.bik) for (const k of REQ) to[k] = c[k];
   if (c.note) to.note = [to.note, c.note].filter(Boolean).join('\n');
   for (const u of s.users) if (u.company_id === c.id) u.company_id = to.id;

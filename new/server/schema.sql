@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS companies (
   -- claimed: ID указал клиент; pending: ждёт создания; created: создан через API; failed; duplicate: ИНН уже есть
   webconf_state TEXT NOT NULL CHECK (webconf_state IN ('claimed','linked','pending','created','failed','duplicate')),
   kpp TEXT, ogrn TEXT, legal_address TEXT, bank TEXT, bik TEXT, account TEXT, corr_account TEXT,
+  edo_operator TEXT, edo_id TEXT,       -- оператор ЭДО и идентификатор участника, клиент заполняет по желанию
   note TEXT NOT NULL DEFAULT '',        -- видит только менеджер
   consent_at TEXT NOT NULL,
   created_at TEXT NOT NULL

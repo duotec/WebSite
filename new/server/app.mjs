@@ -17,6 +17,12 @@ import { registerNews } from './news.mjs';
 import { settings } from './settings.mjs';
 import { staff } from './staff.mjs';
 
+const EDO_OPS = ['Диадок', 'Saby (СБИС)', 'Такском', 'Калуга Астрал', 'Другой']; // такой же список в src/account.js и src/shop-demo.js
+const EDO_ID = /^[\w.@-]{3,100}$/, edoCheck = (b, str, fail) => {
+  const operator = str(b.operator, 40), id = str(b.id, 100).replace(/\s/g, ''), e = {};
+  if (operator ? !EDO_OPS.includes(operator) : id) e.operator = 'Выберите оператора'; if (id && !EDO_ID.test(id)) e.id = 'Только латинские буквы, цифры, дефис и точка, от 3 знаков';
+  if (Object.keys(e).length) fail(422, 'Проверьте выделенные поля', { fields: e }); return { operator, id };
+};
 const REQ = ['kpp', 'ogrn', 'legal_address', 'bank', 'bik', 'account', 'corr_account'];
 const DAY = 864e5, FONT = ['regular', 'bold'].map(f => readFileSync(new URL(`./invoice-${f}.ttf`, import.meta.url)));
 const moscow = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(new Date()); // ГГГГ-ММ-ДД
@@ -93,7 +99,7 @@ export function createApp({ db, cfg, box }) {
 
   /* ---------- вид данных наружу ---------- */
   // Клиенту не говорим, что такой ИНН уже есть: иначе по чужому ИНН можно узнать, кто у нас покупает
-  const companyView = c => ({ id: c.id, inn: c.inn, name: c.name, city: c.city, status: c.status, webconf_id: c.webconf_id, webconf_state: c.webconf_state === 'duplicate' ? 'pending' : c.webconf_state, ...(c.status === 'approved' ? { tier: c.tier, tier_name: TIER_NAMES[c.tier] } : {}), requisites: Object.fromEntries(REQ.map(k => [k, c[k] || ''])), requisites_ok: !Object.keys(check.requisites(c, c.inn)).length });
+  const companyView = c => ({ id: c.id, inn: c.inn, name: c.name, city: c.city, status: c.status, webconf_id: c.webconf_id, webconf_state: c.webconf_state === 'duplicate' ? 'pending' : c.webconf_state, ...(c.status === 'approved' ? { tier: c.tier, tier_name: TIER_NAMES[c.tier] } : {}), edo: { operator: c.edo_operator || '', id: c.edo_id || '' }, requisites: Object.fromEntries(REQ.map(k => [k, c[k] || ''])), requisites_ok: !Object.keys(check.requisites(c, c.inn)).length });
   // Метка изменения строго растёт: 1С по ней забирает новые заказы и не должна пропустить два в одну миллисекунду
   let last = Date.parse(get('SELECT max(updated_at) t FROM orders').t) || 0; const stamp = () => new Date(last = Math.max(Date.now(), last + 1)).toISOString();
   const toOnec = (event, id) => box.add('onec', { event, order_id: id });
@@ -283,6 +289,34 @@ export function createApp({ db, cfg, box }) {
     return { ok: true };
   });
 
+  on('client', 'PUT', '/me/edo', ({ company, b }) => { const v = edoCheck(b, str, fail); run('UPDATE companies SET edo_operator = ?, edo_id = ? WHERE id = ?', v.operator || null, v.id || null, company.id); return { ok: true }; });
+  /* Почта это вход в кабинет: новую подтверждают кодом. Занята ли она, в ответе не говорим, об этом узнает только её владелец */
+  const taken = email => !!team.of(email) || !!get('SELECT 1 FROM users WHERE email = ?', email), changeKey = (user, email) => `смена ${user.id} ${email}`;
+  const newEmail = (user, b) => { const email = str(b.email).toLowerCase(), bad = !check.email(email) ? 'Проверьте адрес, например name@company.ru' : email === user.email ? 'Это ваша нынешняя почта' : ''; if (bad) fail(422, bad, { fields: { email: bad } }); return email; };
+  on('client', 'POST', '/me/email', ({ user, b, ip }) => {
+    const email = newEmail(user, b); limit('change ' + user.id, 5, 3600e3); limitCode(email, ip);
+    if (over('sendh ' + email, 10, 3600e3) || over('sendd ' + email, 30, DAY)) return { ok: true };
+    if (taken(email)) { mail(email, 'почта уже используется', 'Эту почту хотели указать в другом кабинете магазина DuoTEC. Она уже занята, поэтому ничего не изменилось. Если это были не вы, просто удалите письмо.'); return { ok: true }; }
+    const code = String(randomInt(0, 1e6)).padStart(6, '0'), till = later(10 * 60e3), key = changeKey(user, email);
+    db.tx(() => {
+      run('DELETE FROM codes WHERE email LIKE ?', `смена ${user.id} %`); run('INSERT INTO codes (email, hash, tries, expires_at) VALUES (?,?,0,?)', key, sha(key + code), till);
+      mail(email, `код для смены почты ${code}`, `Код для смены почты: ${code}\nОн действует 10 минут. Если вы не меняли почту в кабинете DuoTEC, просто удалите это письмо.`, till);
+    });
+    return { ok: true };
+  });
+  on('client', 'POST', '/me/email/code', ({ user, b, ip, req }) => {
+    const email = newEmail(user, b), key = changeKey(user, email), bad = 'Код неверный или устарел. Проверьте его или запросите новый.', no = () => fail(422, bad, { fields: { code: bad } }); limit('try ' + ip, 40, 3600e3);
+    const c = get('SELECT * FROM codes WHERE email = ? AND expires_at > ?', key, now()); if (!c || c.tries >= 5) no();
+    run('UPDATE codes SET tries = tries + 1 WHERE email = ?', key); if (!same(c.hash, sha(key + str(b.code).replace(/\s/g, '')))) no();
+    if (taken(email)) no();
+    db.tx(() => {
+      run('DELETE FROM codes WHERE email IN (?, ?)', key, user.email); run('UPDATE users SET email = ? WHERE id = ?', email, user.id);
+      run('DELETE FROM sessions WHERE user_id = ? AND hash <> ?', user.id, sha(req.headers.authorization.slice(7)));
+      mail(user.email, 'почта для входа изменена', `Теперь вход в кабинет магазина и письма о заказах идут на ${email}. Если это сделали не вы, сразу напишите нам: ${cfg.notifyEmail}`);
+    });
+    return { ok: true };
+  });
+
   // Цены в заказах, как и в каталоге, видит только проверенная компания
   const myOrder = (o, c) => orderView(db, o, { prices: c.status === 'approved' });
   on('client', 'GET', '/orders', ({ company }) => ({ orders: all('SELECT * FROM orders WHERE company_id = ? ORDER BY id DESC', company.id).map(o => myOrder(o, company)) }));
@@ -300,7 +334,7 @@ export function createApp({ db, cfg, box }) {
       if ((i.price ?? null) !== price) fail(409, 'Цены изменились. Проверьте корзину и отправьте заказ ещё раз.', { need: 'prices' });
       return { sku: p.sku, name: p.name, qty: i.qty, price };
     });
-    const buyer = JSON.stringify({ inn: company.inn, name: company.name, city: company.city, ...Object.fromEntries(REQ.map(k => [k, company[k]])), webconf_id: company.webconf_id, contact: { name: user.name, phone: user.phone, email: user.email } });
+    const buyer = JSON.stringify({ inn: company.inn, name: company.name, city: company.city, ...Object.fromEntries(REQ.map(k => [k, company[k]])), edo_operator: company.edo_operator, edo_id: company.edo_id, webconf_id: company.webconf_id, contact: { name: user.name, phone: user.phone, email: user.email } });
     limit('order ' + company.id, 30, 3600e3);
     const at = stamp();
     const made = db.tx(() => {
@@ -365,6 +399,7 @@ export function createApp({ db, cfg, box }) {
     const c = companyOf(p), to = companyOf({ id: Number.isInteger(b.into) ? b.into : null }); if (c.id === to.id || c.inn !== to.inn) fail(422, 'Объединить можно только компании с одним ИНН');
     db.tx(() => {
       if (!to.webconf_id && c.webconf_id) { run('UPDATE companies SET webconf_id = ?, webconf_state = ? WHERE id = ?', c.webconf_id, c.webconf_state, to.id); checkWc(to.id); }
+      if (!to.edo_operator && c.edo_operator) run('UPDATE companies SET edo_operator = ?, edo_id = ? WHERE id = ?', c.edo_operator, c.edo_id, to.id);
       if (!to.bik && c.bik) run(`UPDATE companies SET ${REQ.map(k => k + ' = ?').join(', ')} WHERE id = ?`, ...REQ.map(k => c[k]), to.id);
       if (c.note) run('UPDATE companies SET note = ? WHERE id = ?', [to.note, c.note].filter(Boolean).join('\n'), to.id);
       run('UPDATE users SET company_id = ? WHERE company_id = ?', to.id, c.id); run("UPDATE orders SET company_id = ?, request_key = id || '-' || request_key WHERE company_id = ?", to.id, c.id);

@@ -17,7 +17,7 @@ const mark = (e, s) => {
   ids.length ? e.setAttribute('aria-describedby', ids.join(' ')) : e.removeAttribute('aria-describedby');
 };
 const showErr = (f, e) => {
-  const list = $$('input,textarea', f).filter(i => e.fields?.[i.name]);
+  const list = $$('input,select,textarea', f).filter(i => e.fields?.[i.name]);
   $$('input,textarea', f).forEach(i => mark(i, e.fields?.[i.name] ? i.type !== 'checkbox' && !i.value.trim() ? 'Заполните это поле' : e.fields[i.name] : ''));
   const m = $('.f-msg', f); m.className = 'f-msg err'; m.textContent = e.message;
   if (list[0]) { list[0].focus({ preventScroll: true }); list[0].closest('.fld,.chk').scrollIntoView({ block: 'center' }); }
@@ -70,7 +70,7 @@ addEventListener('hashchange', () => { if (cur() !== 'cart') st.done = null; if 
 const sync = async () => {
   if (document.hidden || !st.me || Date.now() - st.seen < 15000) return;
   st.seen = Date.now(); const was = JSON.stringify([st.me, st.orders, st.cat]); await refresh().catch(expired);
-  if (st.me && was !== JSON.stringify([st.me, st.orders, st.cat]) && !st.done && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { S.reload(); show(); }
+  if (st.me && was !== JSON.stringify([st.me, st.orders, st.cat]) && !st.done && !$('.ac-ne:not([hidden])') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { S.reload(); show(); }
   else if ($('.ah-u')) $('.ah-u').textContent = `Обновлено в ${new Date(st.seen).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
 };
 document.addEventListener('visibilitychange', sync); setInterval(() => { if (st.me && status() === 'pending' || /home|orders/.test(cur())) sync(); }, 45e3);
@@ -230,22 +230,39 @@ const ip = () => st.me.company.inn.length === 12, reqList = () => REQ.filter(r =
 const reqFields = () => (S.demo && window.DTDemo?.requisites ? '<p class="wide"><button type="button" class="lnk" data-req>Демо: подставить вымышленные реквизиты</button></p>' : '') + reqList().map(([k, n, o]) => fld('q-' + k, k === 'ogrn' && ip() ? 'ОГРНИП' : n, { ...o, name: k, max: o.max && o.max + 8, v: st.me.company.requisites[k] })).join('');
 const reqValues = () => Object.fromEntries(reqList().map(([k, , o]) => [k, o.num ? val('q-' + k).replace(/\s/g, '') : val('q-' + k)]));
 const prefill = async () => { if (st.inn || Object.values(st.me.company.requisites).some(Boolean)) return; st.inn = 1; const d = await S.api('GET', '/inn/' + st.me.company.inn).catch(() => ({})); if (d.found) fillIn(d, { kpp: 'q-kpp', ogrn: 'q-ogrn', legal_address: 'q-legal_address' }); };
+/* Контакты: один блок на две вкладки. Почта это вход, поэтому новую подтверждают кодом */
+const contactBox = () => { const u = st.me.user; return `<form class="form" data-f="me">${fld('p-name', 'Контактное лицо, ФИО', { name: 'name', ac: 'name', v: u.name, wide: 1 })}${fld('p-phone', 'Телефон', { name: 'phone', type: 'tel', ac: 'tel', v: u.phone })}<div class="ac-em"><span>Почта для входа и писем о заказах</span><b>${esc(u.email)}</b><button type="button" class="lnk" data-mail aria-expanded="false">Изменить почту</button></div><div class="wide f-end"><button class="btn pri" type="submit">Сохранить контакты</button><p class="f-msg" role="status"></p></div></form><div class="ac-ne" hidden></div>`; };
+function contactsOn(el) {
+  submit($('[data-f=me]', el), async () => { const name = val('p-name'), phone = val('p-phone'); await S.api('PATCH', '/me', { name, phone }); forget('p-name', 'p-phone'); Object.assign(st.me.user, { name, phone }); $$('[data-f=me] [aria-invalid]', el).forEach(i => mark(i, '')); return 'Контакты сохранены'; });
+  const b = $('[data-mail]', el), d = $('.ac-ne', el), close = () => { d.hidden = true; d.innerHTML = ''; b.setAttribute('aria-expanded', false); forget('e-mail', 'e-code'); };
+  const ask = () => {
+    d.innerHTML = `<form class="form one">${fld('e-mail', 'Новая почта', { name: 'email', type: 'email', ac: 'email', hint: 'Пришлём на неё код. До подтверждения вход останется по прежней почте.' })}<div class="f-end"><button class="btn pri" type="submit">Получить код</button><button class="btn txt" type="button" data-no>Отмена</button><p class="f-msg" role="status"></p></div></form>`;
+    $('[data-no]', d).onclick = () => { close(); b.focus(); }; $('#e-mail').focus();
+    submit($('form', d), async () => { const email = val('e-mail').toLowerCase(); await S.api('POST', '/me/email', { email }); confirm(email); });
+  };
+  const confirm = email => {
+    d.innerHTML = `<form class="form one"><p>${S.demo ? 'Это демо, писем нет: введите любые 6 цифр.' : `Отправили код на <b>${esc(email)}</b>, он действует 10 минут. Если письма нет, посмотрите в спаме и проверьте, не занята ли эта почта другим кабинетом.`}</p>${fld('e-code', 'Код из письма, 6 цифр', { name: 'code', num: 1, max: 6, ac: 'one-time-code' })}<div class="f-end"><button class="btn pri" type="submit">Подтвердить почту</button><button class="btn txt" type="button" data-no>Другая почта</button><p class="f-msg" role="status"></p></div></form>`;
+    $('[data-no]', d).onclick = () => { forget('e-code'); ask(); }; $('#e-code').focus();
+    submit($('form', d), async () => { await S.api('POST', '/me/email/code', { email, code: val('e-code') }); st.me.user.email = email; $('.ac-em b', el).textContent = email; close(); const m = $('[data-f=me] .f-msg', el); m.className = 'f-msg'; m.textContent = 'Почта изменена. Входите теперь по ней.'; b.focus(); });
+  };
+  b.onclick = () => { if (!d.hidden) return close(); d.hidden = false; b.setAttribute('aria-expanded', true); ask(); };
+}
+const EDO_OPS = ['Диадок', 'Saby (СБИС)', 'Такском', 'Калуга Астрал', 'Другой'];   // как в server/app.mjs
 function company(el) {
-  const c = st.me.company;
-  el.innerHTML = `<h2 id="ac-t">Реквизиты компании</h2><dl class="ac-dl"><div><dt>Название</dt><dd>${esc(c.name)}</dd></div><div><dt>ИНН</dt><dd>${esc(c.inn)}</dd></div><div><dt>Город</dt><dd>${esc(c.city)}</dd></div></dl><p class="note">Чтобы изменить название, ИНН или город, напишите менеджеру: <a href="mailto:${D.mail}">${D.mail}</a>.</p><form class="form ac-w">${reqFields()}<div class="wide f-end"><button class="btn pri" type="submit">Сохранить реквизиты</button><p class="f-msg" role="status"></p></div></form>`;
-  prefill();
-  submit($('form', el), async () => { const r = reqValues(); await S.api('PUT', '/me/requisites', r); Object.assign(c.requisites, r); c.requisites_ok = true; REQ.forEach(x => forget('q-' + x[0])); $$('[aria-invalid]', el).forEach(i => mark(i, '')); return 'Реквизиты сохранены'; });
+  const c = st.me.company, op = st.draft['q-edo-op'] ?? c.edo.operator;
+  el.innerHTML = `<h2 id="ac-t">Реквизиты компании</h2><dl class="ac-dl"><div><dt>Название</dt><dd>${esc(c.name)}</dd></div><div><dt>ИНН</dt><dd>${esc(c.inn)}</dd></div><div><dt>Город</dt><dd>${esc(c.city)}</dd></div></dl><p class="note">Чтобы изменить название, ИНН или город, напишите менеджеру: <a href="mailto:${D.mail}">${D.mail}</a>.</p><section class="ac-w"><h3>Контакты</h3>${contactBox()}</section><section class="ac-w"><h3>Платёжные реквизиты</h3><form class="form" data-f="req">${reqFields()}<div class="wide f-end"><button class="btn pri" type="submit">Сохранить реквизиты</button><p class="f-msg" role="status"></p></div></form></section><section class="ac-w"><h3>Электронный документооборот (ЭДО)</h3><p class="note">Укажите, если хотите получать документы через ЭДО. Можно выбрать только оператора: найдём вас по ИНН.</p><form class="form" data-f="edo"><div class="fld"><label for="q-edo-op">Оператор</label><select id="q-edo-op" name="operator"><option value="">Не используем</option>${EDO_OPS.map(x => `<option${x === op ? ' selected' : ''}>${x}</option>`).join('')}</select></div>${fld('q-edo-id', 'Идентификатор участника ЭДО', { name: 'id', opt: 1, max: 100, v: c.edo.id, hint: 'Есть в личном кабинете оператора' })}<div class="wide f-end"><button class="btn pri" type="submit">Сохранить ЭДО</button><p class="f-msg" role="status"></p></div></form></section>`;
+  prefill(); contactsOn(el);
+  submit($('[data-f=edo]', el), async () => { const v = { operator: val('q-edo-op'), id: val('q-edo-id').replace(/\s/g, '') }; await S.api('PUT', '/me/edo', v); c.edo = v; forget('q-edo-op', 'q-edo-id'); $$('[data-f=edo] [aria-invalid]', el).forEach(i => mark(i, '')); return 'Данные ЭДО сохранены'; });
+  submit($('[data-f=req]', el), async () => { const r = reqValues(); await S.api('PUT', '/me/requisites', r); Object.assign(c.requisites, r); c.requisites_ok = true; REQ.forEach(x => forget('q-' + x[0])); $$('[aria-invalid]', el).forEach(i => mark(i, '')); return 'Реквизиты сохранены'; });
 }
 
 /* ---------- профиль ---------- */
 const WC = { claimed: 'Вы указали этот ID сами, мы его проверяем.', linked: 'Компания привязана.', created: 'Компанию в WebConfigurator создали при регистрации.', pending: 'Подключаем компанию к WebConfigurator. ID появится здесь.', failed: 'Создать компанию автоматически не получилось. Менеджер сделает это сам.' };
 function profile(el) {
   const { user: u, company: c } = st.me;
-  el.innerHTML = `<h2 id="ac-t">Профиль и WebConfigurator</h2><div class="ac-pf"><form class="form one">${fld('p-name', 'Контактное лицо, ФИО', { name: 'name', ac: 'name', v: u.name })}${fld('p-phone', 'Телефон', { name: 'phone', type: 'tel', ac: 'tel', v: u.phone })}<p class="ac-em"><span>Email для входа</span>${esc(u.email)}</p>${c.webconf_id ? '' : fld('p-wc', 'Уже есть аккаунт в WebConfigurator? Укажите\u00a0ID', { name: 'webconf_id', opt: 1, max: 60 })}<div class="f-end"><button class="btn pri" type="submit">Сохранить</button><p class="f-msg" role="status"></p></div></form><div class="ac-wc"><h3>WebConfigurator</h3><p class="ac-id"><span>ID компании</span>${c.webconf_id ? esc(c.webconf_id) : 'пока нет'}</p><p>${WC[c.webconf_state] || ''}</p><div class="acts"><a class="btn sm" href="https://webconfigurator.ru/" target="_blank" rel="noopener">Открыть WebConfigurator${OUT}</a></div></div></div><div class="ac-x"><button type="button" class="btn sm">Выйти из кабинета</button></div>`;
-  submit($('form', el), async () => {
-    const wc = val('p-wc'); await S.api('PATCH', '/me', { name: val('p-name'), phone: val('p-phone'), ...(wc ? { webconf_id: wc } : {}) }); forget('p-name', 'p-phone', 'p-wc'); st.me = await S.api('GET', '/me');
-    if (wc) { show(); $('.ac-s .f-msg').textContent = 'Сохранено'; } $$('[aria-invalid]', el).forEach(i => mark(i, '')); return 'Сохранено';
-  });
+  el.innerHTML = `<h2 id="ac-t">Профиль и WebConfigurator</h2><div class="ac-pf"><div>${contactBox()}</div><div class="ac-wc"><h3>WebConfigurator</h3><p class="ac-id"><span>ID компании</span>${c.webconf_id ? esc(c.webconf_id) : 'пока нет'}</p><p>${WC[c.webconf_state] || ''}</p>${c.webconf_id ? '' : `<form class="form one" data-f="wc">${fld('p-wc', 'Уже есть аккаунт в WebConfigurator? Укажите\u00a0ID', { name: 'webconf_id', opt: 1, max: 60 })}<div class="f-end"><button class="btn sm" type="submit">Сохранить ID</button><p class="f-msg" role="status"></p></div></form>`}<div class="acts"><a class="btn sm" href="https://webconfigurator.ru/" target="_blank" rel="noopener">Открыть WebConfigurator${OUT}</a></div></div></div><div class="ac-x"><button type="button" class="btn sm">Выйти из кабинета</button></div>`;
+  contactsOn(el);
+  submit($('[data-f=wc]', el), async () => { const wc = val('p-wc'); if (!wc) throw new S.ApiError(422, { error: 'Укажите ID', fields: { webconf_id: 'Укажите ID' } }); await S.api('PATCH', '/me', { name: u.name, phone: u.phone, webconf_id: wc }); forget('p-wc'); st.me = await S.api('GET', '/me'); st.note = 'ID сохранён, мы его проверим.'; show(); });
   $('.ac-x .btn', el).onclick = async () => { await S.api('POST', '/logout').catch(() => {}); S.token = null; st.me = st.orders = st.inn = null; st.draft = {}; S.keep('comment', null); S.keep('order', null); S.who(''); await S.reload(); st.cat = await S.catalog().catch(() => null); st.note = 'Вы вышли из кабинета.'; history.replaceState(null, '', '#login'); show(true); };
 }
 const H = window.DTHome({ S, st, R, many, NEXT, go, status, invoice });
