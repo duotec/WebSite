@@ -391,7 +391,7 @@ const news = ({ D, fail, now }) => {
   const order = l => l.sort((a, b) => when(a) < when(b) ? 1 : when(a) > when(b) ? -1 : a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : a.id - b.id), live = () => order(D.all().filter(n => n.enabled));
   const touch = (...l) => { if (l.some(n => n.enabled)) D.touch(); }, pick = b => { const odd = Object.keys(b).find(k => !KEYS.includes(k)); if (odd) fail(422, `Неизвестное поле ${odd.slice(0, 40)}`); return b; };
   const one = id => (/^\d{1,15}$/.test(id) && D.one(+id)) || fail(404, 'Запись не найдена'), log = (who, n, what) => D.log(who.email, `Журнал обновлений «${n.title}»: ${what}`);
-  const add = (n, by) => { const at = now(); return D.add({ ...n, rev: 1, created_by: by, created_at: at, updated_at: at }); };
+  const add = (n, by, at = now()) => D.add({ ...n, rev: 1, created_by: by, created_at: at, updated_at: at });
   return {
     good, list: () => ({ news: order(D.all()).map(view) }),
     create(b, who) { if (D.all().length >= 500) fail(409, 'Записей уже 500. Удалите старые'); const n = good({ ...NEW, ...pick(b) }), id = add(n, { email: who.email, name: who.name }); touch(n); log(who, n, n.enabled ? 'добавлено на сайт' : 'сохранён черновик'); return { item: view(D.one(id)) }; },
@@ -404,7 +404,7 @@ const news = ({ D, fail, now }) => {
     shown: () => ({ news: live().slice(0, 30).map(open) }),
     // Вид файла data/journal.json: черновики в открытые файлы сайта не попадают
     files: () => live().slice(0, 30).map(n => ({ publish: true, date: n.date, tag: n.tag, title: n.title, text: n.text, ...(n.link ? { link: [n.link.url, n.link.label] } : {}) })),
-    seed: l => l.forEach(x => add(good({ tag: x.tag || '', date: x.date || '', title: x.title, text: x.text, link: x.link ? { url: x.link[0], label: x.link[1] } : null, enabled: !!x.publish }), { email: '', name: 'Из файла сайта' })),
+    seed: (l, at = now()) => l.forEach(x => add(good({ tag: x.tag || '', date: x.date || '', title: x.title, text: x.text, link: x.link ? { url: x.link[0], label: x.link[1] } : null, enabled: !!x.publish }), { email: '', name: 'Из файла сайта' }, at)),
   };
 };
 
@@ -1152,8 +1152,99 @@ const guide = () => {
   dlg.showModal();
 };
 
+/* ---------- «Поделиться»: свои правки ссылкой или файлом ---------- */
+// Передаём только отличия от начального демо: получатель накладывает их на своё. Время начальных записей у каждого своё, поэтому сравниваем со сдвигом
+const SKIP = ['v', 'site', 'rows', 'log', 'codes', 'sessions', 'tests', 'request_key', 'last_at', 'views', 'clicks'], ISO = /^\d{4}-\d\d-\d\dT[\d:.]+Z$/, BAD = ['__proto__', 'constructor', 'prototype'];
+const keyBy = a => Array.isArray(a) && a.length && ['id', 'sku', 'email'].find(k => a.every(x => isObj(x) && x[k] !== undefined) && new Set(a.map(x => x[k])).size === a.length);
+// Ответ: undefined (одинаково), { '=': новое }, { o: { ключ: отличие }, x: [удалённые ключи] } или { k: имя ключа, o, a: [новые записи], x }
+const diff = (a, b, shift) => {
+  if (a === b) return;
+  if (typeof a === 'string' && typeof b === 'string' && ISO.test(a) && ISO.test(b) && Math.abs(new Date(a) - new Date(b) - shift) < 6e4) return;
+  const k = keyBy(a), list = k && Array.isArray(b) && (!b.length || b.every(x => isObj(x) && x[k] !== undefined)), out = {};
+  if (list) {
+    const A = new Map(a.map(x => [String(x[k]), x])), B = new Set(b.map(x => String(x[k]))), o = {}, add = [];
+    for (const x of b) { const y = A.get(String(x[k])); if (!y) add.push(x); else { const d = diff(y, x, shift); if (d) o[x[k]] = d; } }
+    const gone = [...A.keys()].filter(x => !B.has(x)); if (Object.keys(o).length) out.o = o; if (add.length) out.a = add; if (gone.length) out.x = gone;
+    return Object.keys(out).length ? { k, ...out } : undefined;
+  }
+  if (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => !diff(x, b[i], shift))) return;
+  if (isObj(a) && isObj(b)) {
+    const o = {}, gone = Object.keys(a).filter(x => !SKIP.includes(x) && !(x in b));
+    for (const [x, v] of Object.entries(b)) if (!SKIP.includes(x)) { const d = x in a ? diff(a[x], v, shift) : { '=': v }; if (d) o[x] = d; }
+    if (Object.keys(o).length) out.o = o; if (gone.length) out.x = gone; return Object.keys(out).length ? out : undefined;
+  }
+  return JSON.stringify(a) === JSON.stringify(b) ? undefined : { '=': b };
+};
+const merge = (a, d) => {
+  if (!isObj(d)) throw new Error('share'); if ('=' in d) return d['='];
+  const o = isObj(d.o) ? d.o : {}, gone = new Set((Array.isArray(d.x) ? d.x : []).map(String));
+  if (d.k) return [...(Array.isArray(a) ? a : []).filter(x => !gone.has(String(x[d.k]))).map(x => Object.hasOwn(o, String(x[d.k])) ? merge(x, o[x[d.k]]) : x), ...(Array.isArray(d.a) ? d.a : [])];
+  const r = { ...(isObj(a) ? a : {}) }; gone.forEach(k => { delete r[k]; }); for (const [k, v] of Object.entries(o)) r[k] = merge(r[k], v); return r;
+};
+// Ссылку мог собрать кто угодно: без этих знаков текст не станет разметкой, даже если где-то забыли экранирование
+const clean = (x, n = 0) => {
+  if (n > 14) throw new Error('share');
+  if (typeof x === 'string') return /^[\s\u0000-\u001f]*(javascript|data|vbscript|blob)\s*:/i.test(x) ? '' : x.replace(/</g, '‹').replace(/"([^"]*)"/g, '«$1»').replace(/"/g, '”').replace(/'/g, '’').replace(/`/g, '‘');
+  if (Array.isArray(x)) return x.map(v => clean(v, n + 1));
+  return isObj(x) ? Object.fromEntries(Object.entries(x).filter(([k]) => !BAD.includes(k)).map(([k, v]) => [clean(k, n + 1), clean(v, n + 1)])) : x;
+};
+const b64 = u => { let b = ''; for (let i = 0; i < u.length; i += 8192) b += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(b); }, unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const zip = async t => b64(new Uint8Array(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unzip = async t => {
+  const rd = new Blob([unb64(t.replace(/-/g, '+').replace(/_/g, '/'))]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), dec = new TextDecoder(); let s = '';
+  for (;;) { const { done, value } = await rd.read(); if (done) return s + dec.decode(); s += dec.decode(value, { stream: true }); if (s.length > 3e6) { rd.cancel(); throw new Error('share'); } }
+};
+const OLD = 'Эта версия демо устарела. Попросите коллегу прислать новую ссылку или файл.', BROKEN = 'Не удалось прочитать. Возможно, скопирована не вся ссылка или файл другой.';
+// Что передаём: { v, d: отличия, n: [[сколько, что]] }; в файле ещё p: { номер фото: [тип, base64] }
+const SUM = { cards: 'карточки товаров', news: 'журнал обновлений', notices: 'объявления', products: 'цены и наличие', rules: 'формулы цен', companies: 'компании', orders: 'заказы', staff: 'доступ сотрудников', proposals: 'предложения правок', settings: 'интеграции' };
+const pack = async () => {
+  await ready(); const f = await site(), s = stored(), was = cur; let base; try { base = seed(f); } finally { cur = was; }
+  const shift = new Date(base.companies[0].created_at) - new Date(s.companies[0].created_at), d = diff(base, s, shift) || { o: {} };
+  return { v: V, d, used: s.photos.filter(p => !p.builtin && s.cards.some(c => c.photos.some(x => x.id === p.id))).map(p => p.id) };
+};
+const parts = d => Object.keys(SUM).filter(k => d.o && Object.hasOwn(d.o, k)).map(k => SUM[k]);
+const check = x => { if (!isObj(x) || !isObj(x.d)) fail(422, BROKEN); if (x.v !== V) fail(409, OLD); return x; };
+const PIC = { 'image/jpeg': [0xff, 0xd8, 0xff], 'image/webp': [0x52, 0x49, 0x46, 0x46] };
+const accept = async x => {
+  const f = await site(), was = cur; let s; try { s = seed(f); } finally { cur = was; }
+  const { v, site: at, rows: rw, log, codes, sessions, tests } = s; s = { ...merge(s, clean(check(x).d)), v, site: at, rows: rw, log, codes, sessions, tests };
+  // Фото есть только в файле. Без файла убираем их из карточек, чтобы не было пустых рамок
+  const pics = Object.entries(isObj(x.p) ? x.p : {}).filter(([id, p]) => /^[\da-f]{32}$/.test(id) && Array.isArray(p) && PIC[p[0]] && typeof p[1] === 'string').map(([id, [type, t]]) => [id, type, unb64(t)]).filter(([, type, u]) => PIC[type].every((c, i) => u[i] === c)), have = new Set(pics.map(p => p[0]));
+  if (!valid(s)) fail(422, BROKEN);
+  s.photos = s.photos.filter(p => p.builtin || /^[\da-f]{32}$/.test(p.id)); s.cards.forEach(c => { c.photos = c.photos.filter(({ id }) => { const p = s.photos.find(p => p.id === id); return p && (p.builtin || have.has(id)); }); });
+  window.DTDemo.reset(); for (const [id, type, u] of pics) keepShot(id, new Blob([u], { type }));
+  save(s); if (pics.length) await idb('readwrite', st => { for (const [id, type, u] of pics) st.put(new Blob([u], { type }), id); }).catch(() => {});
+};
+const readShared = async t => { try { return check(JSON.parse(await unzip(t))); } catch (e) { if (e instanceof Fail) throw e; fail(422, BROKEN); } };
+
+const box = (id, title, html) => { const d = Object.assign(document.createElement('dialog'), { className: 'ask dg' }); d.setAttribute('aria-labelledby', id); d.innerHTML = `<div class="ask-h"><h2 id="${id}">${title}</h2><button class="btn txt sm" type="button" data-x>Закрыть</button></div>${html}<p class="f-msg" role="status"></p>`; document.body.append(d); d.addEventListener('close', () => d.remove()); d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.close(); }); d.showModal(); return d; };
+const num = (n, a, b, c) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c}`;
+const incoming = async x => {
+  const what = parts(x.d), pics = Object.keys(isObj(x.p) ? x.p : {}).length, had = parts((await pack()).d).length > 0;
+  const d = box('dg-in', 'Демо от коллеги', `<p>${what.length ? `Изменено: ${what.join(', ')}${pics ? `, ${num(pics, 'фото', 'фото', 'фото')}` : ''}.` : 'В этой версии нет правок, откроется начальное демо.'} Остальное как в обычном демо.</p>${had ? '<p><b>Ваши правки в демо в этом браузере заменятся.</b></p>' : ''}<p class="acts"><button class="btn pri" type="button" data-go="${MANAGER}">Открыть как администратор</button><button class="btn" type="button" data-go="${CLIENT}">Открыть как клиент</button></p>`), m = d.querySelector('.f-msg');
+  d.querySelectorAll('[data-go]').forEach(b => { b.onclick = async () => { m.textContent = 'Открываем…'; try { await accept(x); await window.DTShop.enter(b.dataset.go); } catch (e) { m.textContent = e instanceof Fail ? e.message : BROKEN; } }; });
+};
+const share = async () => {
+  const x = await pack(), what = parts(x.d), n = x.used.length, { used, ...send } = x, link = new URL(document.body.dataset.assets, location.href).href + '?demo=1#demo=' + await zip(JSON.stringify(send)), long = link.length > 4000;
+  const d = box('dg-sh', 'Поделиться демо', `<p>${what.length ? `Коллега увидит ваши правки: ${what.join(', ')}.` : 'Правок пока нет, коллега увидит начальное демо.'} Это копия на сейчас: после новых правок отправьте ещё раз.</p>
+${n ? `<p><b>Есть загруженные фото: ${n}.</b> В ссылку они не помещаются, отправьте файл.</p>` : ''}${long ? '<p><b>Ссылка получилась длинной,</b> мессенджер может её обрезать. Надёжнее отправить файл.</p>' : ''}
+<p class="acts"><button class="btn${n || long ? '' : ' pri'}" type="button" data-copy-link>Скопировать ссылку</button><button class="btn${n || long ? ' pri' : ''}" type="button" data-file>Скачать файл</button></p>
+<div class="fld" data-manual hidden><label for="dg-l">Скопируйте ссылку вручную</label><input id="dg-l" readonly></div>
+<h3>Прислали файл?</h3><p>Откройте его здесь, правки появятся в этом браузере.</p><p class="acts"><button class="btn sm" type="button" data-pick>Открыть файл</button><input type="file" accept=".json,application/json" hidden></p><p class="mut">Не вводите в демо настоящие цены и данные клиентов: их увидит каждый, у кого есть ссылка или файл.</p>`);
+  const $ = q => d.querySelector(q), m = $('.f-msg'), pick = $('[type=file]');
+  $('[data-copy-link]').onclick = async () => { try { await navigator.clipboard.writeText(link); m.textContent = 'Ссылка скопирована. Вставьте её в письмо или чат.'; } catch { $('[data-manual]').hidden = false; $('#dg-l').value = link; $('#dg-l').select(); } };
+  $('[data-file]').onclick = async () => {
+    await showPhotos(); const p = {}; for (const id of used) { const b = shots.get(id)?.blob; if (b) p[id] = [b.type, b64(new Uint8Array(await b.arrayBuffer()))]; }
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify({ ...send, p })], { type: 'application/json' })), download: 'duotec-demo.json' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+    m.textContent = 'Файл скачан. Коллега открывает демо, нажимает «Поделиться» и «Открыть файл».';
+  };
+  $('[data-pick]').onclick = () => pick.click();
+  pick.onchange = async () => { const f = pick.files[0]; pick.value = ''; if (!f) return; try { if (f.size > 60e6) fail(422, BROKEN); const x = check(JSON.parse(await f.text())); d.close(); await incoming(x); } catch (e) { m.textContent = e instanceof Fail ? e.message : BROKEN; } };
+};
+const openLink = async t => { try { await incoming(await readShared(t)); } catch (e) { box('dg-in', 'Демо от коллеги', `<p>${e instanceof Fail ? e.message : BROKEN}</p>`); } };
+
 window.DTDemo = {
-  handle, guide, hint: HINT, log: () => stored()?.log || [],
+  handle, guide, share, openLink, pack, readShared, accept, zip, hint: HINT, log: () => stored()?.log || [],
   accounts: [['client@demo.ru', 'Интегратор: свои цены, заказы и счёт. Можно войти по телефону +7 000 000-00-01'], ['partner@demo.ru', 'Партнёр: скидка 25 % и спеццена, реквизиты не заполнены'], ['new@demo.ru', 'Новая компания: на проверке, цены скрыты'], [MANAGER, 'Администратор: всё, а ещё доступ и интеграции'], ['sales@demo.ru', 'Менеджер: компании, заказы, цены и объявления'], ['editor@demo.ru', 'Редактор: карточки, согласование и объявления'], ['author@demo.ru', 'Автор: правки карточек уходят на согласование']],
   requisites: sample,   // requisites(инн): выдуманные реквизиты, которые проходят проверку
   // Начальное состояние: вместе с заказами уходят вход и корзина, после вызова страницу нужно перезагрузить

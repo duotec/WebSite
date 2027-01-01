@@ -26,7 +26,7 @@ function loadDemo(init = {}, quota = 5e6) {
   const m = new Map(Object.entries(init)), own = { getItem: k => m.get(k) ?? null, removeItem: k => { m.delete(k); }, setItem: (k, v) => { let n = v.length; for (const [a, b] of m) if (a !== k) n += b.length; if (n > quota) throw new Error('QuotaExceededError'); m.set(k, String(v)); } };
   const localStorage = new Proxy(own, { ownKeys: () => [...m.keys()], getOwnPropertyDescriptor: (_, k) => m.has(k) ? { value: m.get(k), enumerable: true, configurable: true } : undefined });
   const g = new Proxy({ measureText: () => ({ width: 1 }) }, { get: (t, k) => t[k] ?? (() => {}), set: () => true });
-  const window = { DT: { shop: { v: '1' } } }, ctx = vm.createContext({ window, localStorage, crypto, Blob, URL, TextEncoder, TextDecoder, CompressionStream, DecompressionStream, btoa, atob, console, fetch: async u => { const f = /^\.\.\/((?:data|assets\/fonts)\/[\w-]+\.(?:json|xlsx|ttf))\?/.exec(u)[1]; if (offline.on) throw new Error('нет сети'); return { ok: true, json: async () => JSON.parse(file('../../' + f)), arrayBuffer: async () => new Uint8Array(bin('../../' + f)).buffer }; }, location: { href: 'http://x/' }, document: { body: { dataset: { assets: '../' } }, head: { append: el => { if (offline.on) return el.onerror(); const [, f] = /^\.\.\/assets\/(excel|invoice)\.js\?1$/.exec(el.src); vm.runInContext(file(`../../assets/${f}.js`), ctx); el.onload(); } }, createElement: () => ({ getContext: () => g, toDataURL: () => 'data:image/jpeg;base64,' + JPG }) } });
+  const window = { DT: { shop: { v: '1' } } }, ctx = vm.createContext({ window, Response, localStorage, crypto, Blob, URL, TextEncoder, TextDecoder, CompressionStream, DecompressionStream, btoa, atob, console, fetch: async u => { const f = /^\.\.\/((?:data|assets\/fonts)\/[\w-]+\.(?:json|xlsx|ttf))\?/.exec(u)[1]; if (offline.on) throw new Error('нет сети'); return { ok: true, json: async () => JSON.parse(file('../../' + f)), arrayBuffer: async () => new Uint8Array(bin('../../' + f)).buffer }; }, location: { href: 'http://x/' }, document: { body: { dataset: { assets: '../' } }, head: { append: el => { if (offline.on) return el.onerror(); const [, f] = /^\.\.\/assets\/(excel|invoice)\.js\?1$/.exec(el.src); vm.runInContext(file(`../../assets/${f}.js`), ctx); el.onload(); } }, createElement: () => ({ getContext: () => g, toDataURL: () => 'data:image/jpeg;base64,' + JPG }) } });
   vm.runInContext(file('../../src/shop-demo.js'), ctx);
   return { demo: window.DTDemo, store: m };
 }
@@ -345,4 +345,21 @@ test('Excel в демо: нет сети, общий код в server/ и assets
   const e = editBook(f), s = e.book.sheets[0], rows = e.book.sheet(s).rows.map(r => r.map(c => ({ v: c.v, s: c.s }))); rows[3][3].v = 'Из Excel'; e.put(s, { cols: rows[0].map(() => 20), rows: rows.map(cells => ({ ht: 20, cells })) });
   const [a, b] = await Promise.all([go('POST', '/import', new Blob([e.save()])), go('PATCH', '/dta-bws', { sort: 7 })]); assert.equal(a.status, 200); assert.equal(b.status, 200);
   const c = (await go('GET', '')).data; assert.ok(c.dtm.cards.some(x => x.values[2] === 'Из Excel')); assert.ok(c.dta.cards.some(x => x.id === 'dta-bws' && x.sort === 7));
+});
+
+test('«Поделиться демо»: правки доезжают до другого браузера, чужая разметка и подделка нет', async () => {
+  const enter = async (d, login = 'manager@demo.ru') => { await d.handle('POST', '/login', { login }); return (await d.handle('POST', '/code', { login, code: '111111' })).data.token; };
+  const a = loadDemo().demo, t = await enter(a), call = async (d, k, m, p, b) => { const r = await d.handle(m, p, b, k); assert.equal(r.status, 200, `${m} ${p}: ${r.data.error}`); return r.data; };
+  assert.deepEqual(JSON.parse(JSON.stringify((await a.pack()).d)), { o: {} }, 'без правок передавать нечего');
+  const c = (await call(a, t, 'GET', '/admin/cards')).dtm.cards[0];
+  await call(a, t, 'PATCH', '/admin/cards', { changes: [{ id: c.id, rev: c.rev, cells: { 2: '4G "новый"' } }] }); await call(a, t, 'PATCH', '/admin/orders/7', { status: 'processing' });
+  const n = (await call(a, t, 'GET', '/admin/notices')).notices.length, one = (await call(a, t, 'GET', '/admin/notices')).notices[0]; await call(a, t, 'DELETE', `/admin/notices/${one.id}`);
+  const { used, ...x } = await a.pack(), link = await a.zip(JSON.stringify(x)); assert.ok(link.length < 3000, `длина ${link.length}`);
+  const b = loadDemo().demo; await b.accept(await b.readShared(link)); const k = await enter(b), s = await call(b, k, 'GET', '/admin/state');
+  assert.equal((await call(b, k, 'GET', '/admin/cards')).dtm.cards.find(y => y.id === c.id).values[2], '4G «новый»'); assert.equal(s.orders.find(o => o.id === 7).status, 'processing'); assert.equal((await call(b, k, 'GET', '/admin/notices')).notices.length, n - 1); assert.equal(s.orders.length, 7);
+
+  const evil = { v: x.v, d: JSON.parse('{"o":{"__proto__":{"=":{"bad":1}},"sessions":{"=":[{"token":"чужой","user_id":4,"expires_at":"2999"}]},"companies":{"k":"id","o":{"1":{"o":{"name":{"=":"\\"><img src=x onerror=alert(1)>"}}}}},"notices":{"k":"id","o":{"1":{"o":{"link":{"=":{"label":"x","url":" javascript:alert(1)"}}}}}}}}') };
+  const e = loadDemo(), d = e.demo; await d.accept(await d.readShared(await d.zip(JSON.stringify(evil)))); assert.doesNotMatch(e.store.get('dt-demo-state'), /<img|javascript:|чужой/); assert.equal({}.bad, undefined);
+  for (const bad of ['abc', await d.zip('{}'), await d.zip('{"v":1,"d":{}}'), await d.zip(' '.repeat(4e6))]) await assert.rejects(d.readShared(bad));
+  const was = e.store.get('dt-demo-state'); await assert.rejects(d.accept({ v: x.v, d: { o: { cards: { '=': 5 } } } })); assert.equal(e.store.get('dt-demo-state'), was, 'испорченный файл ничего не меняет');
 });
