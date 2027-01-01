@@ -64,8 +64,8 @@ const batTex = printTex(1024, 512, x => {
   x.fillStyle = '#b4c0cb'; x.fillRect(0, 0, 1024, 78);
   x.fillStyle = '#28c4b8'; x.fillRect(0, 82, 1024, 10);
   for (let n = 0; n < 3; n++) {
-    x.save(); x.translate(150 + n * 340, 440); x.rotate(-Math.PI / 2);
-    x.fillStyle = '#28c4b8'; x.font = 'bold 54px Arial'; x.fillText('DuoTEC', 0, 0);
+    x.save(); x.translate(150 + n * 340, 140); x.rotate(Math.PI / 2);
+    x.fillStyle = '#28c4b8'; x.font = 'bold 56px Arial'; x.fillText('DuoTEC', 0, 0);
     x.fillStyle = '#e7edf0'; x.font = 'bold 34px Arial'; x.fillText('ER14505  3.6V', 0, 48);
     x.restore();
   }
@@ -125,6 +125,16 @@ for (const [partType, color, nv, nf] of D.parts) {
   root.add(m);
   meshes.push(m);
 }
+
+// Уплотнительное кольцо (резинка) на фитинге
+const fitRing = new T.Mesh(
+  new T.TorusGeometry(9.2, 1.15, 16, 48),
+  new T.MeshStandardMaterial({ color: 0xd92b2b, roughness: 0.55, metalness: 0.05 })
+);
+fitRing.position.set(0, PORT_Y, 41);
+fitRing.userData = { part: 'sleeve', l: 'sleeve', baseY: PORT_Y, baseZ: 41, o: 1 };
+root.add(fitRing);
+meshes.push(fitRing);
 
 // Фирменная этикетка DuoTEC на крышке: MAC-адрес, QR-код и полярность батарейки
 const lidLabel = new T.Mesh(
@@ -235,7 +245,7 @@ const applySwap = t => {
 
   for (const m of meshes) {
     const p = m.userData.part;
-    m.position.set(m === batWrap ? bc.x : 0, m.userData.baseY || 0, m === batWrap ? bc.z : m === lidLabel ? 6 : 0);
+    m.position.set(m === batWrap ? bc.x : 0, m.userData.baseY || 0, m === batWrap ? bc.z : m === lidLabel ? 6 : (m.userData.baseZ || 0));
     m.rotation.set(m === batWrap ? Math.PI / 2 : m === lidLabel ? -Math.PI / 2 : 0, 0, 0);
     if (p === 'plug') {
       m.position.z += plugZ;
@@ -266,7 +276,7 @@ const applyExplode = t => {
   const k = ease(clamp(t));
   for (const m of meshes) {
     const p = m.userData.part;
-    m.position.set(m === batWrap ? bc.x : 0, m.userData.baseY || 0, m === batWrap ? bc.z : m === lidLabel ? 6 : 0);
+    m.position.set(m === batWrap ? bc.x : 0, m.userData.baseY || 0, m === batWrap ? bc.z : m === lidLabel ? 6 : (m.userData.baseZ || 0));
     m.rotation.set(m === batWrap ? Math.PI / 2 : m === lidLabel ? -Math.PI / 2 : 0, 0, 0);
     if (m.material.emissive) m.material.emissive.setHex(0);
     if (p === 'sleeve') m.position.z += 42 * k;
