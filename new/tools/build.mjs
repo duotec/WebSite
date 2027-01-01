@@ -80,7 +80,7 @@ const eco = () => [['DuoTEC Monitor', href('monitor/'), t('Карта, топл�
 const canBase = id => id === 'dta-bcs' || /CAN/.test(byId[id]?.values[12]) ? ext(cfg.links.can, t('Проверить поддержку авто в базе CAN'), 'btn txt') : '';
 const blank = u => /^http/.test(u) ? ' target="_blank" rel="noopener"' : '';
 const seriesName = s => `DTM ${s} series`;
-const photo = (n, alt, sizes, eager) => `<img src="${A}assets/${n}-640.webp" srcset="${A}assets/${n}-640.webp 640w, ${n === 'dtm-mf-angle' ? `${A}assets/${n}-900.webp 900w, ` : ''}${A}assets/${n}-1300.webp 1300w" sizes="${sizes}" width="1300" height="${{ 'dtm-mf-angle': 918, 'dtm-m-front': 770, 'dtm-mf-sim': 889, 'dtm-sc': 736, 'dtm-x': 1095, 'dtm-x-mount': 944 }[n]}" alt="${alt}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'}>`;
+const photo = (n, alt, sizes, eager) => `<img src="${A}assets/${n}-640.webp" srcset="${A}assets/${n}-640.webp 640w, ${n === 'dtm-mf-angle' ? `${A}assets/${n}-900.webp 900w, ` : ''}${A}assets/${n}-1300.webp 1300w" sizes="${sizes}" width="1300" height="${{ 'dtm-mf-angle': 918, 'dtm-m-front': 770, 'dtm-mf-sim': 889, 'dtm-sc': 736, 'dtm-x': 1095, 'dtm-x-mount': 944, 'dta-bcs': 1300, 'dta-jsd': 1300, 'dta-bts-v5': 1300, 'dta-bts-v6': 1299, 'dta-bas': 1275 }[n]}" alt="${alt}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'}>`;
 
 /* ---------- объявления (src/notices.js), только на русском ---------- */
 // без скрипта сроки не проверить: в <noscript> попадает только объявление без дат
