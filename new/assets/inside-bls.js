@@ -126,34 +126,46 @@ for (const [partType, color, nv, nf] of D.parts) {
   meshes.push(m);
 }
 
-// Технологичный дизайн верхней крышки DuoTEC ДУТ BLS
+// Фирменная этикетка DuoTEC на крышке: MAC-адрес, QR-код и полярность батарейки
 const lidLabel = new T.Mesh(
   new T.PlaneGeometry(31, 35),
   new T.MeshBasicMaterial({
     transparent: true, depthWrite: false,
     map: printTex(1024, 1024, x => {
       x.fillStyle = '#141920';
-      x.beginPath(); x.roundRect(48, 120, 928, 784, 72); x.fill();
-      // Тонкая техно-сетка и линии телеметрии
-      x.strokeStyle = 'rgba(40, 196, 184, 0.14)'; x.lineWidth = 3;
-      for (let g = 180; g <= 860; g += 68) {
+      x.beginPath(); x.roundRect(48, 80, 928, 864, 72); x.fill();
+      x.strokeStyle = 'rgba(40, 196, 184, 0.16)'; x.lineWidth = 3;
+      for (let g = 150; g <= 880; g += 68) {
         x.beginPath(); x.moveTo(80, g); x.lineTo(944, g); x.stroke();
       }
-      x.strokeStyle = 'rgba(40, 196, 184, 0.35)'; x.lineWidth = 4;
-      x.beginPath(); x.moveTo(110, 260); x.lineTo(250, 260); x.lineTo(285, 225); x.lineTo(740, 225); x.lineTo(775, 260); x.lineTo(914, 260); x.stroke();
-      x.beginPath(); x.moveTo(110, 740); x.lineTo(280, 740); x.lineTo(315, 775); x.lineTo(710, 775); x.lineTo(745, 740); x.lineTo(914, 740); x.stroke();
-      // Светящийся контур
       x.strokeStyle = '#28c4b8'; x.lineWidth = 7;
-      x.beginPath(); x.roundRect(48, 120, 928, 784, 72); x.stroke();
+      x.beginPath(); x.roundRect(48, 80, 928, 864, 72); x.stroke();
       // Логотип и модель
-      x.fillStyle = '#28c4b8'; x.font = 'bold 116px Arial'; x.textAlign = 'center'; x.fillText('DuoTEC', 512, 385);
-      x.fillStyle = '#ffffff'; x.font = 'bold 132px Arial'; x.fillText('ДУТ BLS', 512, 535);
-      // Полоса уровня телеметрии + бейджи
+      x.fillStyle = '#28c4b8'; x.font = 'bold 104px Arial'; x.textAlign = 'center'; x.fillText('DuoTEC', 512, 235);
+      x.fillStyle = '#ffffff'; x.font = 'bold 118px Arial'; x.fillText('ДУТ BLS', 512, 365);
+      x.fillStyle = '#9bb0c4'; x.font = 'bold 40px Arial'; x.fillText('BLE 5.0  ·  IP68', 512, 435);
+      // QR-код (слева) и MAC + полярность (справа)
+      const qx = 128, qy = 490, qs = 230, cell = 23;
+      x.fillStyle = '#ffffff'; x.fillRect(qx - 10, qy - 10, qs + 20, qs + 20);
+      x.fillStyle = '#11161d';
+      for (let r = 0; r < 10; r++) for (let c = 0; c < 10; c++) {
+        const finder = (r < 3 && c < 3) || (r < 3 && c > 6) || (r > 6 && c < 3);
+        if (finder || ((r * 7 + c * 13) % 3 === 0)) x.fillRect(qx + c * cell, qy + r * cell, cell - 1, cell - 1);
+      }
+      x.textAlign = 'left';
+      x.fillStyle = '#28c4b8'; x.font = 'bold 34px Arial'; x.fillText('MAC ADDRESS', 410, 535);
+      x.fillStyle = '#ffffff'; x.font = 'bold 38px monospace'; x.fillText('D4:A1:2B:08:4F:1C', 410, 588);
+      // Полярность батареи
+      x.strokeStyle = '#28c4b8'; x.lineWidth = 4;
+      x.strokeRect(410, 625, 480, 96);
+      x.fillStyle = '#28c4b8'; x.font = 'bold 52px Arial'; x.fillText('+', 434, 690);
+      x.fillStyle = '#e2e8f0'; x.font = 'bold 34px Arial'; x.fillText('ER14505 3.6V', 510, 685);
+      x.fillStyle = '#f87171'; x.font = 'bold 56px Arial'; x.fillText('−', 835, 690);
+      // Полоса уровня телеметрии
       for (let b = 0; b < 5; b++) {
         x.fillStyle = b < 4 ? '#28c4b8' : 'rgba(40, 196, 184, 0.25)';
-        x.fillRect(332 + b * 74, 595, 56, 22);
+        x.fillRect(320 + b * 78, 825, 58, 22);
       }
-      x.fillStyle = '#9bb0c4'; x.font = 'bold 46px Arial'; x.fillText('BLUETOOTH 5.0  ·  IP68', 512, 700);
     })
   })
 );
@@ -186,11 +198,11 @@ let v = 0, yaw = 0.58, pitch = 0.34, sel = '', anim = null, frame = 0;
 
 const STEPS = [
   [0.18, '1/6 · Снимаем боковую заглушку'],
-  [0.36, '2/6 · Выкручиваем внутреннюю стенку-держатель'],
-  [0.52, '3/6 · Извлекаем разряженную батарею из трубы'],
-  [0.70, '4/6 · Устанавливаем новую батарею ER14505 3,6 В'],
-  [0.85, '5/6 · Закручиваем внутреннюю стенку обратно'],
-  [1.01, '6/6 · Устанавливаем боковую заглушку — IP68']
+  [0.36, '2/6 · Отвинчиваем фитинг с резинкой'],
+  [0.52, '3/6 · Извлекаем батарейку DuoTEC ER14505'],
+  [0.70, '4/6 · Вставляем новую батарейку (+ / −)'],
+  [0.85, '5/6 · Закручиваем фитинг с резинкой'],
+  [1.01, '6/6 · Вставляем заглушку — герметизация IP68']
 ];
 
 const applySwap = t => {
