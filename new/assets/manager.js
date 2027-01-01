@@ -196,8 +196,9 @@ const warnings = () => {
 
 /* ---------- карточка компании ---------- */
 const back = s => `<a class="mg-back" href="#${s}">← ${s === 'companies' ? 'Все компании' : 'Все заказы'}</a>`;
-const reqText = (b, contact) => [`${b.name}`, `ИНН ${b.inn}`, ...REQ.filter(([k]) => b[k]).map(([k, t]) => `${t}: ${b[k]}`), ...(contact ? [`Контакт: ${contact.name}, ${contact.phone}, ${contact.email}`] : [])].join('\n');
-const reqList = b => REQ.filter(([k]) => b[k]).map(([k, t]) => row(k === 'ogrn' && b.ogrn.length === 15 ? 'ОГРНИП' : t, esc(b[k]), b[k])).join('');
+const edoRow = b => b.edo_operator ? row('ЭДО', `${esc(b.edo_operator)}${b.edo_id ? `, ${esc(b.edo_id)}` : ''}`, b.edo_id) : '', withEdo = c => ({ ...c.requisites, edo_operator: c.edo.operator, edo_id: c.edo.id });
+const reqText = (b, contact) => [`${b.name}`, `ИНН ${b.inn}`, ...REQ.filter(([k]) => b[k]).map(([k, t]) => `${t}: ${b[k]}`), ...(b.edo_operator ? [`ЭДО: ${b.edo_operator}${b.edo_id ? `, ${b.edo_id}` : ''}`] : []), ...(contact ? [`Контакт: ${contact.name}, ${contact.phone}, ${contact.email}`] : [])].join('\n');
+const reqList = b => REQ.filter(([k]) => b[k]).map(([k, t]) => row(k === 'ogrn' && b.ogrn.length === 15 ? 'ОГРНИП' : t, esc(b[k]), b[k])).join('') + edoRow(b);
 // Проверка ИНН по реестру: ответ помним, чтобы не спрашивать дважды
 const inns = new Map(), innHtml = c => {
   const r = inns.get(c.inn), nalog = '<a href="https://egrul.nalog.ru/" target="_blank" rel="noopener">Проверить на сайте налоговой ↗</a>';
@@ -205,7 +206,7 @@ const inns = new Map(), innHtml = c => {
     : !r.found ? `<p>В реестре не нашли эту компанию. ${nalog}</p>` : `<p${r.closed ? ' class="mg-hl"' : ''}>В реестре: <b>${esc(r.name)}</b>${r.city ? `, ${esc(r.city)}` : ''}. ${r.closed ? 'Компания ликвидирована, закрывается или банкрот.' : 'Компания действует.'}</p>`;
 };
 const company = c => {
-  const id = `c${c.id}`, dup = c.same_inn.map(byId).filter(Boolean), orders = D.orders.filter(o => o.company_id === c.id), filled = REQ.some(([k]) => c.requisites[k]), shown = D.products.filter(p => p.active || p.sku in c.prices), queue = D.companies.filter(x => x.status === 'pending'), next = queue[(queue.indexOf(c) + 1) % queue.length], fixed = Object.keys(c.prices).length;
+  const id = `c${c.id}`, dup = c.same_inn.map(byId).filter(Boolean), orders = D.orders.filter(o => o.company_id === c.id), filled = REQ.some(([k]) => c.requisites[k]) || !!c.edo.operator, shown = D.products.filter(p => p.active || p.sku in c.prices), queue = D.companies.filter(x => x.status === 'pending'), next = queue[(queue.indexOf(c) + 1) % queue.length], fixed = Object.keys(c.prices).length;
   const brief = x => `№ ${x.id}, ${esc(x.name)}, ${x.status === 'approved' ? 'уровень ' + TIERS[x.tier] : CO[x.status].toLowerCase()}, заказов: ${x.orders}`;
   const WC = {
     claimed: ['Указал клиент, нужно проверить', `Найдите компанию в WebConfigurator и сверьте ID. ${c.status === 'approved' ? '' : 'Когда откроете цены, ID будет считаться проверенным.'}`],
@@ -228,7 +229,7 @@ ${c.status === 'pending' ? `<div class="mg-inn" data-box>${innHtml(c)}${msg}</di
 <form class="mg-b" data-form="wc" data-id="${c.id}" data-box novalidate><h3>WebConfigurator</h3><p>${WC[0]}.${WC[1] ? ` <span class="mut">${WC[1]}</span>` : ''}</p>
 <div class="mg-row mg-in"><div class="fld"><label for="${id}-wc">ID компании</label><input id="${id}-wc" name="wc" maxlength="60" autocomplete="off" value="${esc(c.webconf_id || '')}"></div><button class="btn sm" type="submit" id="${id}-wcs">Сохранить ID</button>${c.webconf_state === 'claimed' && c.status === 'approved' ? `<button class="btn sm" type="button" data-act="wcok" data-id="${c.id}">ID верный</button>` : ''}${!c.webconf_id && D.services.webconf && ['failed', 'duplicate'].includes(c.webconf_state) ? `<button class="btn sm" type="button" data-act="wcnew" data-id="${c.id}">${c.webconf_state === 'failed' ? 'Создать' : 'Всё равно создать'}</button>` : ''}<a class="btn txt sm" href="https://webconfigurator.ru/" target="_blank" rel="noopener">Открыть WebConfigurator ↗</a></div>${msg}</form>
 <form class="mg-b" data-form="note" data-id="${c.id}" novalidate><h3><label for="${id}-n">Заметка</label></h3><textarea id="${id}-n" name="note" rows="2" maxlength="2000" placeholder="Видят только менеджеры">${esc(c.note)}</textarea><div class="mg-row"><button class="btn sm" type="submit" id="${id}-ns">Сохранить заметку</button>${msg}</div></form>
-<section class="mg-b"><h3>Реквизиты</h3>${filled ? `<dl class="mg-dl">${reqList(c.requisites)}</dl><button class="btn sm" type="button" data-copy="${esc(reqText({ ...c, ...c.requisites }))}">Скопировать всё</button>` : '<p class="mut">Клиент заполнит их при первом заказе.</p>'}</section>
+<section class="mg-b"><h3>Реквизиты</h3>${filled ? `<dl class="mg-dl">${reqList(withEdo(c))}</dl><button class="btn sm" type="button" data-copy="${esc(reqText({ ...c, ...withEdo(c) }))}">Скопировать всё</button>` : '<p class="mut">Клиент заполнит их при первом заказе.</p>'}</section>
 <section class="mg-b"><h3>Заказы</h3>${orders.length ? `<ul class="mg-ol">${orders.map(o => `<li><a href="#orders/${o.id}">${o.number}</a>${st(o.status, STATUS[o.status])}<span>${sum(o.total)}</span><time>${when(o.created_at)}</time></li>`).join('')}</ul>` : '<p class="mut">Заказов пока нет.</p>'}</section>`;
 };
 

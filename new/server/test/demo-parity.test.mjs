@@ -35,7 +35,7 @@ const listen = s => new Promise(ok => s.listen(0, '127.0.0.1', () => ok(s.addres
 const groups = g => g.map(({ error, last, ...x }) => x.id === 'seller' ? { ...x, error, last } : { id: x.id, title: x.title, fields: x.fields.map(({ value, set, source, ...f }) => f) });
 // Журнал демо хранит последние 60 записей и точный текст, сервер всё; в списке сверяем вид строк
 const rowsOf = r => r.map(x => Object.keys(x).filter(k => k !== 'text').sort().join());
-const plain = async r => ({ status: r.status, data: r.data instanceof Blob ? r.data : JSON.parse(JSON.stringify(r.data)) });
+const plainOf = x => JSON.parse(JSON.stringify(x)), plain = async r => ({ status: r.status, data: r.data instanceof Blob ? r.data : JSON.parse(JSON.stringify(r.data)) });
 
 // Общий вид: время и ключ входа у каждого свои; подсказка «Демо: …» есть только в демо
 const norm = x => typeof x === 'string' ? (/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(x) ? '<время>' : x.replace(/\.? Демо: .*$/, '').replace(/\.$/, '')) : Array.isArray(x) ? x.map(norm) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'token' ? '<ключ>' : k === 'services' || k === 'publish' && 'enabled' in v ? [Object.keys(v).sort(), v.diff] : k === 'edo' && v === 'signed' ? 'sent' : k === 'src' && /^(blob:|\/photos\/)/.test(v) ? '<фото>' : norm(v)])) : x;
@@ -152,6 +152,8 @@ test('демо отвечает как сервер', { timeout: 60000 }, async 
 
   // профиль и реквизиты
   await both('a', 'PATCH', '/me', { name: '', phone: '1' }, 422); await both('a', 'PATCH', '/me', { name: 'Пётр', phone: '+7 000 222-33-44', webconf_id: 'ЧУЖОЙ' }); await both('b', 'PATCH', '/me', { name: 'Олег', phone: '+7 000 222-33-44', webconf_id: 'WC-9' });
+  await both('a', 'PUT', '/me/edo', { operator: '', id: 'X' }, 422); await both('a', 'PUT', '/me/edo', { operator: 'Кто-то', id: 'не то' }, 422); await both('a', 'PUT', '/me/edo', { operator: 'Диадок', id: ' DEMO-1 ' }); assert.deepEqual(plainOf((await both('a', 'GET', '/me')).company.edo), { operator: 'Диадок', id: 'DEMO-1' });
+  for (const email of ['', 'криво', 'client@demo.ru', 'manager@demo.ru']) await both('a', 'POST', '/me/email', { email }, email.includes('@') ? 200 : 422); await both('a', 'POST', '/me/email/code', { email: 'client@demo.ru', code: '111111' }, 422);
   const cart = async (who, n = 3, sku) => { const { items } = (await demo.handle('GET', '/catalog', undefined, tok[who][1])).data; return items.filter(i => !sku || sku.includes(i.sku)).slice(0, n).map((i, k) => ({ sku: i.sku, qty: k + 1, price: i.price })); };
   await both('a', 'POST', '/orders', { key: key(1), items: [] }, 403); await both('a', 'POST', '/orders', { key: 'мало' }, 422);
   // цены на каждом уровне

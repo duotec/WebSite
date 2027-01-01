@@ -62,7 +62,7 @@ export function outbox(db, cfg, log = console) {
       const r = await post(cfg.edoUrl, JSON.stringify({
         event: 'document.send', event_id: row.id, sent_at: now(),
         document: { type: 'invoice', number: o.invoice_number, date: DAY(o.invoice_at), file_name: `invoice-${o.number}.pdf`, content_type: 'application/pdf', content_base64: readFileSync(join(cfg.dataDir, 'invoices', o.invoice_file)).toString('base64') },
-        seller: { ...party(s), participant_id: cfg.edoParticipant }, buyer: { ...party(b), address: b.legal_address || '', contact: b.contact }, order: orderExport(db, o, cfg.apiUrl),
+        seller: { ...party(s), participant_id: cfg.edoParticipant }, buyer: { ...party(b), operator: b.edo_operator || '', participant_id: b.edo_id || '', address: b.legal_address || '', contact: b.contact }, order: orderExport(db, o, cfg.apiUrl),
       }), { ...bearer(cfg.edoKey), 'Idempotency-Key': `duotec-edo-${row.id}` });
       db.prepare("UPDATE orders SET edo_state = ? WHERE id = ? AND edo_state IN ('queued','failed')").run(['signed', 'rejected'].includes(r.state) ? r.state : 'sent', o.id);
     },

@@ -117,6 +117,7 @@ curl -b "dtexchange=$ID" "$API?type=catalog&mode=import&filename=import.xml"
     "buyer": {
       "inn": "7700000000", "name": "ООО «Пример»", "city": "Казань",
       "kpp": "…", "ogrn": "…", "legal_address": "…", "bank": "…", "bik": "…", "account": "…", "corr_account": "…",
+      "edo_operator": "Диадок", "edo_id": "…",
       "webconf_id": "4521",
       "contact": { "name": "…", "phone": "…", "email": "…" }
     },
@@ -217,13 +218,14 @@ Content-Type: application/json
   "sent_at": "2026-02-01T08:00:01.120Z",
   "document": { "type": "invoice", "number": "ДТ-26-0001", "date": "2026-02-01", "file_name": "invoice-DT-00042.pdf", "content_type": "application/pdf", "content_base64": "JVBERi0xLjcK…" },
   "seller": { "name": "…", "inn": "…", "kpp": "…", "participant_id": "…" },
-  "buyer": { "name": "ООО «Пример»", "inn": "7700000000", "kpp": "…", "address": "…", "contact": { "name": "…", "phone": "…", "email": "…" } },
+  "buyer": { "name": "ООО «Пример»", "inn": "7700000000", "kpp": "…", "operator": "Диадок", "participant_id": "…", "address": "…", "contact": { "name": "…", "phone": "…", "email": "…" } },
   "order": { "number": "DT-00042", "…": "как в событии для 1С" }
 }
 ```
 
 - Ответ 2xx за 15 секунд: счёт принят. Тело может быть `{"state":"sent"}`, `{"state":"signed"}` или пустым.
 - Другой ответ: повтор с тем же `Idempotency-Key` через 1, 2, 4 минуты и дальше, около недели. По этому ключу шлюз не должен создавать документ второй раз.
+- `buyer.operator` и `buyer.participant_id` клиент заполняет в кабинете по желанию. Если они пустые, ищите получателя по ИНН и КПП.
 - `{"event":"ping"}` приходит от кнопки «Проверить». Ответьте 2xx, ничего не создавая.
 
 Когда клиент подписал или отклонил документ, шлюз сообщает об этом:
