@@ -504,3 +504,8 @@ html:not(.js) .vw-side li button{pointer-events:none}html:not(.js) .vw-side li b
 @media(min-width:1130px) and (max-width:1239px){#nav li>a{padding-inline:4px;font-size:14px}#nav>ul{gap:2px}#nav .sub>button{min-width:22px}.hdr>.wrap{gap:10px}}
 /* 13. сравнение на телефоне: полоса прокрутки не режет шапку, край таблицы тает, пока справа есть столбцы */
 @media(max-width:620px){.cmp .tw{scrollbar-width:none}.cmp .tw::-webkit-scrollbar{display:none}.cmp .tw.more-r{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 56px),#0003 calc(100% - 2px),#000 0);mask:linear-gradient(90deg,#000 calc(100% - 56px),#0003 calc(100% - 2px),#000 0)}}
+
+/* 14. фото модулей DTA: на белой подложке в обеих темах, у части снимков фон белый */
+.mod .mph{display:block;background:#fff;border-radius:6px;height:148px;padding:8px;align-self:start}.mod .mph img{width:100%;height:100%;object-fit:contain}
+[data-theme=dark] .mod .mph{background:#f1f5f9}[data-theme=dark] .mod .mph img{mix-blend-mode:multiply}
+.gal>img[src*="/dut-"],[data-theme=dark] .gal>img[src*="/dut-"]{display:block;width:min(74%,440px);aspect-ratio:1;margin-inline:auto;border-radius:12px;filter:none}
