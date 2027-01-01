@@ -387,7 +387,7 @@ $$('[data-pinout]').forEach(p => { const pins = $$('.pin', p), show = b => { pre
 
 /* «Что внутри»: 3D грузится, когда блок близко */
 const inside = $('#inside');
-if (inside) { const add = n => new Promise((ok, no) => { const s = document.createElement('script'); s.src = `${A}assets/${n}.js?${inside.dataset.v}`; s.onload = ok; s.onerror = no; document.head.append(s); }), io = new IntersectionObserver(e => { if (e[0].isIntersecting) { io.disconnect(); const run = () => Promise.all(['three.min', 'dtm-x-model'].map(add)).then(() => add('inside')).catch(() => {}); 'requestIdleCallback' in window ? requestIdleCallback(run, { timeout: 1500 }) : setTimeout(run, 200); } }, { rootMargin: '0px' }); if (!navigator.connection?.saveData) io.observe(inside); }
+if (inside) { const bls = inside.dataset.model === 'bls', add = n => new Promise((ok, no) => { const s = document.createElement('script'); s.src = `${A}assets/${n}.js?${inside.dataset.v}`; s.onload = ok; s.onerror = no; document.head.append(s); }), io = new IntersectionObserver(e => { if (e[0].isIntersecting) { io.disconnect(); const run = () => Promise.all(['three.min', bls ? 'dut-bls-model' : 'dtm-x-model'].map(add)).then(() => add(bls ? 'inside-bls' : 'inside')).catch(() => {}); 'requestIdleCallback' in window ? requestIdleCallback(run, { timeout: 1500 }) : setTimeout(run, 200); } }, { rootMargin: '0px' }); if (!navigator.connection?.saveData) io.observe(inside); }
 
 /* карта: контуры и точки уже в HTML, здесь выбор города и приближение */
 const map = $('#map');
