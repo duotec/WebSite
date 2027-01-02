@@ -47,7 +47,7 @@ const pm = new T.PMREMGenerator(gl);
 scene.environment = pm.fromScene(studio, 0.04, 0.1, 600).texture;
 pm.dispose();
 
-const LAYER_MAP = { plug: 'plug', sleeve: 'sleeve', bat: 'bat', cap: 'housing', screw: 'housing', base: 'housing', seal: 'housing', probe: 'housing' };
+const LAYER_MAP = { endcap: 'plug', plug: 'sleeve', sleeve: 'sleeve', bat: 'bat', cap: 'housing', screw: 'housing', base: 'housing', seal: 'housing', probe: 'housing' };
 
 const printTex = (w, h, draw) => {
   const c = document.createElement('canvas');
@@ -126,15 +126,27 @@ for (const [partType, color, nv, nf] of D.parts) {
   meshes.push(m);
 }
 
-// Уплотнительное кольцо (резинка) на фитинге
+// Чёрный резиновый уплотнитель (NBR O-ring) на фитинге Camozzi
 const fitRing = new T.Mesh(
-  new T.TorusGeometry(9.2, 1.15, 16, 48),
-  new T.MeshStandardMaterial({ color: 0xd92b2b, roughness: 0.55, metalness: 0.05 })
+  new T.TorusGeometry(9.6, 1.1, 16, 48),
+  new T.MeshStandardMaterial({ color: 0x16181d, roughness: 0.65, metalness: 0.05 })
 );
-fitRing.position.set(0, PORT_Y, 41);
-fitRing.userData = { part: 'sleeve', l: 'sleeve', baseY: PORT_Y, baseZ: 41, o: 1 };
+fitRing.position.set(0, PORT_Y, 47.2);
+fitRing.userData = { part: 'plug', l: 'sleeve', baseY: PORT_Y, baseZ: 47.2, o: 1 };
 root.add(fitRing);
 meshes.push(fitRing);
+
+// Торцевая заглушка (наружная пробка с внутренним шестигранником)
+const endCapGeo = new T.CylinderGeometry(9.8, 9.8, 4.5, 32);
+endCapGeo.rotateX(Math.PI / 2);
+const endCap = new T.Mesh(
+  endCapGeo,
+  new T.MeshStandardMaterial({ color: 0x2a303a, roughness: 0.38, metalness: 0.45 })
+);
+endCap.position.set(0, PORT_Y, 54.5);
+endCap.userData = { part: 'endcap', l: 'plug', baseY: PORT_Y, baseZ: 54.5, o: 1 };
+root.add(endCap);
+meshes.push(endCap);
 
 // Фирменная этикетка DuoTEC на крышке: MAC-адрес, QR-код и полярность батарейки
 const lidLabel = new T.Mesh(
@@ -207,38 +219,37 @@ let mode = 'swap'; // 'swap' | 'explode'
 let v = 0, yaw = 0.58, pitch = 0.34, sel = '', anim = null, frame = 0;
 
 const STEPS = [
-  [0.18, '1/6 · Снимаем боковую заглушку'],
-  [0.36, '2/6 · Отвинчиваем фитинг с резинкой'],
-  [0.52, '3/6 · Извлекаем батарейку DuoTEC ER14505'],
+  [0.18, '1/6 · Извлекаем торцевую заглушку'],
+  [0.36, '2/6 · Отвинчиваем фитинг с резиновым уплотнителем'],
+  [0.52, '3/6 · Вытаскиваем батарейку DuoTEC ER14505'],
   [0.70, '4/6 · Вставляем новую батарейку (+ / −)'],
-  [0.85, '5/6 · Закручиваем фитинг с резинкой'],
-  [1.01, '6/6 · Вставляем заглушку — герметизация IP68']
+  [0.85, '5/6 · Закручиваем фитинг с резиновым уплотнителем'],
+  [1.01, '6/6 · Вставляем торцевую заглушку — IP68']
 ];
 
 const applySwap = t => {
-  // 1) Боковая заглушка (0..0.18 снятие, 0.85..1.00 установка обратно)
-  const pOut = ease(clamp(t / 0.18));
-  const pIn = ease(clamp((t - 0.85) / 0.15));
-  const plugZ = 56 * (pOut - pIn);
-  const plugY = -22 * (pOut - pIn);
-  const plugRot = Math.PI * 3 * (pOut - pIn);
+  // 1) Торцевая заглушка (0..0.18 извлечение, 0.85..1.00 установка обратно)
+  const cOut = ease(clamp(t / 0.18));
+  const cIn = ease(clamp((t - 0.85) / 0.15));
+  const capZ = 48 * (cOut - cIn);
+  const capY = -20 * (cOut - cIn);
 
-  // 2) Внутренняя стенка / резьбовой стакан (0.18..0.36 выкручивание, 0.70..0.85 закручивание)
+  // 2) Фитинг с резиновым уплотнителем (0.18..0.36 отвинчивание, 0.70..0.85 закручивание)
   const sOut = ease(clamp((t - 0.18) / 0.18));
   const sIn = ease(clamp((t - 0.70) / 0.15));
-  const sleeveZ = 62 * (sOut - sIn);
-  const sleeveRot = Math.PI * 4 * (sOut - sIn);
+  const fitZ = 66 * (sOut - sIn);
+  const fitRot = Math.PI * 4 * (sOut - sIn);
 
-  // 3) Батарея ER14505 (0.36..0.52 извлечение из трубы, 0.52..0.70 установка новой)
+  // 3) Батарейка DuoTEC ER14505 (0.36..0.52 вытаскивание, 0.52..0.70 установка новой)
   const bOut = ease(clamp((t - 0.36) / 0.16));
   const bIn = ease(clamp((t - 0.52) / 0.18));
   let batZ = 0, batY = 0, batGlow = 0;
   if (t < 0.52) {
-    batZ = 102 * bOut;
+    batZ = 108 * bOut;
     batY = 6 * bOut;
     batGlow = t > 0.36 ? 0.3 : 0;
   } else {
-    batZ = 102 * (1 - bIn);
+    batZ = 108 * (1 - bIn);
     batY = 6 * (1 - bIn);
     batGlow = t < 0.70 ? 0.55 : 0;
   }
@@ -247,13 +258,12 @@ const applySwap = t => {
     const p = m.userData.part;
     m.position.set(m === batWrap ? bc.x : 0, m.userData.baseY || 0, m === batWrap ? bc.z : m === lidLabel ? 6 : (m.userData.baseZ || 0));
     m.rotation.set(m === batWrap ? Math.PI / 2 : m === lidLabel ? -Math.PI / 2 : 0, 0, 0);
-    if (p === 'plug') {
-      m.position.z += plugZ;
-      m.position.y += plugY;
-      m.rotation.z = plugRot;
-    } else if (p === 'sleeve') {
-      m.position.z += sleeveZ;
-      m.rotation.z = sleeveRot;
+    if (p === 'endcap') {
+      m.position.z += capZ;
+      m.position.y += capY;
+    } else if (p === 'plug' || p === 'sleeve') {
+      m.position.z += fitZ;
+      m.rotation.z = fitRot;
     } else if (p === 'bat') {
       m.position.z += batZ;
       m.position.y += batY;
@@ -279,9 +289,9 @@ const applyExplode = t => {
     m.position.set(m === batWrap ? bc.x : 0, m.userData.baseY || 0, m === batWrap ? bc.z : m === lidLabel ? 6 : (m.userData.baseZ || 0));
     m.rotation.set(m === batWrap ? Math.PI / 2 : m === lidLabel ? -Math.PI / 2 : 0, 0, 0);
     if (m.material.emissive) m.material.emissive.setHex(0);
-    if (p === 'sleeve') m.position.z += 42 * k;
-    else if (p === 'bat') m.position.z += 74 * k;
-    else if (p === 'plug') m.position.z += 105 * k;
+    if (p === 'bat') m.position.z += 36 * k;
+    else if (p === 'plug' || p === 'sleeve') m.position.z += 62 * k;
+    else if (p === 'endcap') m.position.z += 88 * k;
   }
 };
 
